@@ -6,7 +6,7 @@ import type { Pod } from "@webpodjs/sdk";
 import { bootPod } from "virtual:webpod";
 import { createRemoteResourceProvider } from "./remoteResources";
 import { contributeRemoteServicesBootOptions } from "./remoteServices";
-import { SERVER_APP_ROOT, contributeBootOptions, createWebSocketFactory } from "./server";
+import { SERVER_APP_ROOT, contributeBootOptions, createWebSocketFactory, terminalEnv } from "./server";
 import { authOptions } from "./auth";
 import { extensionOptions } from "./extensions";
 import { contributeToolsBootOptions } from "./tools";
@@ -102,7 +102,7 @@ async function main(): Promise<void> {
 			...extensions.configurationDefaults,
 		},
 		// Read by the workbench's IWebCodeService (src/vs/workbench/services/webcode).
-		webcode: pod ? { pod, podId, workspaceRoot: opened, remoteEnvironment: { appRoot: SERVER_APP_ROOT } } : undefined,
+		webcode: pod ? { pod, podId, workspaceRoot: opened, remoteEnvironment: { appRoot: SERVER_APP_ROOT }, env: terminalEnv() } : undefined,
 	};
 	workbench.create(document.body, options);
 }

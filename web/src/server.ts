@@ -88,11 +88,49 @@ export function serverManifest(): Promise<ServerManifest> {
 }
 
 /**
- * The server's boot options: the pod is handed out once its host processes can run (the server is one), and it
- * resumes its boot snapshot at each boot (what WebCode keeps is in /workspace, $HOME and /tmp).
+ * Whether the pod keeps the changes made to its system (outside /workspace, $HOME and /tmp) from one load to the next:
+ * ?keepSystem, or the setting webcode.pod.keepSystemChanges, which the workbench copies to the page's storage (the page
+ * boots the pod before the workbench reads its settings).
+ */
+export function keepSystemChanges(): boolean {
+	return params.has("keepSystem") || localStorage.getItem("webcode.pod.keepSystemChanges") === "1";
+}
+
+/**
+ * The server's boot options: the pod is handed out once its host processes can run (the server is one), and, unless it
+ * keeps its system's changes, it resumes its boot snapshot at each boot (faster: what WebCode keeps is in /workspace,
+ * $HOME and /tmp).
  */
 export function contributeBootOptions(options: Record<string, unknown>): Record<string, unknown> {
-	return { ...options, waitFor: "host", bootSnapshotResume: "always" };
+	return { ...options, waitFor: "host", bootSnapshotResume: keepSystemChanges() ? "first" : "always" };
+}
+
+/** The terminals' shell startup file (sh's ENV), when the pod does not keep its system's changes. */
+export const SHELL_ENV_FILE = SERVER_DATA_DIR + "/shell/env.sh";
+const SHELL_ENV = `# WebCode: read by the terminals' shell (ENV). This pod resumes its boot snapshot each time it opens: what
+# changes outside /workspace, /root and /tmp is gone then. The first apk that installs says so once.
+apk() {
+	case "$1" in
+	add | del | upgrade | fix)
+		if [ ! -e ${SERVER_DATA_DIR}/shell/.apk-notice ]; then
+			printf '\\033[33mWebCode: packages installed with apk are gone the next time this pod opens. To keep them, turn on the setting webcode.pod.keepSystemChanges (or open the page with ?keepSystem).\\033[0m\\n' >&2
+			: > ${SERVER_DATA_DIR}/shell/.apk-notice
+		fi ;;
+	esac
+	command apk "$@"
+}
+`;
+
+/** The terminals' environment: ENV, when the pod does not keep its system's changes. */
+export function terminalEnv(): Record<string, string> | undefined {
+	return keepSystemChanges() ? undefined : { ENV: SHELL_ENV_FILE };
+}
+
+/** Writes the terminals' shell startup file (in the pod's home: the guest's, once it is up). */
+async function writeShellEnv(pod: Pod): Promise<void> {
+	if (keepSystemChanges()) return;
+	await pod.fs.mkdir(SERVER_DATA_DIR + "/shell", { recursive: true });
+	await pod.fs.writeFile(SHELL_ENV_FILE, SHELL_ENV);
 }
 
 /** Starts the server as a host process: resolves once it listens. */
@@ -156,6 +194,7 @@ export function createWebSocketFactory(pod: Promise<Pod>): WebSocketFactory | un
 		await p.hostExec.addTree(tree, { roots: [SERVER_APP_ROOT] });
 		log("tree added in " + Math.round(performance.now() - t0) + " ms");
 		await startServer(p, manifest);
+		void writeShellEnv(p).catch((e) => console.warn("[webcode] terminals' shell startup file:", e));
 		// After it started (its folder of this start exists), off the way of the connection.
 		void pruneServerLogs(p).catch((e) => console.warn("[webcode] server: removing old logs:", e));
 		return p;
