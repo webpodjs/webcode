@@ -57,6 +57,7 @@ async function main(): Promise<void> {
 	const extensions = extensionOptions();
 	const options: ConstructionOptions = {
 		webviewEndpoint: extensions.webviewEndpoint,
+		webcodeExtensions: extensions.webcodeExtensions,
 		remoteAuthority,
 		webSocketFactory,
 		remoteResourceProvider: remoteAuthority ? await remoteResourceProvider : undefined,

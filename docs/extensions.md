@@ -22,10 +22,27 @@ deployed, the frames' origin is `https:`.
 
 ## Where extensions are installed
 
-Every extension from the gallery is installed in the pod, in `~/.webcode/extensions` (the remote extension
-management server), whichever extension host runs it. Extensions that run in the web worker extension host load
-their files from the pod through the browser-side remote resource provider, so they do not wait for the Node side.
+Every extension from the gallery is installed in the pod, in `~/.webcode/extensions`, whichever extension host runs
+it (patch `web-extensions-in-remote`: web extensions too). The page manages that folder itself, in the server's
+format (`extensions.json`, one folder an extension), so that the server and its extension host see the same
+extensions, and the server need not be running:
+
+- `PodExtensionManagementService` (`src/vs/workbench/services/webcode/browser/`) is the remote extension management
+  server: it downloads the VSIX from the gallery (through `/_gallery`), unpacks it in the page (the platform's
+  `DecompressionStream`), writes it through the file service (the pod's file system) into a temporary folder renamed
+  into place, and lists it in `extensions.json` (upstream's profile scanner). Uninstalling removes the entry and the
+  folder.
+- `WebCodeRemoteExtensionsScannerService` lists the remote extensions for the window from the same folder, and the
+  server's built-in extensions from `builtin-extensions.json` (made with the server's package, checked against the
+  workbench's commit). The window waits for that list before it is restored, so it must not wait for the server.
+  The server's built-in extensions live in its host processes' read-only tree, which the page cannot read: they run
+  in the Node extension host only (the web build brings the web ones).
+- Extensions that run in the web worker extension host read their files from the pod through a service worker of the
+  extension host's frame (patch `web-extension-host-remote-resources`): the frame is on another origin than the
+  window, and its requests would not reach the window's service worker.
+
 The pod is Alpine Linux on x64: extensions are installed for the target platform `alpine-x64` (or `universal`).
+Without a pod (`?pod=off`), extensions are installed in the browser, as upstream.
 
 ## Where extensions run
 
@@ -34,6 +51,9 @@ The pod is Alpine Linux on x64: extensions are installed for the target platform
 | a `browser` entry point | the web worker extension host, unless the table below says `host` |
 | a `main` entry point only | the Node extension host, a webpod host process |
 | no code (themes, grammars, snippets, language packs) | the web worker extension host |
+
+An extension that runs in the Node extension host takes its dependencies with it when they can run there (git takes
+git-base, which both the web workbench and the server bring).
 
 Upstream VS Code runs an extension with both entry points in the remote (Node) extension host when there is one;
 WebCode's patch `web-extension-host-first` turns that around (the browser is faster and needs no Node side).

@@ -1,0 +1,332 @@
+Gives the web worker extension host the files of remotely installed extensions (and of the workspace) on its own
+frame's origin. The frame is on another origin than the window, so the window's remote resource URLs
+(resourceUriProvider, answered by the window's service worker) do not reach the window from the frame; upstream
+also refuses to create workers from remote extensions. WebCode serves remote files in the browser (the pod).
+
+- webWorkerExtensionHostIframe.html registers webWorkerExtensionHostServiceWorker.js (a new file, a resource of the
+  build) and waits until it controls the frame; the worker answers /vscode-remote-resource/<authority>/<path> by
+  asking the frame, which asks the window (postMessage, a MessagePort to answer on). The script's hash in the
+  frame's CSP is updated (and in webClientServer.ts).
+- webWorkerExtensionHost.ts answers those requests from the file service, for the extensions this host runs and the
+  workspace folders only.
+- extensionHostWorker.ts turns vscode-remote URIs of fetch, XMLHttpRequest and new Worker into those URLs, without
+  a round trip to the window; the extension host loads remote extensions' code from them, and through the main
+  thread's file service while the service worker is not there.
+
+diff --git a/build/next/resources.ts b/build/next/resources.ts
+index e76a1e3557ef41237acfc26fb88a158c3e467f8a..0ba8a54e94aa73f9ffac0f8c5c1ce28683edca4c 100644
+--- a/build/next/resources.ts
++++ b/build/next/resources.ts
+@@ -41,6 +41,7 @@ const desktopResourcePatterns = [
+ 	'vs/sessions/electron-browser/sessions.html',
+ 	'vs/sessions/electron-browser/sessions-dev.html',
+ 	'vs/workbench/services/extensions/worker/webWorkerExtensionHostIframe.html',
++	'vs/workbench/services/extensions/worker/webWorkerExtensionHostServiceWorker.js',
+ 	'vs/workbench/contrib/webview/browser/pre/*.html',
+ 
+ 	// Webview pre scripts
+@@ -117,6 +118,7 @@ const serverWebResourcePatterns = [
+ 	'vs/code/browser/workbench/workbench-dev.html',
+ 	'vs/code/browser/workbench/callback.html',
+ 	'vs/workbench/services/extensions/worker/webWorkerExtensionHostIframe.html',
++	'vs/workbench/services/extensions/worker/webWorkerExtensionHostServiceWorker.js',
+ 	'vs/workbench/contrib/webview/browser/pre/*.html',
+ 
+ 	// Webview pre scripts
+@@ -145,6 +147,7 @@ const webResourcePatterns = [
+ 	'vs/code/browser/workbench/workbench-dev.html',
+ 	'vs/code/browser/workbench/callback.html',
+ 	'vs/workbench/services/extensions/worker/webWorkerExtensionHostIframe.html',
++	'vs/workbench/services/extensions/worker/webWorkerExtensionHostServiceWorker.js',
+ 	'vs/workbench/contrib/webview/browser/pre/*.html',
+ 
+ 	// Webview pre scripts
+@@ -173,6 +176,7 @@ const mobileResourcePatterns = [
+ 	'vs/sessions/contrib/chat/browser/media/*.svg',
+ 	'vs/sessions/contrib/welcome/browser/media/themePreviews/*.svg',
+ 	'vs/workbench/services/extensions/worker/webWorkerExtensionHostIframe.html',
++	'vs/workbench/services/extensions/worker/webWorkerExtensionHostServiceWorker.js',
+ 	'vs/workbench/contrib/webview/browser/pre/*.html',
+ 	'vs/workbench/contrib/webview/browser/pre/*.js',
+ 	'vs/platform/accessibilitySignal/browser/media/*.mp3',
+diff --git a/src/vs/server/node/webClientServer.ts b/src/vs/server/node/webClientServer.ts
+index d7e01303c1d97282279aa8335e69ffabe8ed09dd..6ea146c74a1fe3fa7b1704fb65d4590305526e57 100644
+--- a/src/vs/server/node/webClientServer.ts
++++ b/src/vs/server/node/webClientServer.ts
+@@ -114,7 +114,7 @@ const STATIC_PATH = `/static`;
+ const MANIFEST_PATH = `/resources/server/manifest.json`;
+ const CALLBACK_PATH = `/callback`;
+ const WEB_EXTENSION_PATH = `/web-extension-resource`;
+-const webWorkerExtensionHostIframeScriptSHA = 'sha256-daEgfo2VIXpx2Np71KqCCbkeQwv+68vPrx54XRcbdcs=';
++const webWorkerExtensionHostIframeScriptSHA = 'sha256-zCZxFOGcizsyd5dEZ4U2z3kJKMKtSsyx4NIVjRnJGW4=';
+ 
+ /**
+  * Substitutes the `{{...}}` placeholders of a workbench template. Placeholders must only ever
+diff --git a/src/vs/workbench/api/worker/extHostExtensionService.ts b/src/vs/workbench/api/worker/extHostExtensionService.ts
+index 60584ef78a969a735ba4ca50a196ae3cad0c521d..0a24c1090e65b70771c2584db9b00285b5eaf635 100644
+--- a/src/vs/workbench/api/worker/extHostExtensionService.ts
++++ b/src/vs/workbench/api/worker/extHostExtensionService.ts
+@@ -13,6 +13,9 @@ import { ExtensionRuntime } from '../common/extHostTypes.js';
+ import { timeout } from '../../../base/common/async.js';
+ import { ExtHostConsoleForwarder } from './extHostConsoleForwarder.js';
+ import { extname } from '../../../base/common/path.js';
++import { Schemas } from '../../../base/common/network.js';
++import { MainContext } from '../common/extHost.protocol.js';
++import { toRemoteResourceRelayUrl } from '../../services/webcode/common/remoteResourceRelay.js';
+ 
+ class WorkerRequireInterceptor extends RequireInterceptor {
+ 
+@@ -63,21 +66,10 @@ export class ExtHostExtensionService extends AbstractExtHostExtensionService {
+ 			performance.mark(`code/extHost/willFetchExtensionCode/${extensionId}`);
+ 		}
+ 
+-		// First resolve the extension entry point URI to something we can load using `fetch`
+-		// This needs to be done on the main thread due to a potential `resourceUriProvider` (workbench api)
+-		// which is only available in the main thread
+-		const browserUri = URI.revive(await this._mainThreadExtensionsProxy.$asBrowserUri(module));
+-		const response = await fetch(browserUri.toString(true));
++		const source = await this._readModuleSource(module);
+ 		if (extensionId) {
+ 			performance.mark(`code/extHost/didFetchExtensionCode/${extensionId}`);
+ 		}
+-
+-		if (response.status !== 200) {
+-			throw new Error(response.statusText);
+-		}
+-
+-		// fetch JS sources as text and create a new function around it
+-		const source = await response.text();
+ 		// Here we append #vscode-extension to serve as a marker, such that source maps
+ 		// can be adjusted for the extra wrapping function.
+ 		const sourceURL = `${module.toString(true)}#vscode-extension`;
+@@ -126,6 +118,32 @@ export class ExtHostExtensionService extends AbstractExtHostExtensionService {
+ 		}
+ 	}
+ 
++	private async _readModuleSource(module: URI): Promise<string> {
++		if (module.scheme === Schemas.vscodeRemote) {
++			// An extension installed remotely: from this frame's origin, whose service worker asks the window for the
++			// file (the window's remote resource URLs are on another origin). Through the main thread's file service
++			// when that worker is not there (yet).
++			const response = await fetch(toRemoteResourceRelayUrl(self.origin, module)).catch(() => undefined);
++			if (response?.status === 200) {
++				return response.text();
++			}
++			const content = await this._extHostContext.getProxy(MainContext.MainThreadFileSystem).$readFile(module);
++			return content.toString();
++		}
++
++		// First resolve the extension entry point URI to something we can load using `fetch`
++		// This needs to be done on the main thread due to a potential `resourceUriProvider` (workbench api)
++		// which is only available in the main thread
++		const browserUri = URI.revive(await this._mainThreadExtensionsProxy.$asBrowserUri(module));
++		const response = await fetch(browserUri.toString(true));
++		if (response.status !== 200) {
++			throw new Error(response.statusText);
++		}
++
++		// fetch JS sources as text and create a new function around it
++		return response.text();
++	}
++
+ 	protected override _loadESMModule<T>(extension: IExtensionDescription | null, module: URI, activationTimesBuilder: ExtensionActivationTimesBuilder): Promise<T> {
+ 		throw new Error('ESM modules are not supported in the web worker extension host');
+ 	}
+diff --git a/src/vs/workbench/api/worker/extensionHostWorker.ts b/src/vs/workbench/api/worker/extensionHostWorker.ts
+index 7df83c7fba6006f663bd28f965fba64d64ff2339..c28bf8fc8d4a3c30f28b94f52d38f83ba9458782 100644
+--- a/src/vs/workbench/api/worker/extensionHostWorker.ts
++++ b/src/vs/workbench/api/worker/extensionHostWorker.ts
+@@ -17,6 +17,7 @@ import '../common/extHost.common.services.js';
+ import './extHost.worker.services.js';
+ import { FileAccess } from '../../../base/common/network.js';
+ import { URI } from '../../../base/common/uri.js';
++import { toRemoteResourceRelayUrl } from '../../services/webcode/common/remoteResourceRelay.js';
+ 
+ //#region --- Define, capture, and override some globals
+ 
+@@ -50,6 +51,17 @@ function shouldTransformUri(uri: string): boolean {
+ 	return /^(file|vscode-remote):/i.test(uri);
+ }
+ 
++/**
++ * A URL this worker can fetch for a file or remote URI. Remote URIs are answered on this frame's own origin by its
++ * service worker (the window's remote resource URLs are on another origin, out of the frame's reach).
++ */
++async function toFetchableUrl(uri: string, asBrowserUri: (uri: URI) => Promise<URI>): Promise<string> {
++	if (/^vscode-remote:/i.test(uri)) {
++		return toRemoteResourceRelayUrl(location.origin, URI.parse(uri));
++	}
++	return (await asBrowserUri(URI.parse(uri))).toString(true);
++}
++
+ const nativeFetch = fetch.bind(self);
+ function patchFetching(asBrowserUri: (uri: URI) => Promise<URI>) {
+ 	self.fetch = async function (input, init) {
+@@ -58,7 +70,7 @@ function patchFetching(asBrowserUri: (uri: URI) => Promise<URI>) {
+ 			return nativeFetch(input, init);
+ 		}
+ 		if (shouldTransformUri(String(input))) {
+-			input = (await asBrowserUri(URI.parse(String(input)))).toString(true);
++			input = await toFetchableUrl(String(input), asBrowserUri);
+ 		}
+ 		return nativeFetch(input, init);
+ 	};
+@@ -67,7 +79,7 @@ function patchFetching(asBrowserUri: (uri: URI) => Promise<URI>) {
+ 		override open(method: string, url: string | URL, async?: boolean, username?: string | null, password?: string | null): void {
+ 			(async () => {
+ 				if (shouldTransformUri(url.toString())) {
+-					url = (await asBrowserUri(URI.parse(url.toString()))).toString(true);
++					url = await toFetchableUrl(url.toString(), asBrowserUri);
+ 				}
+ 				super.open(method, url, async ?? true, username, password);
+ 			})();
+@@ -108,10 +120,9 @@ if ((<any>self).Worker) {
+ 		if (/^file:/i.test(stringUrl.toString())) {
+ 			stringUrl = FileAccess.uriToBrowserUri(URI.parse(stringUrl.toString())).toString(true);
+ 		} else if (/^vscode-remote:/i.test(stringUrl.toString())) {
+-			// Supporting transformation of vscode-remote URIs requires an async call to the main thread,
+-			// but we cannot do this call from within the embedded Worker, and the only way out would be
+-			// to use templating instead of a function in the web api (`resourceUriProvider`)
+-			throw new Error(`Creating workers from remote extensions is currently not supported.`);
++			// Remote URIs are answered on this frame's origin by its service worker, which also controls the workers
++			// created here (blob workers inherit it).
++			stringUrl = toRemoteResourceRelayUrl(location.origin, URI.parse(stringUrl.toString()));
+ 		}
+ 
+ 		// IMPORTANT: bootstrapFn is stringified and injected as worker blob-url. Because of that it CANNOT
+@@ -158,6 +169,9 @@ if ((<any>self).Worker) {
+ 	// eslint-disable-next-line local/code-no-any-casts
+ 	(<any>self).Worker = class extends NestedWorker {
+ 		constructor(stringOrUrl: string | URL, options?: WorkerOptions) {
++			if (/^vscode-remote:/i.test(stringOrUrl.toString())) {
++				stringOrUrl = toRemoteResourceRelayUrl(location.origin, URI.parse(stringOrUrl.toString()));
++			}
+ 			super(nativePostMessage, stringOrUrl, { name: path.basename(stringOrUrl.toString()), ...options });
+ 		}
+ 	};
+diff --git a/src/vs/workbench/services/extensions/browser/webWorkerExtensionHost.ts b/src/vs/workbench/services/extensions/browser/webWorkerExtensionHost.ts
+index 2c374cf1d97429ebc828ed800617f23bbeaf96b6..ea78e20e13743a67813000c148b936b9ef900b62 100644
+--- a/src/vs/workbench/services/extensions/browser/webWorkerExtensionHost.ts
++++ b/src/vs/workbench/services/extensions/browser/webWorkerExtensionHost.ts
+@@ -31,6 +31,9 @@ import { IWebWorkerService } from '../../../../platform/webWorker/browser/webWor
+ import { IWorkspaceContextService, WorkbenchState } from '../../../../platform/workspace/common/workspace.js';
+ import { IBrowserWorkbenchEnvironmentService } from '../../environment/browser/environmentService.js';
+ import { IDefaultLogLevelsService } from '../../log/common/defaultLogLevels.js';
++import { FileOperationResult, IFileService, toFileOperationResult } from '../../../../platform/files/common/files.js';
++import { getMediaMime } from '../../../../base/common/mime.js';
++import { fromRemoteResourceRelayPath, isEqualOrUnder } from '../../webcode/common/remoteResourceRelay.js';
+ import { ExtensionHostExitCode, IExtensionHostInitData, MessageType, UIKind, createMessageOfType, isMessageOfType } from '../common/extensionHostProtocol.js';
+ import { LocalWebWorkerRunningLocation } from '../common/extensionRunningLocation.js';
+ import { ExtensionHostExtensions, ExtensionHostStartup, IExtensionHost } from '../common/extensions.js';
+@@ -74,6 +77,7 @@ export class WebWorkerExtensionHost extends Disposable implements IExtensionHost
+ 		@IStorageService private readonly _storageService: IStorageService,
+ 		@IWebWorkerService private readonly _webWorkerService: IWebWorkerService,
+ 		@IDefaultLogLevelsService private readonly _defaultLogLevelsService: IDefaultLogLevelsService,
++		@IFileService private readonly _fileService: IFileService,
+ 	) {
+ 		super();
+ 		this._isTerminating = false;
+@@ -184,6 +188,12 @@ export class WebWorkerExtensionHost extends Disposable implements IExtensionHost
+ 			if (event.data.vscodeWebWorkerExtHostId !== vscodeWebWorkerExtHostId) {
+ 				return;
+ 			}
++			if (event.data.type === 'vscode.remoteResource') {
++				if (event.ports[0]) {
++					this._answerRemoteResource(event.data.path, event.data.query, event.ports[0]);
++				}
++				return;
++			}
+ 			if (event.data.error) {
+ 				const { name, message, stack } = event.data.error;
+ 				const err = new Error();
+@@ -251,6 +261,35 @@ export class WebWorkerExtensionHost extends Disposable implements IExtensionHost
+ 		return this._performHandshake(protocol);
+ 	}
+ 
++	/**
++	 * Answers a remote resource request of the frame's service worker (`webWorkerExtensionHostServiceWorker.js`):
++	 * files of the remote extensions this host runs, and of the workspace's folders, only.
++	 */
++	private async _answerRemoteResource(path: unknown, query: unknown, port: MessagePort): Promise<void> {
++		const reply = (status: number, body?: ArrayBuffer, mime?: string) => {
++			port.postMessage({ status, body, mime }, body ? [body] : []);
++			port.close();
++		};
++		const resource = typeof path === 'string' ? fromRemoteResourceRelayPath(path, typeof query === 'string' ? query : '') : undefined;
++		if (!resource) {
++			return reply(404);
++		}
++		const roots = [
++			...(this.extensions?.allExtensions ?? []).map(extension => extension.extensionLocation),
++			...this._contextService.getWorkspace().folders.map(folder => folder.uri),
++		];
++		if (!roots.some(root => isEqualOrUnder(resource, root))) {
++			return reply(403);
++		}
++		try {
++			const content = (await this._fileService.readFile(resource)).value.buffer;
++			const body = content.buffer.slice(content.byteOffset, content.byteOffset + content.byteLength) as ArrayBuffer;
++			reply(200, body, getMediaMime(resource.path) ?? (/\.[cm]?js$/.test(resource.path) ? 'text/javascript' : /\.json$/.test(resource.path) ? 'application/json' : /\.wasm$/.test(resource.path) ? 'application/wasm' : undefined));
++		} catch (e) {
++			reply(toFileOperationResult(e) === FileOperationResult.FILE_NOT_FOUND ? 404 : 500);
++		}
++	}
++
+ 	private async _performHandshake(protocol: IMessagePassingProtocol): Promise<IMessagePassingProtocol> {
+ 		// extension host handshake happens below
+ 		// (1) <== wait for: Ready
+diff --git a/src/vs/workbench/services/extensions/worker/webWorkerExtensionHostIframe.html b/src/vs/workbench/services/extensions/worker/webWorkerExtensionHostIframe.html
+index 3c3c5863a721e0b161a36969ceef0613da642e1f..24a163996bc6d1125e6c8de81021d3594ac53979 100644
+--- a/src/vs/workbench/services/extensions/worker/webWorkerExtensionHostIframe.html
++++ b/src/vs/workbench/services/extensions/worker/webWorkerExtensionHostIframe.html
+@@ -4,7 +4,7 @@
+ 		<meta http-equiv="Content-Security-Policy" content="
+ 			default-src 'none';
+ 			child-src 'self' data: blob:;
+-			script-src 'self' 'unsafe-eval' 'sha256-daEgfo2VIXpx2Np71KqCCbkeQwv+68vPrx54XRcbdcs=' https: http://localhost:* blob:;
++			script-src 'self' 'unsafe-eval' 'sha256-zCZxFOGcizsyd5dEZ4U2z3kJKMKtSsyx4NIVjRnJGW4=' https: http://localhost:* blob:;
+ 			connect-src 'self' https: wss: http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*;"/>
+ 	</head>
+ 	<body>
+@@ -76,7 +76,41 @@
+ 		}, '*');
+ 	}
+ 
++	// The service worker that answers this origin's remote resource URLs (webWorkerExtensionHostServiceWorker.js) by
++	// asking the window: it controls this frame (and so the workers created in it) before the extension host starts.
++	async function startServiceWorker() {
++		if (!navigator.serviceWorker) {
++			return;
++		}
++		navigator.serviceWorker.onmessage = (event) => {
++			if (event.data?.type !== 'vscode.remoteResource' || !event.ports[0]) {
++				return;
++			}
++			window.parent.postMessage({
++				vscodeWebWorkerExtHostId,
++				type: 'vscode.remoteResource',
++				path: event.data.path,
++				query: event.data.query
++			}, parentOrigin, [event.ports[0]]);
++		};
++		try {
++			await navigator.serviceWorker.register('webWorkerExtensionHostServiceWorker.js');
++			if (!navigator.serviceWorker.controller) {
++				await new Promise(resolve => {
++					navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true });
++					setTimeout(resolve, 5000);
++				});
++			}
++		} catch (err) {
++			console.warn('The web worker extension host runs without its service worker', err);
++		}
++	}
++
+ 	function start() {
++		startServiceWorker().then(startExtensionHost);
++	}
++
++	function startExtensionHost() {
+ 
+ 		// Before we can load the worker, we need to get the current set of NLS
+ 		// configuration into this iframe. We ask the parent window to send it

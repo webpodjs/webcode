@@ -4,6 +4,10 @@ point in the remote extension host when there is one; in WebCode the remote exte
 webpod host process) and may not be started at all. product.json may opt an extension out with the extension kind
 '-web', as the remote.extensionKind setting can (the type of product.json's extensionKind gets '-web').
 
+An extension that runs remotely keeps its dependencies with it (it may use their exports): a dependency picked for
+the web worker extension host moves to the remote one when it is installed there and can run there (git-base for
+git, which is built into both the web workbench and the server).
+
 diff --git a/src/vs/base/common/product.ts b/src/vs/base/common/product.ts
 index 2c355d8ba36b66763a3ea56da2d1cb0aa5fe83fc..2af2276537290b2a6062e34ed9e43e94219665f4 100644
 --- a/src/vs/base/common/product.ts
@@ -34,6 +38,37 @@ index 531e1adffd68c30b92a49bcf83c0d44b9b1cf71e..a5e2e4c801238708cc67484a26e3fca1
  		const result: ExtensionHostKind[] = [];
  		let canRunRemotely = false;
  		for (const extensionKind of extensionKinds) {
+diff --git a/src/vs/workbench/services/extensions/common/extensionHostKind.ts b/src/vs/workbench/services/extensions/common/extensionHostKind.ts
+index 9557a9d8ad7be93f8b85432d7c7e1f82aee21a22..6d17a06bc959922c928a417b7bf8235871453ce8 100644
+--- a/src/vs/workbench/services/extensions/common/extensionHostKind.ts
++++ b/src/vs/workbench/services/extensions/common/extensionHostKind.ts
+@@ -84,6 +84,26 @@ export function determineExtensionHostKinds(
+ 		extensionHostKinds.set(ext.key, pickExtensionHostKind(ext.identifier, ext.kind, isInstalledLocally, isInstalledRemotely, preference));
+ 	});
+ 
++	// An extension that runs remotely needs its dependencies in the same extension host (it may use their exports):
++	// a dependency picked for the web worker extension host follows it when it is installed remotely and can run there.
++	let moved = true;
++	while (moved) {
++		moved = false;
++		allExtensions.forEach((ext) => {
++			if (extensionHostKinds.get(ext.key) !== ExtensionHostKind.Remote) {
++				return;
++			}
++			for (const dependency of (ext.remote ?? ext.local)!.desc.extensionDependencies ?? []) {
++				const key = ExtensionIdentifier.toKey(dependency);
++				const info = allExtensions.get(key);
++				if (info?.remote && extensionHostKinds.get(key) === ExtensionHostKind.LocalWebWorker && info.remote.kind.includes('workspace')) {
++					extensionHostKinds.set(key, ExtensionHostKind.Remote);
++					moved = true;
++				}
++			}
++		});
++	}
++
+ 	return extensionHostKinds;
+ }
+ 
 diff --git a/src/vs/workbench/services/extensions/common/extensionManifestPropertiesService.ts b/src/vs/workbench/services/extensions/common/extensionManifestPropertiesService.ts
 index d8a6a7eb7b4f6cef02fe26d442f590739edb9557..2610ac86748369c4902ffc9c8c58bfdc513dd23b 100644
 --- a/src/vs/workbench/services/extensions/common/extensionManifestPropertiesService.ts
