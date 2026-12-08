@@ -86,6 +86,59 @@ jobs:
           set -o pipefail
           node scripts/build.mjs dist server-pack embedder 2>&1 | tee build.log || { echo "::error title=Server package and page::$(tail -c 2000 build.log | tr '\n' ' ')"; df -h /; exit 1; }
 
+      - name: Smoke test dependencies
+        run: |
+          npm ci --prefix test/e2e
+          npx --prefix test/e2e playwright install --with-deps chromium webkit
+
+      # Not failing the job for now: the web worker extension host sometimes does not start on a reload (the check
+      # then times out). The failed checks show as warnings and at the top of the job summary. Back to failing the job
+      # once that is fixed.
+      - name: Smoke test
+        working-directory: test/e2e
+        continue-on-error: true
+        timeout-minutes: 15
+        run: node smoke.mjs --out smoke-results.json --total 600
+
+      - name: Smoke test (WebKit)
+        working-directory: test/e2e
+        continue-on-error: true
+        timeout-minutes: 15
+        run: node smoke.mjs --browser webkit --out smoke-results-webkit.json --total 600
+
+      # The timings of the runs of develop, kept in the cache; a pull request compares with them and adds nothing.
+      - name: Startup history
+        if: always()
+        uses: actions/cache/restore@v4
+        with:
+          path: test/e2e/smoke-history.json
+          key: smoke-history-${{ github.run_id }}
+          restore-keys: smoke-history-
+
+      - name: Startup trend
+        if: always()
+        working-directory: test/e2e
+        run: node trend.mjs --history smoke-history.json --result smoke-results.json --result smoke-results-webkit.json ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' && '--append' || '' }}
+
+      - name: Save startup history
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/develop'
+        uses: actions/cache/save@v4
+        with:
+          path: test/e2e/smoke-history.json
+          key: smoke-history-${{ github.run_id }}
+
+      - name: Smoke test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-results
+          path: |
+            test/e2e/smoke-results*.json
+            test/e2e/smoke-history.json
+            test/e2e/smoke-*.png
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Pack
         run: tar -C dist -czf webcode-dist.tar.gz web exec server server-pack manifest.json
 

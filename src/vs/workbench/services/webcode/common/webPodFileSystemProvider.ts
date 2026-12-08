@@ -105,8 +105,8 @@ export class WebPodFileSystemProvider extends Disposable implements IFileSystemP
 	// --- stat
 
 	async stat(resource: URI): Promise<IStat> {
-		const fs = await this.fs(resource.path);
-		const path = resource.path;
+		const path = readPath(resource);
+		const fs = await this.fs(path);
 		try {
 			const lstat = await fs.lstat(path);
 			if (lstat.type !== 'symlink') {
@@ -158,9 +158,10 @@ export class WebPodFileSystemProvider extends Disposable implements IFileSystemP
 	// --- read and write
 
 	async readFile(resource: URI): Promise<Uint8Array> {
-		const fs = await this.fs(resource.path);
+		const path = readPath(resource);
+		const fs = await this.fs(path);
 		try {
-			return await fs.readFile(resource.path);
+			return await fs.readFile(path);
 		} catch (error) {
 			throw toFileSystemProviderError(error);
 		}
@@ -178,8 +179,9 @@ export class WebPodFileSystemProvider extends Disposable implements IFileSystemP
 			return all;
 		});
 		(async () => {
-			const fs = await this.fs(resource.path);
-			const reader = fs.createReadStream(resource.path).getReader();
+			const path = readPath(resource);
+			const fs = await this.fs(path);
+			const reader = fs.createReadStream(path).getReader();
 			const cancel = token.onCancellationRequested(() => reader.cancel().catch(() => { }));
 			try {
 				let skip = opts.position ?? 0;
@@ -360,6 +362,25 @@ export class WebPodFileSystemProvider extends Disposable implements IFileSystemP
 			this._onDidChangeFile.fire(changes);
 		}
 	}
+}
+
+/**
+ * The pod's path a read is for. Webviews ask for an extension's local resources of a remote as
+ * `vscode-remote://<authority>/vscode-resource?{"requestResourcePath":"<path>"}` (resourceLoading.ts), which the
+ * remote server maps to the path (remoteFileSystemProviderServer.ts); so does the page.
+ */
+function readPath(resource: URI): string {
+	if (resource.path === '/vscode-resource' && resource.query) {
+		try {
+			const path = (JSON.parse(resource.query) as { requestResourcePath?: unknown }).requestResourcePath;
+			if (typeof path === 'string' && path.startsWith('/')) {
+				return posix.normalize(path);
+			}
+		} catch {
+			// not a resource request: the path as it is
+		}
+	}
+	return resource.path;
 }
 
 function isProviderError(error: unknown): boolean {

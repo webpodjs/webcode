@@ -1,0 +1,284 @@
+#!/usr/bin/env node
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) WebCode contributors.
+ *  Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+// End-to-end smoke test of a build (dist/): serves it with vite preview, opens it in a browser and checks
+// the editor end to end, recording when each part of the startup is ready.
+//
+//   node test/e2e/smoke.mjs [--browser chromium|webkit] [--out smoke-results.json] [--no-serve] [--url <page>] [--ca <pem>...]
+//
+// --ca: a CA certificate (PEM) Chromium trusts, by its public key (--ignore-certificate-errors-spki-list), as a TLS
+// intercepting proxy's: unlike ignoreHTTPSErrors, the responses then go into the HTTP cache, and the timings are
+// not those of a page that downloads its scripts again.
+//
+// Two loads of the page: cold (empty browser profile) and warm (the same profile, a reload). Between them
+// the test installs a probe extension with a Node entry only into the pod and adds files to the workspace.
+// Checks, on the warm load: the explorer lists /workspace, the remote connection is up, the Node extension
+// host is not started before a Node extension needs it and starts when one does, a terminal runs a command,
+// search finds a file's text. Timings are milliseconds from the navigation's start, in the page.
+import { spawn } from "node:child_process";
+import { createHash, X509Certificate } from "node:crypto";
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import { chromium, webkit } from "playwright";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const { values: opt } = parseArgs({
+  options: {
+    browser: { type: "string", default: "chromium" },
+    out: { type: "string", default: "smoke-results.json" },
+    serve: { type: "boolean", default: true },
+    url: { type: "string", default: "http://127.0.0.1:8080/" },
+    timeout: { type: "string", default: "180" },
+    // The whole test: past it, the results so far are written and the test fails.
+    total: { type: "string", default: "600" },
+    ca: { type: "string", multiple: true, default: [] },
+  },
+  allowNegative: true,
+});
+const TIMEOUT = Number(opt.timeout) * 1000;
+const POD = "smoke";
+const MARKS = ["workbench", "podReady", "serverListening", "remoteConnected", "explorer", "nodeExtension"];
+
+// What the page logs, and the DOM, as marks in the page's own clock.
+const MARKER = () => {
+  const marks = (globalThis.__smoke = { marks: {}, log: [] });
+  const mark = (name) => { if (!(name in marks.marks)) marks.marks[name] = Math.round(performance.now()); };
+  const rules = [
+    [/^\[webcode\] pod .* ready/, "podReady"],
+    [/^\[webcode\] server: .*listening on/, "serverListening"],
+    [/Creating a socket \(renderer-Management.*was successful/, "remoteConnected"],
+    [/Creating lazy extension host \(Remote\)/, "nodeExtensionHost"],
+    [/WEBCODE-SMOKE-PROBE activated/, "nodeExtension"],
+    // Failures the checks would only see as timeouts.
+    [/The Web Worker Extension Host did not start/, "webWorkerHostStuck"],
+    [/Extension host \(LocalWebWorker\) terminated unexpectedly/, "webWorkerHostCrashed"],
+  ];
+  for (const level of ["log", "info", "debug", "warn", "error"]) {
+    const original = console[level];
+    console[level] = function (...args) {
+      const text = args.map((a) => (typeof a === "string" ? a : String(a))).join(" ");
+      for (const [re, name] of rules) if (re.test(text)) mark(name);
+      // Errors, and WebCode's own messages, for the results.
+      if ((level === "error" || /\[webcode\]/.test(text)) && marks.log.length < 200) marks.log.push(Math.round(performance.now()) + " " + text.replace(/%c/g, "").slice(0, 300));
+      return original.apply(this, args);
+    };
+  }
+  const check = () => {
+    if (document.querySelector(".monaco-workbench .part.editor")) mark("workbench");
+    // An entry of the workspace folder (the folder itself is the view's header).
+    if (document.querySelector(".explorer-folders-view .monaco-list-row")) mark("explorer");
+  };
+  new MutationObserver(check).observe(document, { subtree: true, childList: true });
+};
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** page.evaluate, or undefined after ms: a page whose main thread is busy does not answer at all. */
+function evaluateWithin(page, fn, arg, ms = 10000) {
+  return Promise.race([page.evaluate(fn, arg).catch(() => undefined), sleep(ms).then(() => undefined)]);
+}
+
+async function waitFor(page, what, fn, timeout = TIMEOUT, arg = undefined) {
+  const deadline = Date.now() + timeout;
+  for (;;) {
+    const v = await evaluateWithin(page, fn, arg);
+    if (v) return v;
+    if (Date.now() > deadline) throw new Error("timed out waiting for " + what);
+    await sleep(200);
+  }
+}
+
+const marksOf = (page) => page.evaluate(() => ({
+  ...globalThis.__smoke.marks,
+  // VS Code's own startup marks.
+  vscode: Object.fromEntries(performance.getEntriesByType("mark").filter((m) => m.name.startsWith("code/")).map((m) => [m.name, Math.round(m.startTime)])),
+}));
+
+async function load(page, url, until) {
+  await page.goto(url);
+  for (const name of until) await waitFor(page, name, (n) => n in globalThis.__smoke.marks, TIMEOUT, name);
+  return marksOf(page);
+}
+
+// The probe: a Node-only extension (no browser entry) activated by opening an .ini file.
+const PROBE_DIR = "/root/.webcode/extensions/webcode.smoke-probe-0.0.1";
+const PROBE = {
+  "package.json": JSON.stringify({ name: "smoke-probe", publisher: "webcode", version: "0.0.1", engines: { vscode: "^1.90.0" }, main: "extension.js", activationEvents: ["onLanguage:ini"], extensionKind: ["workspace"] }),
+  "extension.js": "exports.activate = () => { console.log('WEBCODE-SMOKE-PROBE activated on node ' + process.version); require('fs').writeFileSync('/workspace/.smoke-probe', process.version); };\n",
+};
+
+async function setUp(page) {
+  await page.evaluate(async ({ dir, files }) => {
+    const pod = await globalThis.webcodePod;
+    await pod.fs.mkdir(dir, { recursive: true });
+    for (const [name, text] of Object.entries(files)) await pod.fs.writeFile(dir + "/" + name, text);
+    await pod.fs.writeFile("/root/.webcode/extensions/extensions.json", JSON.stringify([{ identifier: { id: "webcode.smoke-probe" }, version: "0.0.1", location: { $mid: 1, scheme: "file", path: dir }, relativeLocation: "webcode.smoke-probe-0.0.1", metadata: { installedTimestamp: Date.now(), source: "vsix" } }]));
+    await pod.fs.mkdir("/workspace/.vscode", { recursive: true });
+    // The DOM renderer, whose rows the test reads.
+    await pod.fs.writeFile("/workspace/.vscode/settings.json", JSON.stringify({ "terminal.integrated.gpuAcceleration": "off", "workbench.startupEditor": "none" }));
+    await pod.fs.writeFile("/workspace/probe.ini", "[smoke]\nkey = value\n");
+    await pod.fs.writeFile("/workspace/search-me.txt", "a line\nthe needle-5c1d is here\nanother line\n");
+  }, { dir: PROBE_DIR, files: PROBE });
+}
+
+async function openInExplorer(page, name) {
+  await page.locator(".explorer-folders-view .monaco-list-row", { hasText: name }).first().dblclick({ timeout: 30000 });
+}
+
+async function checkTerminal(page) {
+  await page.locator(".monaco-workbench .part.editor").first().click();
+  await page.keyboard.press("Control+Backquote");
+  await waitFor(page, "a terminal", () => !!document.querySelector(".terminal-wrapper .xterm-rows"), 60000);
+  // The shell's prompt first.
+  await waitFor(page, "the shell's prompt", () => (document.querySelector(".terminal-wrapper .xterm-rows")?.textContent ?? "").trim().length > 0, 60000);
+  await page.locator(".terminal-wrapper .xterm").first().click();
+  await page.keyboard.type("echo smoke-$((6*7))");
+  await page.keyboard.press("Enter");
+  await waitFor(page, "the command's output", () => /smoke-42/.test(document.querySelector(".terminal-wrapper .xterm-rows")?.textContent ?? ""), 60000);
+}
+
+async function checkSearch(page) {
+  await page.locator(".monaco-workbench .part.editor").first().click();
+  await page.keyboard.press("Control+Shift+F");
+  const searchInput = () => !!document.querySelector(".search-view .search-widget textarea, .search-view .search-widget input");
+  // WebKit may give the shortcut to the page: the activity bar's search view instead.
+  await waitFor(page, "the search view", searchInput, 5000).catch(async () => {
+    await page.locator(".activitybar .codicon-search-view-icon").first().click();
+    await waitFor(page, "the search view", searchInput, 25000);
+    await page.locator(".search-view .search-widget textarea, .search-view .search-widget input").first().click();
+  });
+  await page.keyboard.type("needle-5c1d");
+  await page.keyboard.press("Enter");
+  return waitFor(page, "a search result", () => {
+    const rows = [...document.querySelectorAll(".search-view .results .monaco-list-row")].map((r) => r.textContent);
+    return rows.some((t) => t.includes("search-me.txt")) && rows.length;
+  }, 60000);
+}
+
+let result = { checks: {} };
+let failed = false;
+
+async function main() {
+  let server;
+  if (opt.serve) {
+    // vite itself (not through npx, whose kill would leave it running).
+    server = spawn(process.execPath, [join(ROOT, "web", "node_modules", "vite", "bin", "vite.js"), "preview", "--host", "127.0.0.1", "--port", "8080", "--strictPort", "--outDir", join(ROOT, "dist", "web")], {
+      cwd: join(ROOT, "web"),
+      env: { ...process.env, WEBCODE_EXEC_OUT_DIR: join(ROOT, "dist", "exec"), WEBCODE_SERVER_PACK: join(ROOT, "dist", "server-pack") },
+      stdio: ["ignore", "pipe", "inherit"],
+    });
+    process.on("exit", () => server.kill());
+    await new Promise((resolve, reject) => {
+      server.stdout.on("data", (d) => { process.stderr.write(d); if (/Local:/.test(d)) resolve(); });
+      server.on("exit", (code) => reject(new Error("vite preview exited " + code)));
+    });
+  }
+  const type = opt.browser === "webkit" ? webkit : chromium;
+  // Every certificate of each PEM file, by the SHA-256 of its public key.
+  const spki = opt.ca.flatMap((file) => (readFileSync(file, "utf8").match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g) ?? [])
+    .map((pem) => createHash("sha256").update(new X509Certificate(pem).publicKey.export({ type: "spki", format: "der" })).digest("base64")));
+  // A profile on disk, as a user's: its HTTP cache and storage (the pod's OPFS) last from the cold load to the warm
+  // one (WebKit's ephemeral contexts do not keep a pod's files over a reload).
+  const profile = mkdtempSync(join(tmpdir(), "webcode-smoke-"));
+  const context = await type.launchPersistentContext(profile, {
+    viewport: { width: 1400, height: 900 },
+    ...(spki.length && opt.browser !== "webkit" ? { args: ["--ignore-certificate-errors-spki-list=" + spki.join(",")] } : {}),
+  });
+  const browser = { version: () => context.browser()?.version() ?? opt.browser, close: async () => { await context.close(); rmSync(profile, { recursive: true, force: true }); } };
+  await context.addInitScript(MARKER);
+  const page = context.pages()[0] ?? (await context.newPage());
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message.slice(0, 300)));
+  if (process.env.SMOKE_VERBOSE) page.on("console", (m) => console.error("[page] " + m.text().replace(/%c/g, "").replace(/\s+/g, " ").slice(0, 300)));
+  const url = opt.url + "?pod=" + POD + "&e2e";
+  result = { browser: opt.browser, version: browser.version(), checks: {}, errors };
+  try {
+    result.manifest = JSON.parse(readFileSync(join(ROOT, "dist", "manifest.json"), "utf8"));
+  } catch { /* no dist/manifest.json: --url elsewhere */ }
+  const timer = setTimeout(() => finish("the test took more than " + opt.total + " s"), Number(opt.total) * 1000);
+  timer.unref?.();
+  const step = async (name, fn) => {
+    if (finishing) return;
+    const t = Date.now();
+    try {
+      const value = await fn();
+      result.checks[name] = { ok: true, ms: Date.now() - t, ...(value !== undefined && value !== true ? { value } : {}) };
+    } catch (e) {
+      failed = true;
+      const marks = (await evaluateWithin(page, () => globalThis.__smoke.marks)) ?? {};
+      const why = ["webWorkerHostStuck", "webWorkerHostCrashed"].filter((m) => m in marks).map((m) => m + " at " + marks[m] + " ms");
+      result.checks[name] = { ok: false, ms: Date.now() - t, error: e.message + (why.length ? " (" + why.join(", ") + ")" : "") };
+      await Promise.race([page.screenshot({ path: "smoke-" + name + ".png" }).catch(() => {}), sleep(10000)]);
+    }
+    console.error((result.checks[name].ok ? "ok   " : "FAIL ") + name + " (" + result.checks[name].ms + " ms)" + (result.checks[name].error ? ": " + result.checks[name].error : ""));
+  };
+  await step("coldLoad", async () => { result.cold = await load(page, url, ["workbench", "podReady", "serverListening", "explorer"]); });
+  await step("setUp", async () => { await waitFor(page, "the pod", () => !!globalThis.webcodePod, 30000); await setUp(page); });
+  await step("warmLoad", async () => { result.warm = await load(page, url, ["workbench", "podReady", "serverListening", "remoteConnected", "explorer"]); });
+  await step("lazyNodeExtensionHost", async () => {
+    await sleep(5000);
+    const early = await page.evaluate(() => globalThis.__smoke.marks.nodeExtensionHost);
+    if (early !== undefined) throw new Error("the Node extension host started before a Node extension needed it (at " + early + " ms)");
+    await openInExplorer(page, "probe.ini");
+    await waitFor(page, "the probe extension's activation", () => "nodeExtension" in globalThis.__smoke.marks, 90000);
+    result.warm = await marksOf(page);
+  });
+  await step("terminal", () => checkTerminal(page));
+  await step("search", () => checkSearch(page));
+  await finish();
+
+  // The results so far, also when the test runs out of time (reason): the page's log and a screenshot, if the page
+  // still answers.
+  async function finish(reason) {
+    if (finishing) return;
+    finishing = true;
+    if (reason) {
+      failed = true;
+      result.checks.total = { ok: false, ms: Date.now() - started, error: reason };
+      console.error("FAIL total: " + reason);
+    }
+    result.pageErrors = (await evaluateWithin(page, () => globalThis.__smoke.log)) ?? [];
+    await Promise.race([page.screenshot({ path: "smoke-final.png" }).catch(() => {}), sleep(10000)]);
+    await Promise.race([browser.close().catch(() => {}), sleep(15000)]);
+    // Wait until vite is gone, so that a run right after this one gets its port.
+    if (server && server.exitCode === null) await Promise.race([new Promise((resolve) => { server.once("exit", resolve); server.kill(); }), sleep(5000)]);
+    report();
+  }
+}
+
+let finishing = false;
+const started = Date.now();
+
+function report() {
+  writeFileSync(opt.out, JSON.stringify(result, null, 2) + "\n");
+  const row = (load) => MARKS.map((m) => (result[load]?.[m] !== undefined ? (result[load][m] / 1000).toFixed(2) + " s" : "–")).join(" | ");
+  const failedChecks = Object.entries(result.checks).filter(([, v]) => !v.ok);
+  const summary = [
+    "### WebCode smoke test (" + result.browser + " " + result.version + ")",
+    "",
+    ...(failedChecks.length ? ["> [!WARNING]", "> **" + failedChecks.length + " failed:** " + failedChecks.map(([k, v]) => k + " (" + v.error + ")").join("; "), ""] : []),
+    "| load | " + MARKS.join(" | ") + " |",
+    "|---|" + MARKS.map(() => "---").join("|") + "|",
+    "| cold | " + row("cold") + " |",
+    "| warm | " + row("warm") + " |",
+    "",
+    "| check | result | time |",
+    "|---|---|---|",
+    ...Object.entries(result.checks).map(([k, v]) => "| " + k + " | " + (v.ok ? "ok" : "**failed**: " + v.error) + " | " + v.ms + " ms |"),
+    "",
+    "Times are from the navigation's start, in the page; on a CI runner they show trends, not real-world startup.",
+    "",
+  ].join("\n");
+  console.log(summary);
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
+  // Annotations on the run, seen without opening the summary.
+  if (process.env.GITHUB_ACTIONS) for (const [k, v] of failedChecks) console.log("::warning title=Smoke test: " + k + "::" + v.error.replace(/\r?\n/g, " "));
+  process.exit(failed ? 1 : 0);
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });

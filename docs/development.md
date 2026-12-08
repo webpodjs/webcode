@@ -89,6 +89,26 @@ node node_modules/mocha/bin/mocha.js test/unit/node/index.ts --delay --ui=tdd --
 
 Type-check with `node_modules/.bin/tsc -p src/tsconfig.json --noEmit` in `lib/vscode`.
 
+## Smoke test
+
+`test/e2e/smoke.mjs` tests a build (`dist/`) end to end in a browser. It serves the build with `vite preview` and loads the page twice: once with an empty profile (cold) and once more in the same profile (warm). Between the two loads it installs a probe extension into the pod; the extension has a Node entry only. The test then checks the following:
+
+- the explorer lists `/workspace`;
+- the remote connection is up;
+- the Node extension host is not started until a Node extension needs it, and does start when the probe is activated by opening an `.ini` file;
+- a terminal runs a command;
+- search finds a file's text.
+
+```sh
+node scripts/build.mjs                      # dist/
+npm ci --prefix test/e2e && npx --prefix test/e2e playwright install chromium
+node test/e2e/smoke.mjs                     # --browser webkit, --out <file>, --no-serve --url <page>, --ca <pem>, --total <s>
+```
+
+The test writes `smoke-results.json` to the current folder. It holds the result of each check, and the time each part of the startup was ready in each load: the workbench, the pod, the server listening, the remote connection, the explorer and the first Node extension. It also records VS Code's own `code/*` performance marks. Times are milliseconds from the navigation's start, in the page. Behind a TLS-intercepting proxy, pass its CA with `--ca <pem>`. Chromium then trusts it by its public key, so the responses still go into the HTTP cache (with errors ignored they would not, and the timings would be off). A failed check also saves a screenshot. Past `--total` seconds (default 600) the test stops, writes what it has, the page's log included, and fails. CI runs the test after the build, puts a table of the timings in the job summary, and keeps the results and screenshots as the `smoke-results` artifact. A CI runner's times are not real-world startup times; compare runs with each other to spot regressions. The test runs in a profile on disk, as a user's browser does: its HTTP cache and the pod's storage last from the cold load to the warm one.
+
+CI runs it in Chromium and in WebKit. `test/e2e/trend.mjs` compares each run's timings with the median of the last 10 passing runs of `develop` (`--history`, kept in the Actions cache; runs of `develop` add theirs with `--append`). It writes the comparison table to the job summary and flags a mark that is 25 % and 300 ms over that median.
+
 ## Moving to another VS Code release
 
 ```sh

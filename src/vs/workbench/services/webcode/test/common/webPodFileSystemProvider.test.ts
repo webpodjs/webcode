@@ -77,6 +77,14 @@ suite('WebPodFileSystemProvider', () => {
 		assert.strictEqual(new TextDecoder().decode(bytes), 'lo wor');
 	});
 
+	test('webview resource requests read the path they name', async () => {
+		const resource = uri('/vscode-resource').with({ query: JSON.stringify({ requestResourcePath: '/workspace/src/a.ts' }) });
+		assert.strictEqual((await provider.stat(resource)).size, 11);
+		assert.strictEqual(new TextDecoder().decode(await provider.readFile(resource)), 'hello world');
+		const stream = provider.readFileStream(resource, {}, CancellationToken.None);
+		assert.strictEqual(new TextDecoder().decode(await consumeStream(stream, chunks => chunks.reduce((a, c) => { const n = new Uint8Array(a.byteLength + c.byteLength); n.set(a); n.set(c, a.byteLength); return n; }, new Uint8Array()))), 'hello world');
+	});
+
 	test('readFileStream of a missing file ends with the error', async () => {
 		const stream = provider.readFileStream(uri('/workspace/missing'), {}, CancellationToken.None);
 		assert.strictEqual(await errorCode(consumeStream(stream, chunks => chunks)), FileSystemProviderErrorCode.FileNotFound);
