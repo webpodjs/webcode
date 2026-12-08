@@ -1,8 +1,42 @@
-Loads the images of other sites that a webview asks for (Markdown previews, extension READMEs) through /_img on the
-frames' own origin. Webviews are cross-origin isolated (COEP: require-corp) like the workbench, and most sites send no
+Loads the images of other sites in webviews (Markdown previews, extension READMEs) through /_img on the frames' own
+origin. Webviews are cross-origin isolated (COEP: require-corp) like the workbench, and most sites send no
 Cross-Origin-Resource-Policy, so such images would be blocked; COEP: credentialless would allow them, but Safari does
-not support it. WebCode's frames' origin answers /_img (deploy/cdn): images only, fetched without credentials.
+not support it. The webview service worker sends https image requests of other origins to /_img; a webview without a
+service worker (extension READMEs) gets the img elements of its document rewritten (index.html's script hash in its
+CSP updated). WebCode's frames' origin answers /_img (deploy/cdn): images only, fetched without credentials.
 
+diff --git a/src/vs/workbench/contrib/webview/browser/pre/index.html b/src/vs/workbench/contrib/webview/browser/pre/index.html
+index 4bb74122c2bac2b1f0f8734ae3c30cf4764b0b2b..8cc7ca993b7fd3adb9b8b5b2e891173bb587c729 100644
+--- a/src/vs/workbench/contrib/webview/browser/pre/index.html
++++ b/src/vs/workbench/contrib/webview/browser/pre/index.html
+@@ -5,7 +5,7 @@
+ 	<meta charset="UTF-8">
+ 
+ 	<meta http-equiv="Content-Security-Policy"
+-		content="default-src 'none'; script-src 'sha256-97WXP4i2DCe9NvOvmdswZ6mW9H6FFmvxaldj0ljQcrs=' 'self'; frame-src 'self'; style-src 'unsafe-inline';">
++		content="default-src 'none'; script-src 'sha256-tU+hNh9J7eA90wkTooKTqe10MdVpI7o2KuIa/CXAsTQ=' 'self'; frame-src 'self'; style-src 'unsafe-inline';">
+ 
+ 	<!-- Disable pinch zooming -->
+ 	<meta name="viewport"
+@@ -908,6 +908,18 @@
+ 				}
+ 			});
+ 
++			// Images of other sites through the frames' origin's image proxy (/_img): the webview is cross-origin
++			// isolated, and most sites send no Cross-Origin-Resource-Policy. With a service worker, it rewrites them
++			// (images added later too); without one, the images of the document as given.
++			if (disableServiceWorker) {
++				newDocument.querySelectorAll('img[src^="https:"]').forEach(img => {
++					const src = img.getAttribute('src');
++					if (src && new URL(src).origin !== location.origin) {
++						img.setAttribute('src', `${location.origin}/_img?url=${encodeURIComponent(src)}`);
++					}
++				});
++			}
++
+ 			// Set default aria role
+ 			if (!newDocument.body.hasAttribute('role')) {
+ 				newDocument.body.setAttribute('role', 'document');
 diff --git a/src/vs/workbench/contrib/webview/browser/pre/service-worker.js b/src/vs/workbench/contrib/webview/browser/pre/service-worker.js
 index 74d12ca30a4a9c0a13e39ea4944ac1bb034b331c..25058c15e4f32234406a89daa69a562aaced81ea 100644
 --- a/src/vs/workbench/contrib/webview/browser/pre/service-worker.js

@@ -8,7 +8,13 @@ import compatDefaults from "../../compat/configuration-defaults.json";
  */
 const FRAMES: string = import.meta.env.VITE_WEBCODE_FRAMES ?? location.protocol + "//{{uuid}}.localhost:" + location.port + "/vscode";
 
-export function extensionOptions(): Record<string, unknown> {
+export interface ExtensionOptions {
+	productConfiguration: Record<string, unknown>;
+	webviewEndpoint: string;
+	configurationDefaults: Record<string, unknown>;
+}
+
+export function extensionOptions(): ExtensionOptions {
 	const gallery = location.origin + "/_gallery";
 	return {
 		productConfiguration: {

@@ -54,8 +54,9 @@ async function main(): Promise<void> {
 
 	const webSocketFactory = pod && createWebSocketFactory(pod);
 	const remoteAuthority = webSocketFactory ? "webpod+" + podId : undefined;
+	const extensions = extensionOptions();
 	const options: ConstructionOptions = {
-		...extensionOptions(),
+		webviewEndpoint: extensions.webviewEndpoint,
 		remoteAuthority,
 		webSocketFactory,
 		remoteResourceProvider: remoteAuthority ? await remoteResourceProvider : undefined,
@@ -66,10 +67,11 @@ async function main(): Promise<void> {
 			trusted: true,
 			open: async () => false,
 		},
-		productConfiguration: sources?.product,
+		productConfiguration: { ...sources?.product, ...extensions.productConfiguration },
 		configurationDefaults: {
 			// The build has no Copilot: hide the chat and inline suggestions it would provide.
 			"chat.disableAIFeatures": true,
+			...extensions.configurationDefaults,
 		},
 		// Read by the workbench's IWebCodeService (src/vs/workbench/services/webcode).
 		webcode: pod ? { pod, podId, workspaceRoot: WORKSPACE_ROOT, remoteEnvironment: { appRoot: SERVER_APP_ROOT } } : undefined,

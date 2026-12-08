@@ -16,6 +16,10 @@ by default `http://{{uuid}}.localhost:<port>/vscode` under the dev server. Open 
 `http://localhost:8080/`: the extension host frame's Content Security Policy allows scripts from `https:` and
 `http://localhost:*` only, so it cannot load the workbench's worker scripts from `http://127.0.0.1:8080`.
 
+Images of other sites in webviews go through `/_img` on the frames' origin (patch `webview-image-proxy`). Under the
+dev server (`http:`) the extension README's own Content Security Policy (`img-src https: data:`) still blocks them;
+deployed, the frames' origin is `https:`.
+
 ## Where extensions are installed
 
 Every extension from the gallery is installed in the pod, in `~/.webcode/extensions` (the remote extension
