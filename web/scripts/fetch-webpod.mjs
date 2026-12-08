@@ -2,14 +2,12 @@
 // Downloads the WebPod release assets the embedder page needs into web/.webpod (once per version,
 // SHA-256 checked): the engine and host-exec from webpodjs/webpod's release, the images and npm's
 // read-only tree from webpodjs/webpod-images' release of the same version (web/webpod.json).
-import { spawn } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createGunzip, createZstdDecompress } from "node:zlib";
-import { Readable } from "node:stream";
-import { pipeline } from "node:stream/promises";
+import { gunzipSync, zstdDecompressSync } from "node:zlib";
 
 const WEB = dirname(dirname(fileURLToPath(import.meta.url)));
 const OUT = join(WEB, ".webpod");
@@ -46,12 +44,14 @@ async function download(repo, checksums, asset) {
 }
 
 // Extracts a .tar.zst or .tgz into dir with the system tar (decompressed here: no zstd needed).
-async function extract(data, decompress, dir, strip = 0) {
+// Decompressed whole, not streamed: tar stops reading at the archive's end, before the stream's.
+function extract(data, decompress, dir, strip = 0) {
   mkdirSync(dir, { recursive: true });
-  const tar = spawn("tar", ["-x", "-C", dir, ...(strip ? ["--strip-components=" + strip] : [])], { stdio: ["pipe", "inherit", "inherit"] });
-  const done = new Promise((resolve, reject) => tar.on("close", (code) => (code === 0 ? resolve() : reject(new Error("tar exited " + code)))));
-  await pipeline(Readable.from([data]), decompress, tar.stdin);
-  await done;
+  execFileSync("tar", ["-x", "-C", dir, ...(strip ? ["--strip-components=" + strip] : [])], {
+    input: decompress(data),
+    stdio: ["pipe", "inherit", "inherit"],
+    maxBuffer: Infinity,
+  });
 }
 
 const tmp = OUT + ".tmp";
@@ -59,10 +59,10 @@ rmSync(tmp, { recursive: true, force: true });
 mkdirSync(tmp, { recursive: true });
 const webpodSums = await sums("webpod");
 const imageSums = await sums("webpod-images");
-await extract(await download("webpod", webpodSums, "webpod-engine-qemu-wasm-" + version + ".tar.zst"), createZstdDecompress(), join(tmp, "engine"));
-await extract(await download("webpod", webpodSums, "webpodjs-host-exec-" + version + ".tgz"), createGunzip(), join(tmp, "host-exec"), 2);
+extract(await download("webpod", webpodSums, "webpod-engine-qemu-wasm-" + version + ".tar.zst"), zstdDecompressSync, join(tmp, "engine"));
+extract(await download("webpod", webpodSums, "webpodjs-host-exec-" + version + ".tgz"), gunzipSync, join(tmp, "host-exec"), 2);
 for (const name of images) {
-  await extract(await download("webpod-images", imageSums, "webpod-image-" + name + "-" + version + ".tar.zst"), createZstdDecompress(), join(tmp, "images", name));
+  extract(await download("webpod-images", imageSums, "webpod-image-" + name + "-" + version + ".tar.zst"), zstdDecompressSync, join(tmp, "images", name));
 }
 writeFileSync(join(tmp, "npm-tree.bin"), await download("webpod-images", imageSums, "webpod-npm-tree-" + version + ".bin"));
 writeFileSync(join(tmp, "version.json"), wanted);
