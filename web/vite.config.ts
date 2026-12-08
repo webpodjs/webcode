@@ -4,6 +4,7 @@ import type { Connect, Plugin } from "vite";
 import { defineConfig } from "vite";
 import webpod from "@webpodjs/vite-plugin";
 import { vscodeSources } from "./vscode-sources.ts";
+import { WEBCODE_GITHUB_CLIENT_ID, handleGitHubAuth } from "../deploy/app/src/auth.js";
 import { handleGallery } from "../deploy/app/src/gallery.js";
 import { handleGitProxy, hostsOf, listOf } from "../deploy/app/src/git-proxy.js";
 import { handleImage } from "../deploy/cdn/src/image.js";
@@ -109,15 +110,16 @@ function webcodeServer(): Plugin {
  * GIT_PROXY_HOSTS and GIT_PROXY_ORIGINS, by default the dev execution origin: the port two above the server's, on
  * either loopback name), and the
  * image proxy under /_img, as the frames' origin serves it (deploy/cdn/src/image.js): under the dev server the
- * frames are on names under localhost of the same server.
+ * frames are on names under localhost of the same server; GitHub's device code flow under /_auth/github
+ * (deploy/app/src/auth.js), with WebCode's OAuth app (WEBCODE_GITHUB_CLIENT_ID overrides its client id).
  */
 function proxies(): Plugin {
   let gitOrigins: string[] = [];
   const origins = (port: number | undefined) => listOf(process.env.WEBCODE_GIT_PROXY_ORIGINS).length ? listOf(process.env.WEBCODE_GIT_PROXY_ORIGINS) : ["localhost", "127.0.0.1"].map((h) => "http://" + h + ":" + ((port ?? 8080) + 2));
   const middleware: Connect.NextHandleFunction = (req, res, next) => {
     const url = req.url ?? "";
-    const isGallery = url.startsWith("/_gallery/"), isGit = url.startsWith("/_git/");
-    if (!isGallery && !isGit && !url.startsWith("/_img?")) return next();
+    const isGallery = url.startsWith("/_gallery/"), isGit = url.startsWith("/_git/"), isAuth = url.startsWith("/_auth/");
+    if (!isGallery && !isGit && !isAuth && !url.startsWith("/_img?")) return next();
     const chunks: Buffer[] = [];
     req.on("data", (c: Buffer) => chunks.push(c));
     req.on("end", async () => {
@@ -134,7 +136,9 @@ function proxies(): Plugin {
           ? await handleGallery(request, { upstream: process.env.WEBCODE_GALLERY_UPSTREAM })
           : isGit
             ? await handleGitProxy(request, { hosts: hostsOf(process.env.WEBCODE_GIT_PROXY_HOSTS), origins: gitOrigins })
-            : await handleImage(request))!;
+            : isAuth
+              ? await handleGitHubAuth(request, { clientId: process.env.WEBCODE_GITHUB_CLIENT_ID ?? WEBCODE_GITHUB_CLIENT_ID })
+              : await handleImage(request)) ?? new Response("not found\n", { status: 404 });
         res.statusCode = response.status;
         response.headers.forEach((v, k) => res.setHeader(k, v));
         res.end(Buffer.from(await response.arrayBuffer()));

@@ -21,7 +21,8 @@
 		"nlsBaseUrl": ""
 	},
 	"linkProtectionTrustedDomains": [
-		"https://open-vsx.org"
+		"https://open-vsx.org",
+		"https://github.com"
 	],
 	"webviewContentExternalBaseUrlTemplate": null,
 	"builtInExtensionsEnabledWithAutoUpdates": [],

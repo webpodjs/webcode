@@ -10,3 +10,4 @@ lazy-remote-extension-host.diff
 web-extensions-in-remote.diff
 webcode-lint.diff
 web-extension-host-loopback.diff
+github-device-code-proxy.diff
