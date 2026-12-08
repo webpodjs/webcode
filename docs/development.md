@@ -38,8 +38,9 @@ node scripts/build.mjs web embedder    # some steps only
 | `install` | `pnpm install` in `lib/vscode`, skipped while its lockfile and the Node version are unchanged |
 | `web` | `lib/vscode-web`: the web workbench (`gulp vscode-web-min`) |
 | `server` | `lib/vscode-reh-linux-x64`: the server (`gulp vscode-reh-linux-x64-min`; `WEBCODE_SERVER_TARGET` picks another target) |
-| `embedder` | `dist/web`: the page (`web/`, `npm run build`) with `lib/vscode-web` under `vscode/`, and `dist/exec`: the WebPod execution origin's files (a site of its own when deployed) |
 | `dist` | `dist/server` (the server without its node binary: it runs on WebPod's node) and `dist/manifest.json` (version, commit, upstream) |
+| `server-pack` | `dist/server-pack`: the server for WebPod's host processes (`server/pack.mjs`, after `npm ci` in `server/` once) |
+| `embedder` | `dist/web`: the page (`web/`, `npm run build`) with `lib/vscode-web` under `vscode/` and `dist/server-pack` under `webcode-server/`, and `dist/exec`: the WebPod execution origin's files (a site of its own when deployed) |
 
 Options: `--no-apply` keeps `lib/vscode` as it is (for work in progress there), `--no-min` builds the workbench and the server unminified. `BUILD_SOURCEVERSION` overrides the commit id (default: this repository's `HEAD`); build the workbench and the server with the same one.
 

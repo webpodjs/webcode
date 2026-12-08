@@ -9,8 +9,10 @@
 //   install  pnpm install in lib/vscode (skipped while its lockfile is unchanged)
 //   web      gulp vscode-web-min    -> lib/vscode-web
 //   server   gulp vscode-reh-<target>-min -> lib/vscode-reh-<target>
-//   embedder vite build of web/   -> dist/web, with lib/vscode-web under dist/web/vscode
 //   dist     dist/server (the server without its node binary) and dist/manifest.json
+//   server-pack  server/pack.mjs     -> dist/server-pack, the server for WebPod's host processes
+//   embedder vite build of web/   -> dist/web, with lib/vscode-web under dist/web/vscode and
+//            dist/server-pack under dist/web/webcode-server
 //
 // Environment: WEBCODE_SERVER_TARGET (default linux-x64), BUILD_SOURCEVERSION (default: this
 // repository's HEAD; the workbench and the server must be built with the same one).
@@ -24,7 +26,7 @@ const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const LIB = join(ROOT, "lib");
 const VSCODE = join(LIB, "vscode");
 const DIST = join(ROOT, "dist");
-const STEPS = ["prepare", "install", "web", "server", "embedder", "dist"];
+const STEPS = ["prepare", "install", "web", "server", "dist", "server-pack", "embedder"];
 
 const argv = process.argv.slice(2);
 const flags = new Set(argv.filter((a) => a.startsWith("--")));
@@ -93,6 +95,12 @@ function embedder() {
   });
 }
 
+function serverPack() {
+  const server = join(ROOT, "server");
+  if (!existsSync(join(server, "node_modules"))) sh("npm", ["ci"], { cwd: server });
+  sh("node", [join(server, "pack.mjs"), "--src", join(DIST, "server"), "--out", join(DIST, "server-pack")]);
+}
+
 function dist() {
   const server = join(LIB, "vscode-reh-" + serverTarget);
   const product = JSON.parse(readFileSync(join(server, "product.json"), "utf8"));
@@ -110,5 +118,6 @@ if (run("prepare")) prepare();
 if (run("install")) install();
 if (run("web")) gulp("vscode-web" + min);
 if (run("server")) gulp("vscode-reh-" + serverTarget + min);
-if (run("embedder")) embedder();
 if (run("dist")) dist();
+if (run("server-pack")) serverPack();
+if (run("embedder")) embedder();
