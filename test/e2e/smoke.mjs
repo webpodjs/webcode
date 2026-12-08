@@ -19,7 +19,8 @@
 // search finds a file's text. Timings are milliseconds from the navigation's start, in the page.
 import { spawn } from "node:child_process";
 import { createHash, X509Certificate } from "node:crypto";
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -144,7 +145,13 @@ async function checkTerminal(page) {
 async function checkSearch(page) {
   await page.locator(".monaco-workbench .part.editor").first().click();
   await page.keyboard.press("Control+Shift+F");
-  await waitFor(page, "the search view", () => !!document.querySelector(".search-view .search-widget textarea, .search-view .search-widget input"), 30000);
+  const searchInput = () => !!document.querySelector(".search-view .search-widget textarea, .search-view .search-widget input");
+  // WebKit may give the shortcut to the page: the activity bar's search view instead.
+  await waitFor(page, "the search view", searchInput, 5000).catch(async () => {
+    await page.locator(".activitybar .codicon-search-view-icon").first().click();
+    await waitFor(page, "the search view", searchInput, 25000);
+    await page.locator(".search-view .search-widget textarea, .search-view .search-widget input").first().click();
+  });
   await page.keyboard.type("needle-5c1d");
   await page.keyboard.press("Enter");
   return waitFor(page, "a search result", () => {
@@ -175,10 +182,16 @@ async function main() {
   // Every certificate of each PEM file, by the SHA-256 of its public key.
   const spki = opt.ca.flatMap((file) => (readFileSync(file, "utf8").match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g) ?? [])
     .map((pem) => createHash("sha256").update(new X509Certificate(pem).publicKey.export({ type: "spki", format: "der" })).digest("base64")));
-  const browser = await type.launch(spki.length && opt.browser !== "webkit" ? { args: ["--ignore-certificate-errors-spki-list=" + spki.join(",")] } : {});
-  const context = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  // A profile on disk, as a user's: its HTTP cache and storage (the pod's OPFS) last from the cold load to the warm
+  // one (WebKit's ephemeral contexts do not keep a pod's files over a reload).
+  const profile = mkdtempSync(join(tmpdir(), "webcode-smoke-"));
+  const context = await type.launchPersistentContext(profile, {
+    viewport: { width: 1400, height: 900 },
+    ...(spki.length && opt.browser !== "webkit" ? { args: ["--ignore-certificate-errors-spki-list=" + spki.join(",")] } : {}),
+  });
+  const browser = { version: () => context.browser()?.version() ?? opt.browser, close: async () => { await context.close(); rmSync(profile, { recursive: true, force: true }); } };
   await context.addInitScript(MARKER);
-  const page = await context.newPage();
+  const page = context.pages()[0] ?? (await context.newPage());
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message.slice(0, 300)));
   if (process.env.SMOKE_VERBOSE) page.on("console", (m) => console.error("[page] " + m.text().replace(/%c/g, "").replace(/\s+/g, " ").slice(0, 300)));
