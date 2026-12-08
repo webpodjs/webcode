@@ -34,8 +34,8 @@ directory); the other two are webpod's, shared with every webpod app.
 - The web worker extension host imports the workbench's worker scripts from the app origin as module scripts, which
   are CORS requests: hence `Access-Control-Allow-Origin: *` on the app's files (all public). Extension files come
   from the pod through the browser-side remote resource provider, which answers with the same headers.
-- **Images of other sites in webviews** (Markdown preview, extension READMEs) are rewritten to the cdn origin's
-  `/_img?url=<https URL>` (`cdn/src/image.js`): fetched without credentials, images only (10 MiB at most), answered
+- **Images of other sites in webviews** (Markdown preview, extension READMEs) are fetched by the webview's service
+  worker from the cdn origin's `/_img?url=<https URL>` (patch `webview-image-proxy`; the dev server serves `/_img` too) (`cdn/src/image.js`): fetched without credentials, images only (10 MiB at most), answered
   with CORP and a CSP that runs no script.
 - **Sign-in** (extension authentication providers): with COOP `same-origin` a popup loses its opener, so the
   callback page is on the app origin and hands the result back through `localStorage` (upstream's

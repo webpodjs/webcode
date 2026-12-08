@@ -5,6 +5,7 @@ import { defineConfig } from "vite";
 import webpod from "@webpodjs/vite-plugin";
 import { vscodeSources } from "./vscode-sources.ts";
 import { handleGallery } from "../deploy/app/src/gallery.js";
+import { handleImage } from "../deploy/cdn/src/image.js";
 
 const WEBPOD = resolve(import.meta.dirname, ".webpod");
 const ROOT = resolve(import.meta.dirname, "..");
@@ -101,10 +102,16 @@ function webcodeServer(): Plugin {
   };
 }
 
-/** The Open VSX proxy under /_gallery, as the app origin's Worker serves it (deploy/app/src/gallery.js). */
-function gallery(): Plugin {
+/**
+ * The Open VSX proxy under /_gallery, as the app origin's Worker serves it (deploy/app/src/gallery.js), and the
+ * image proxy under /_img, as the frames' origin serves it (deploy/cdn/src/image.js): under the dev server the
+ * frames are on names under localhost of the same server.
+ */
+function proxies(): Plugin {
   const middleware: Connect.NextHandleFunction = (req, res, next) => {
-    if (!(req.url ?? "").startsWith("/_gallery/")) return next();
+    const url = req.url ?? "";
+    const isGallery = url.startsWith("/_gallery/");
+    if (!isGallery && !url.startsWith("/_img?")) return next();
     const chunks: Buffer[] = [];
     req.on("data", (c: Buffer) => chunks.push(c));
     req.on("end", async () => {
@@ -117,7 +124,9 @@ function gallery(): Plugin {
           headers,
           body: method === "POST" ? Buffer.concat(chunks) : undefined,
         });
-        const response = (await handleGallery(request, { upstream: process.env.WEBCODE_GALLERY_UPSTREAM }))!;
+        const response = (isGallery
+          ? await handleGallery(request, { upstream: process.env.WEBCODE_GALLERY_UPSTREAM })
+          : await handleImage(request))!;
         res.statusCode = response.status;
         response.headers.forEach((v, k) => res.setHeader(k, v));
         res.end(Buffer.from(await response.arrayBuffer()));
@@ -127,7 +136,7 @@ function gallery(): Plugin {
     });
   };
   return {
-    name: "webcode:gallery",
+    name: "webcode:proxies",
     configureServer: (server) => void server.middlewares.use(middleware),
     configurePreviewServer: (server) => void server.middlewares.use(middleware),
   };
@@ -148,6 +157,6 @@ export default defineConfig({
     }),
     process.env.WEBCODE_SOURCES ? vscodeSources({ root: ROOT, vscodeWeb: VSCODE_WEB, serveDir }) : vscodeWeb(),
     webcodeServer(),
-    gallery(),
+    proxies(),
   ],
 });

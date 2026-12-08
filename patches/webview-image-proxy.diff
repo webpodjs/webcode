@@ -1,0 +1,24 @@
+Loads the images of other sites that a webview asks for (Markdown previews, extension READMEs) through /_img on the
+frames' own origin. Webviews are cross-origin isolated (COEP: require-corp) like the workbench, and most sites send no
+Cross-Origin-Resource-Policy, so such images would be blocked; COEP: credentialless would allow them, but Safari does
+not support it. WebCode's frames' origin answers /_img (deploy/cdn): images only, fetched without credentials.
+
+diff --git a/src/vs/workbench/contrib/webview/browser/pre/service-worker.js b/src/vs/workbench/contrib/webview/browser/pre/service-worker.js
+index 74d12ca30a4a9c0a13e39ea4944ac1bb034b331c..25058c15e4f32234406a89daa69a562aaced81ea 100644
+--- a/src/vs/workbench/contrib/webview/browser/pre/service-worker.js
++++ b/src/vs/workbench/contrib/webview/browser/pre/service-worker.js
+@@ -488,6 +488,14 @@ sw.addEventListener('fetch', (event) => {
+ 	if (requestUrl.origin !== sw.origin && requestUrl.host.match(/^(localhost|127.0.0.1|0.0.0.0):(\d+)$/)) {
+ 		return event.respondWith(processLocalhostRequest(event, requestUrl));
+ 	}
++
++	// An image of another site: the webview is cross-origin isolated (COEP: require-corp), and most sites send no
++	// Cross-Origin-Resource-Policy, so it would be blocked. The frames' origin proxies images under /_img.
++	if (requestUrl.origin !== sw.origin && requestUrl.protocol === 'https:' && event.request.destination === 'image') {
++		const proxied = new URL('/_img', sw.origin);
++		proxied.searchParams.set('url', requestUrl.href);
++		return event.respondWith(fetch(proxied, { credentials: 'omit' }));
++	}
+ });
+ 
+ sw.addEventListener('install', (event) => {
