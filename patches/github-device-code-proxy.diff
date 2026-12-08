@@ -1,14 +1,24 @@
 Offers GitHub's device code flow in the web worker extension host when the embedder proxies GitHub's endpoints
 (workbench.getCodeExchangeProxyEndpoints, IWorkbenchConstructionOptions.codeExchangeProxyEndpoints): github.com's
 /login/device/code and /login/oauth/access_token send no CORS headers. The flow then posts to the proxy, which may
-use a client id of its own (the built-in one is Microsoft's). The device code flow needs no client secret and no
-redirect back to the page, which suits a cross-origin isolated page (COOP: same-origin cuts popups off).
+use a client id of its own (the built-in one is Microsoft's), and waits until the code expires instead of two
+minutes (it is the only flow there, and the code may be entered on another device). The device code flow needs no
+client secret and no redirect back to the page, which suits a cross-origin isolated page (COOP: same-origin cuts
+popups off).
 
 diff --git a/extensions/github-authentication/src/flows.ts b/extensions/github-authentication/src/flows.ts
-index d2091032d4902e94e8c06b024997726b356296a1..eba6971cbe2c65a5056a3bc7b10e2ae18ced6056 100644
+index d2091032d4902e94e8c06b024997726b356296a1..1901f4ab63d801216efe4b9a7694e1f0c200d9e7 100644
 --- a/extensions/github-authentication/src/flows.ts
 +++ b/extensions/github-authentication/src/flows.ts
-@@ -58,6 +58,8 @@ export interface IFlowQuery {
+@@ -20,6 +20,7 @@ interface IGitHubDeviceCodeResponse {
+ 	user_code: string;
+ 	verification_uri: string;
+ 	interval: number;
++	expires_in?: number;
+ }
+ 
+ interface IFlowOptions {
+@@ -58,6 +59,8 @@ export interface IFlowQuery {
  	target: GitHubTarget;
  	extensionHost: ExtensionHost;
  	isSupportedClient: boolean;
@@ -17,7 +27,7 @@ index d2091032d4902e94e8c06b024997726b356296a1..eba6971cbe2c65a5056a3bc7b10e2ae1
  }
  
  interface IFlowTriggerOptions {
-@@ -393,7 +395,8 @@ class DeviceCodeFlow implements IFlow {
+@@ -393,7 +396,8 @@ class DeviceCodeFlow implements IFlow {
  		supportsGitHubEnterpriseServer: true,
  		supportsHostedGitHubEnterprise: true,
  		supportsRemoteExtensionHost: true,
@@ -27,7 +37,7 @@ index d2091032d4902e94e8c06b024997726b356296a1..eba6971cbe2c65a5056a3bc7b10e2ae1
  		supportsWebWorkerExtensionHost: false,
  		supportsNoClientSecret: true,
  		supportsSupportedClients: true,
-@@ -403,8 +406,8 @@ class DeviceCodeFlow implements IFlow {
+@@ -403,8 +407,8 @@ class DeviceCodeFlow implements IFlow {
  		logger.info(`Trying device code flow... (${scopes})`);
  
  		// Get initial device code
@@ -38,7 +48,7 @@ index d2091032d4902e94e8c06b024997726b356296a1..eba6971cbe2c65a5056a3bc7b10e2ae1
  			query: `client_id=${Config.gitHubClientId}&scope=${scopes}`
  		});
  		const result = await fetching(uri.toString(true), {
-@@ -452,12 +455,12 @@ class DeviceCodeFlow implements IFlow {
+@@ -452,12 +456,12 @@ class DeviceCodeFlow implements IFlow {
  		const uriToOpen = await env.asExternalUri(open);
  		await env.openExternal(uriToOpen);
  
@@ -53,7 +63,7 @@ index d2091032d4902e94e8c06b024997726b356296a1..eba6971cbe2c65a5056a3bc7b10e2ae1
  		json: IGitHubDeviceCodeResponse,
  	): Promise<string> {
  		return await window.withProgress<string>({
-@@ -473,8 +476,7 @@ class DeviceCodeFlow implements IFlow {
+@@ -473,13 +477,13 @@ class DeviceCodeFlow implements IFlow {
  				]
  			})
  		}, async (_, token) => {
@@ -63,7 +73,15 @@ index d2091032d4902e94e8c06b024997726b356296a1..eba6971cbe2c65a5056a3bc7b10e2ae1
  				query: `client_id=${Config.gitHubClientId}&device_code=${json.device_code}&grant_type=urn:ietf:params:oauth:grant-type:device_code`
  			});
  
-@@ -522,6 +524,25 @@ class DeviceCodeFlow implements IFlow {
+-			// Try for 2 minutes
+-			const attempts = 120 / json.interval;
++			// Try for 2 minutes, or until the code expires when the flow goes through the code exchange proxy:
++			// there, it is the only flow, and entering the code on another device can take longer.
++			const attempts = (accessTokenUri.authority === 'github.com' ? 120 : (json.expires_in ?? 120)) / json.interval;
+ 			for (let i = 0; i < attempts; i++) {
+ 				await new Promise(resolve => setTimeout(resolve, json.interval * 1000));
+ 				if (token.isCancellationRequested) {
+@@ -522,6 +526,25 @@ class DeviceCodeFlow implements IFlow {
  	}
  }
  
@@ -89,7 +107,7 @@ index d2091032d4902e94e8c06b024997726b356296a1..eba6971cbe2c65a5056a3bc7b10e2ae1
  class PatFlow implements IFlow {
  	label = l10n.t('personal access token');
  	options: IFlowOptions = {
-@@ -634,7 +655,7 @@ export function getFlows(query: IFlowQuery) {
+@@ -634,7 +657,7 @@ export function getFlows(query: IFlowQuery) {
  				useFlow &&= flow.options.supportsRemoteExtensionHost;
  				break;
  			case ExtensionHost.WebWorker:
