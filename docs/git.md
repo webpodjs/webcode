@@ -62,6 +62,18 @@ External clean and smudge filters (`filter.<driver>.clean`, Git LFS's) fail on t
 
 The extension answers git's prompts (a user name, a password, an SSH passphrase) from its UI: git runs `GIT_ASKPASS`, whose script asks the extension host over a unix socket (`VSCODE_GIT_IPC_HANDLE`). The extension's scripts are shell scripts; host mode runs them in the guest, whose processes cannot reach a host process's unix socket, so git got empty credentials (about 18 s later). `server/pack.mjs` puts node scripts in their place (`server/stubs/git-askpass.js` for `askpass.sh` and `ssh-askpass.sh`, `git-editor.js` for `git-editor.sh`), which host mode runs as host processes: the same prompts reach the extension (1.6 s for a user name and a password in a pod).
 
-- HTTPS remotes: the WebAssembly git's remote helper (`git-remote-https`, a node program) makes the requests with the pod's network, the browser's `fetch()`: a git server must answer with CORS headers, or the pod needs a CORS proxy or a relay (WebPod's `network` options). GitHub's and GitLab's git endpoints have no CORS headers.
+- HTTPS remotes: see "Remotes" below.
 - SSH remotes: `ssh` is the guest's (`apk add openssh-client`); its prompts do not reach the extension (`SSH_ASKPASS` is a host path the guest does not have).
 - `git credential` helpers configured by the user run as git starts them (a node helper on the host, a shell one in the guest).
+
+## Remotes
+
+The WebAssembly git's remote helper (`git-remote-https`, a node program) makes its requests with the pod's network: the browser's `fetch()`. GitHub's, GitLab's and Bitbucket's git endpoints send no CORS headers, so the page routes those hosts through the app's own CORS proxy for git (`web/src/network.ts`: the pod's `network.corsProxy` and a `cors-proxy` route per host), `/_git` on the app origin (`deploy/app/src/git-proxy.js`, webpod's CORS proxy protocol; the dev server serves it too):
+
+- only git's smart HTTP: `GET <repo>/info/refs?service=git-upload-pack|git-receive-pack`, `POST <repo>/git-upload-pack|git-receive-pack`, over https on port 443, to the hosts of `GIT_PROXY_HOSTS` (the Worker's; `*.example.com` takes its subdomains); anything else is 403, so it proxies nothing else on those hosts (their web pages, their APIs: `api.github.com` sends CORS headers itself);
+- git's own headers go, `Authorization` too (git's credentials for that remote, from the extension's prompt or a credential helper); cookies and `Set-Cookie` do not; redirects go back to git, which follows them through the proxy, checked again;
+- `GIT_PROXY_ORIGINS`: the Origins that may use it (the pods' execution origin); unset, any. It takes no token: it is a proxy of public git hosts' git endpoints, whose own authentication is the remote's.
+
+The page's side: `VITE_WEBCODE_GIT_PROXY` (the proxy's base URL; default `<the app's origin>/_git`; `off`: none) and `VITE_WEBCODE_GIT_HOSTS` (the hosts it routes, default `github.com,gitlab.com,bitbucket.org`: keep them the Worker's `GIT_PROXY_HOSTS`). A pod whose boot options name a CORS proxy of their own keeps it. Other hosts go as webpod routes them: a self-hosted git server with CORS headers works directly, one without needs to be added to both lists.
+
+Checked in a `node-fast` pod (WebPod 0.3.3, Chromium) with `git-proxy.js` served locally: `git ls-remote` and `git clone --depth 1` of a public GitHub repository through it (2.5 s and 4.8 s), and a repository that needs credentials answered 401, after which git asks for them. (Locally, Chromium's local network access checks keep a page of the execution origin from a proxy on `localhost`: deployed, the proxy is on the app's public origin.)

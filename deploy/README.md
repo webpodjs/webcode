@@ -5,7 +5,7 @@ directory); the other two are webpod's, shared with every webpod app.
 
 | Origin | What | Headers | Where |
 |---|---|---|---|
-| App (`app/`) | The embed page and vscode-web (`dist/web`); the Open VSX proxy `/_gallery` | COOP `same-origin`, COEP `require-corp`, CORP `cross-origin`, ACAO `*` | `app/` |
+| App (`app/`) | The embed page and vscode-web (`dist/web`); the Open VSX proxy `/_gallery`; git's CORS proxy `/_git` | COOP `same-origin`, COEP `require-corp`, CORP `cross-origin`, ACAO `*` | `app/` |
 | Webview / extension host (`cdn/`) | Per commit: the webview frame (`out/vs/workbench/contrib/webview/browser/pre/`) and the web worker extension host frame; the image proxy `/_img` | COOP `same-origin`, COEP `require-corp`, CORP `cross-origin` | `cdn/`, a domain of its own with a wildcard name per frame |
 | Execution | The pod frame (engine, FS, net and host-exec Workers) | webpod's | `webpodexec.top` or a deploy of webpodjs/webpod-exec |
 | Previews | Forwarded ports (`pod.net.expose`) | webpod's | `*.webpodsandbox.top` or a deploy of webpodjs/webpod-sandbox |
@@ -37,6 +37,7 @@ directory); the other two are webpod's, shared with every webpod app.
 - **Images of other sites in webviews** (Markdown preview, extension READMEs) are fetched by the webview's service
   worker from the cdn origin's `/_img?url=<https URL>` (patch `webview-image-proxy`; the dev server serves `/_img` too) (`cdn/src/image.js`): fetched without credentials, images only (10 MiB at most), answered
   with CORP and a CSP that runs no script.
+- **git remotes**: the pod's git reaches them with the browser's `fetch()`, and GitHub's, GitLab's and Bitbucket's git endpoints send no CORS headers: the app's Worker serves a CORS proxy for git's smart HTTP alone (`app/src/git-proxy.js`, webpod's CORS proxy protocol) under `/_git`, for the hosts of `GIT_PROXY_HOSTS` (wrangler.toml), and the page routes those hosts through it (`docs/git.md`, "Remotes"). `GIT_PROXY_ORIGINS` limits it to the pods' execution origin.
 - **Sign-in** (extension authentication providers): with COOP `same-origin` a popup loses its opener, so the
   callback page is on the app origin and hands the result back through `localStorage` (upstream's
   `LocalStorageURLCallbackProvider`).

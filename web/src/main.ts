@@ -9,6 +9,7 @@ import { contributeRemoteServicesBootOptions } from "./remoteServices";
 import { SERVER_APP_ROOT, contributeBootOptions, createWebSocketFactory } from "./server";
 import { extensionOptions } from "./extensions";
 import { contributeToolsBootOptions } from "./tools";
+import { contributeNetworkBootOptions } from "./network";
 import type { ConstructionOptions, WorkbenchModule } from "./workbench";
 
 const VSCODE = new URL("vscode/", document.baseURI).href;
@@ -25,7 +26,7 @@ const remoteResourceProvider = podParam !== "off" ? createRemoteResourceProvider
 let pod: Promise<Pod> | undefined;
 if (podParam !== "off") {
 	// The server's read-only tree is a boot option: its download comes first (from the Cache API after the first load).
-	pod = contributeBootOptions({ image: "node-fast", id: podId, hostExec: { node: true } }).then((o) => bootPod(contributeToolsBootOptions(contributeRemoteServicesBootOptions(o))));
+	pod = contributeBootOptions({ image: "node-fast", id: podId, hostExec: { node: true } }).then((o) => bootPod(contributeNetworkBootOptions(contributeToolsBootOptions(contributeRemoteServicesBootOptions(o)))));
 	// For tests and the console under vite dev.
 	if (import.meta.env.DEV) (globalThis as { webcodePod?: Promise<Pod> }).webcodePod = pod;
 	pod.then(
