@@ -23,3 +23,4 @@ Rules:
 | `lazy-remote-extension-host` | starts the pod's remote (Node) extension host only when one of its extensions is activated (`ExtensionHostStartup.LazyOnActivation`) |
 | `web-extensions-in-remote` | web extensions are installed on the remote (the pod) too, not in the browser's storage: one place for every extension |
 | `webcode-lint` | WebCode's own files are linted without upstream's (Microsoft) header rule; their folders are listed in `i18n.resources.json` |
+| `web-extension-host-loopback` | the web worker extension host's frame may load the workbench's scripts from `http://127.0.0.1` as from `http://localhost` (dev and preview servers) |
