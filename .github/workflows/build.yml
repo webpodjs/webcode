@@ -66,6 +66,9 @@ jobs:
       - name: Prepare and install
         run: node scripts/build.mjs prepare install
 
+      - name: Git check (the git extension's code on the runner's git; docs/git.md)
+        run: node scripts/git-compat/build.mjs && node --no-deprecation dist/git-compat/scm.cjs > /dev/null
+
       - name: Web workbench
         run: node scripts/build.mjs web
 

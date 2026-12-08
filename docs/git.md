@@ -1,0 +1,67 @@
+# Git
+
+VS Code's built-in git extension (Source Control, the diff and merge editors, blame, the timeline, branches, stashes and remotes) runs in the Node extension host, a WebPod host process, and runs git as the desktop does. git there is WebPod's WebAssembly build, `@webpodjs/tool-git`, which host mode runs in the page's own engine: not the guest's git, which needs `apk add git` and runs on the emulated CPU.
+
+## How git gets there
+
+- `compat/tools.json` lists the wpm tools of the pod: `@webpodjs/tool-git` with its version and integrity. The page registers them when it boots the pod (`web/src/tools.ts`, the SDK's `tools` boot option): wpm writes their launchers into `~/.webpod/bin`, and downloads a package (git: 1.7 MB) the first time one of its commands runs, checked against its integrity. Offline, that first run fails (exit 69) and the extension reports that git was not found until the network is back.
+- `~/.webpod/bin` is on host processes' `PATH` before the image's programs, so the extension finds `git` there (its `git --version`); `git.path` is not needed. The same launcher serves the guest's terminals: `git` typed in a terminal runs the WebAssembly build on the host too.
+- The launcher runs the package's `bin/git.wasm` (abi `wasix-lite`: WASI with WASIX's processes, sockets and signals) as a host process of its own. git's own children (`stash`, `merge`, `rebase`, `worktree`, hooks, remote helpers) start the same way; a hook that is a shell script runs in the guest's shell.
+- `scripts/compat.mjs` checks that the `wpmTools` of `compat/extensions.json` (GitLens' git, ...) are commands of `compat/tools.json`.
+
+## Checking git
+
+`scripts/git-compat/` runs the extension's own code against a git: `build.mjs` bundles `extensions/git/src/git.ts` of the checkout (its `Git` and `Repository` classes, with a stand-in for the `vscode` module) with `scm.cjs`, which calls what the Source Control view and the commands call, in order, on a work tree, a bare remote and a clone, and prints what the extension parses out of each (fixed names and dates: the same commits whichever git makes them):
+
+- the view's refresh, again after each step: status (`-z -uall`), HEAD and its upstream, refs, remotes, stashes, worktrees, submodules; configs, the commit template, `check-ignore` on stdin;
+- staging (`add`, `add -A`, `restore --staged`, staging an editor's text with `hash-object --stdin` and `update-index --cacheinfo`), commits (from stdin, `--all`), discarding all changes (`clean -fd`, `checkout -- .`), the diff editors' sides (`show`, `cat-file`, `ls-tree`, `ls-files`, the index's stages of a conflict), diffs with HEAD, the index and between commits (names, stats, patches), blame (`--incremental`), the history (`log` with the extension's format, of a file, the graph's refs), `merge-base`, `rev-list`, `rev-parse`;
+- branches (create, checkout, rename, delete, upstream), tags (annotated, lightweight), merge, a conflict and its abort, cherry-pick, rebase, revert, stashes (with untracked files: create, show, apply, drop), clean, reset (soft, hard), `apply`;
+- remotes on a local path: push with `-u`, clone, fetch with prune, pull, the remote's refs, ahead and behind, deleting a remote branch, tags; worktrees (add, list, remove); `fsck` at the end.
+
+```sh
+node scripts/build.mjs prepare install         # lib/vscode with its extensions' node_modules
+node scripts/git-compat/build.mjs --tool       # dist/git-compat, with the wasm git in tool/ and cmds.json
+node dist/git-compat/scm.cjs > native.txt      # the git on PATH (the same version as the package's, to compare)
+# In host mode: WebPod's host-exec harness (webpodjs/webpod), the package's bin/git.wasm:
+node <webpod>/packages/host-exec/test/run.mjs --project dist/git-compat dist/git-compat/cmds.json
+```
+
+`scm.cjs [git] [dir]` takes the git to run (default: `tool/bin/git.wasm` in host mode, else `git`) and where to put the repositories; `SCM_TIMES=1` prints each step's time on stderr, `SCM_COMMANDS=1` the command lines the extension ran (134 for the whole run).
+
+Results with VS Code 1.149's extension and `@webpodjs/tool-git` 2.56.1-wp.2: in host mode (the harness, Chromium) the output of all 135 steps is the same as a native git 2.56.1's; in a `node-fast` pod (WebPod 0.3.3, Chromium) the WebAssembly git's (through its launcher, as the extension runs it) is the same as the guest's git 2.54.1 (`apk add git`).
+
+## Speed
+
+The same run in a `node-fast` pod (WebPod 0.3.3, Chromium on Linux, the work tree in `/workspace`), ms per step, the guest's git through a host process (as the extension would run it) and the WebAssembly git through its launcher:
+
+| Step | guest's git | WebAssembly git |
+|---|---|---|
+| status (a few files changed) | 939 | 743 |
+| log | 774 | 799 |
+| blame | 863 | 732 |
+| commit | 1843 | 1544 |
+| checkout of a branch | 1572 | 730 |
+| merge | 3588 | 2279 |
+| stash with untracked files | 6046 | 3825 |
+| clone (local) | 6931 | 1849 |
+| push `-u` (local) | 13524 | 6147 |
+| the whole run (134 commands) | 189 832 | 144 115 |
+
+Every git command the WebAssembly build runs costs about 650 ms to start in such a pod (`git --version`: 650 to 750 ms, wherever the wasm file is; a node child of a host process takes 150 to 200 ms, the same commands in WebPod's test harness about 110 ms), more than the guest's git takes for the smallest commands (`rev-parse`, `config`: 250 to 300 ms): commands that do work (checkout, merge, stash, clone, push) are two to four times as fast, one-line queries slower. A refresh of the Source Control view runs about seven commands. The start-up cost is WebPod's (reported there); nothing in WebCode adds to it.
+
+## What runs in the guest
+
+The package's manifest sends some of git to the guest's own git (`docs/tools.md` in webpodjs/webpod, "git"): `submodule`, `maintenance`, `credential` typed as a command, `lfs`, `send-email`, `request-pull`, `difftool`, `mergetool`, `filter-branch`, `subtree`, `instaweb`, `help`, `--help`, signed commits, merges and tags (`-S`, `-s`, `-u`) and `rebase -i`. The extension uses `submodule update` (Update Submodules) and signing when `git.enableCommitSigning` is on. In a pod without the guest's git these exit 127 and say why. To have them:
+
+- `apk add git` in a terminal (the guest's git, emulated): the commands above run there, the rest stays on the WebAssembly build;
+- or `"git.path": "/usr/bin/git"` in the remote settings: all of the extension's git runs in the guest (slower: the table above).
+
+External clean and smudge filters (`filter.<driver>.clean`, Git LFS's) fail on the WebAssembly build. File modes: a file git creates is not executable (`chmod +x` it); the index's modes are kept.
+
+## Credentials
+
+The extension answers git's prompts (a user name, a password, an SSH passphrase) from its UI: git runs `GIT_ASKPASS`, whose script asks the extension host over a unix socket (`VSCODE_GIT_IPC_HANDLE`). The extension's scripts are shell scripts; host mode runs them in the guest, whose processes cannot reach a host process's unix socket, so git got empty credentials (about 18 s later). `server/pack.mjs` puts node scripts in their place (`server/stubs/git-askpass.js` for `askpass.sh` and `ssh-askpass.sh`, `git-editor.js` for `git-editor.sh`), which host mode runs as host processes: the same prompts reach the extension (1.6 s for a user name and a password in a pod).
+
+- HTTPS remotes: the WebAssembly git's remote helper (`git-remote-https`, a node program) makes the requests with the pod's network, the browser's `fetch()`: a git server must answer with CORS headers, or the pod needs a CORS proxy or a relay (WebPod's `network` options). GitHub's and GitLab's git endpoints have no CORS headers.
+- SSH remotes: `ssh` is the guest's (`apk add openssh-client`); its prompts do not reach the extension (`SSH_ASKPASS` is a host path the guest does not have).
+- `git credential` helpers configured by the user run as git starts them (a node helper on the host, a shell one in the guest).

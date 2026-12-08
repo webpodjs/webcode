@@ -1,0 +1,14 @@
+{
+  "$comment": "wpm tools the page registers in the pod at boot (web/src/tools.ts): their launchers in ~/.webpod/bin, each package downloaded on its first run and checked against its integrity (docs/git.md). scripts/compat.mjs checks that the wpmTools of compat/extensions.json are commands of these.",
+  "tools": [
+    {
+      "name": "@webpodjs/tool-git",
+      "version": "2.56.1-wp.2",
+      "integrity": "sha512-uzWxIAoE0hxV4zOobAl3ohZ+hkCAZlNpC5yYdFUY0cIPXhL7CoB1w/gL4g8NbKzTtrp1kbUolIam/WkH490nDg==",
+      "commands": [
+        "git"
+      ],
+      "for": "the built-in git extension (Source Control), and extensions that run git"
+    }
+  ]
+}

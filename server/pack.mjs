@@ -49,6 +49,10 @@ const REPLACE = new Map([
   ["node_modules/@vscode/spdlog/index.js", stub("spdlog.js")],
   ["node_modules/@vscode/native-watchdog/index.js", stub("native-watchdog.js")],
   ["node_modules/kerberos/lib/index.js", stub("kerberos.js")],
+  // The git extension's askpass and editor scripts, which git starts: node scripts, host processes (docs/git.md).
+  ["extensions/git/dist/askpass.sh", stub("git-askpass.js")],
+  ["extensions/git/dist/ssh-askpass.sh", stub("git-askpass.js")],
+  ["extensions/git/dist/git-editor.sh", stub("git-editor.js")],
 ]);
 // Added files: [path, contents, mode].
 const ADD = [];
