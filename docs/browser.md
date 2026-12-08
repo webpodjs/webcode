@@ -37,6 +37,17 @@ A server in the pod (`npm run dev` in a terminal) is forwarded as its preview, a
 - **Preview in Editor** (a port's context menu, or the preview icon next to its address): the Simple Browser, in an editor tab; the preview runs in a frame of its webview, which works under the page's cross-origin isolation.
 - **Open in Browser** (the globe icon): the preview in a new browser tab, with the browser's developer tools. The preview origins are trusted domains (`product/product.json`), so this opens without a prompt.
 
+## Files in and out
+
+The pod's files are in the browser's storage (`docs/architecture.md`). Between them and the computer's:
+
+- **Download as Zip** (a folder's context menu in the Explorer; from the Command Palette, the workspace folder): the folder as a zip archive the browser downloads, made in the page. Files keep their modes, so an executable stays executable when the archive is unzipped on Linux or macOS; symbolic links are left out. The archive is made in memory: a large `node_modules` makes it slow and big, and is better reinstalled from the project's files.
+- **Import Zip...** (a folder's context menu; from the Command Palette, into the workspace folder): the files of a zip archive the browser's file picker chooses, written into the folder. Their modes are kept when the archive was made on Linux or macOS. Paths that would leave the folder (`..`, absolute) are skipped; empty folders are not made.
+- **Import Local Folder...** (Chrome and Edge, which let a page read a folder the user picks): a copy of a folder of the computer in the pod's folder.
+- VS Code's own, which work on the pod's files as well: **Upload...** in a folder's context menu, files and folders dropped from the computer on the Explorer, **Download...** of a file (and of a folder, in Chrome and Edge, into a folder of the computer).
+
+Each file is a request to the pod: a project of many small files (a `node_modules` folder) imports slowly. Import the sources and install the dependencies in the pod's terminal.
+
 ## Checks
 
-`test/e2e/app.mjs` checks, in Chromium, the web manifest, that the browser finds the page installable, the icons and the install command. `test/e2e/preview.mjs` starts a web server in the pod, forwards it from the Command Palette and checks the Ports view, Preview in Editor and Open in Browser (it needs the network: the previews are on WebPod's origins). What needs a person at the keyboard: that the shortcuts above reach the editor in full screen and in the app's window.
+`test/e2e/app.mjs` checks, in Chromium, the web manifest, that the browser finds the page installable, the icons and the install command. `test/e2e/preview.mjs` starts a web server in the pod, forwards it from the Command Palette and checks the Ports view, Preview in Editor and Open in Browser (it needs the network: the previews are on WebPod's origins). `test/e2e/files.mjs` checks the Explorer's context menu of a folder, Download as Zip (the archive's entries) and Import Zip of the archive into another folder (its files, an executable's mode). What needs a person at the keyboard: that the shortcuts above reach the editor in full screen and in the app's window, Safari's Add to Dock, files dropped from the computer on the Explorer, and the folder picker of Import Local Folder.

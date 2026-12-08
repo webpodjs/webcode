@@ -123,6 +123,11 @@ jobs:
         timeout-minutes: 8
         run: node preview.mjs
 
+      - name: Files test (Download as Zip, Import Zip)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: node files.mjs
+
       # The timings of the runs of develop, kept in the cache; a pull request compares with them and adds nothing.
       - name: Startup history
         if: always()
