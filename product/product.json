@@ -22,7 +22,8 @@
 	},
 	"linkProtectionTrustedDomains": [
 		"https://open-vsx.org",
-		"https://github.com"
+		"https://github.com",
+		"https://*.webpodsandbox.top"
 	],
 	"webviewContentExternalBaseUrlTemplate": null,
 	"builtInExtensionsEnabledWithAutoUpdates": [],
