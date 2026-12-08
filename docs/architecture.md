@@ -58,11 +58,13 @@ What the workbench loads by URL from the pod (icons, fonts and themes of the pod
 
 The contract with the server:
 
-- The page starts the server with these folders, so that the paths are the same on both sides. When the server's answer differs in them, the workbench logs a warning.
+- The page starts the server with these folders, so that the paths are the same on both sides: `--server-data-dir <serverDataDir>` (its extensions in `<serverDataDir>/extensions`), `HOME=<userHome>`, cwd the workspace folder, and `--force-disable-user-env` (no login shell in the guest to read the environment). The server's folder in the host processes' read-only tree is its `appRoot`; the page passes it in `options.webcode.remoteEnvironment` rather than both sides assuming it. When the server's answer differs in these paths, the workbench logs a warning.
 - The workbench asks the server for its environment at startup (which also sets the connection's token and grace time). Until it answers, the page's environment is given out; after, the server's, which has what only the running server knows: its pid, the log folder of the session, its profiles.
 - The extension host's start data take the server's: the workbench asks for them once the server listed its extensions, after the environment request on the same connection.
 
 ### Not yet in the page
+
+- Files under `/root` (the home share: the remote settings, `~/.webcode`) go through the guest agent: slower than `/workspace` (the FS Worker), and only once the guest is up.
 
 - Port candidates: WebPod has no event for a port starting to listen, so automatic forwarding uses terminal output (`remote.autoForwardPortsSource: output`).
 - Shell integration is not injected into the pod's shells.
