@@ -12,7 +12,7 @@ WebCode page (web/, cross-origin isolated)
 
 ## The page
 
-`web/src/main.ts` boots the pod (`node-fast` image, host processes on) and, without waiting for it, loads the workbench from `vscode/out/vs/workbench/workbench.web.main.internal.js` and calls its `create()` with the construction options:
+`web/src/main.ts` boots the pod (`node-fast` image, host processes on) and, without waiting for it, loads the workbench from `vscode/<commit>/out/vs/workbench/workbench.web.main.internal.js` (`vscode/` under the dev server) and calls its `create()` with the construction options:
 
 - `webcode`: the pod (a promise, resolved once it is ready), its id and the workspace folder's path in it (`/workspace`).
 - `remoteAuthority` `webpod+<podId>` and `webSocketFactory`, once the server's connection exists (`web/src/server.ts`, `createWebSocketFactory`); the workspace is then `vscode-remote://webpod+<podId>/workspace`. Without it the page opens the workbench without a remote.

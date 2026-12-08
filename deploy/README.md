@@ -5,7 +5,7 @@ directory); the other two are webpod's, shared with every webpod app.
 
 | Origin | What | Headers | Where |
 |---|---|---|---|
-| App (`app/`) | The embed page and vscode-web (`dist/web`); the Open VSX proxy `/_gallery`; git's CORS proxy `/_git` | COOP `same-origin`, COEP `require-corp`, CORP `cross-origin`, ACAO `*` | `app/` |
+| App (`app/`) | The embed page and vscode-web (`dist/web`, the workbench under `vscode/<commit>/`, cached for good like the page's hashed assets and the server's chunks; the page itself is revalidated); the Open VSX proxy `/_gallery`; git's CORS proxy `/_git` | COOP `same-origin`, COEP `require-corp`, CORP `cross-origin`, ACAO `*` | `app/` |
 | Webview / extension host (`cdn/`) | Per commit: the webview frame (`out/vs/workbench/contrib/webview/browser/pre/`) and the web worker extension host frame; the image proxy `/_img` | COOP `same-origin`, COEP `require-corp`, CORP `cross-origin` | `cdn/`, a domain of its own with a wildcard name per frame |
 | Execution | The pod frame (engine, FS, net and host-exec Workers) | webpod's | `webpodexec.top` or a deploy of webpodjs/webpod-exec |
 | Previews | Forwarded ports (`pod.net.expose`) | webpod's | `*.webpodsandbox.top` or a deploy of webpodjs/webpod-sandbox |
