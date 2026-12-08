@@ -49,6 +49,10 @@ async function main(): Promise<void> {
 			trusted: true,
 			open: async () => false,
 		},
+		configurationDefaults: {
+			// The build has no Copilot: hide the chat and inline suggestions it would provide.
+			"chat.disableAIFeatures": true,
+		},
 		// Read by the workbench's IWebCodeService (src/vs/workbench/services/webcode).
 		webcode: pod ? { pod, podId, workspaceRoot: WORKSPACE_ROOT } : undefined,
 	};

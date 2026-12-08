@@ -23,6 +23,7 @@ export interface ConstructionOptions {
 	webSocketFactory?: WebSocketFactory;
 	workspaceProvider?: WorkspaceProvider;
 	webviewEndpoint?: string;
+	configurationDefaults?: Record<string, unknown>;
 	[key: string]: unknown;
 }
 

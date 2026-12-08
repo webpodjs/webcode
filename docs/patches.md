@@ -12,3 +12,4 @@ Rules:
 | Patch | What |
 |---|---|
 | `webcode-contributions` | imports WebCode's workbench contributions (`vs/workbench/contrib/webcode/browser/webcode.contribution`) into the web workbench |
+| `no-copilot` | leaves the built-in Copilot extension and the Copilot runtime's (native) platform packages out of the server build |

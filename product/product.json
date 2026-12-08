@@ -24,5 +24,7 @@
 		"https://open-vsx.org"
 	],
 	"webviewContentExternalBaseUrlTemplate": null,
+	"builtInExtensionsEnabledWithAutoUpdates": null,
+	"trustedExtensionAuthAccess": null,
 	"voiceWsUrl": null
 }
