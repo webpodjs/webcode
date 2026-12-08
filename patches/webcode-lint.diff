@@ -1,6 +1,20 @@
 Lints WebCode's own files (the webcode folders that the overlay adds) without upstream's header rule: they carry
 WebCode's copyright header, not Microsoft's. Lists their folders in i18n.resources.json, for their localized strings.
+Allows the web worker extension host's service worker (a plain script served as is, like the webview's) in
+.eslint-allowed-javascript-files.
 
+diff --git a/.eslint-allowed-javascript-files b/.eslint-allowed-javascript-files
+index a6efd0b3c85ff83d3b1f341881c51b643c0f2a42..786d8eee28d312aa94581d8a3d1f46b9d736035e 100644
+--- a/.eslint-allowed-javascript-files
++++ b/.eslint-allowed-javascript-files
+@@ -107,6 +107,7 @@ src/vs/sessions/test/e2e/extensions/sessions-e2e-mock/extension.js
+ src/vs/sessions/test/e2e/generate.cjs
+ src/vs/sessions/test/e2e/test.cjs
+ src/vs/workbench/contrib/webview/browser/pre/service-worker.js
++src/vs/workbench/services/extensions/worker/webWorkerExtensionHostServiceWorker.js
+ src/vs/workbench/services/keybinding/test/node/linux_de_ch.js
+ src/vs/workbench/services/keybinding/test/node/linux_en_uk.js
+ src/vs/workbench/services/keybinding/test/node/linux_en_us.js
 diff --git a/build/lib/i18n.resources.json b/build/lib/i18n.resources.json
 index 9f7ca9764d0334a51f0d66251c979cd06e934ef2..01882dc0d1a9418c6071abd6c6ab129e0e7ec47f 100644
 --- a/build/lib/i18n.resources.json
