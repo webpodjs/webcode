@@ -57,6 +57,10 @@ node /opt/webcode-server/out/server-main.js --host 127.0.0.1 --port 8000 --witho
 
 `createWebSocketFactory` gives the workbench a `webSocketFactory` (`web/src/pod-socket.ts`) whose sockets are TCP connections to the server's port through the pod (`pod.net.connect`): each sends the HTTP upgrade itself, with `skipWebSocketFrames=true`, and then passes the remote protocol's bytes as they are, without WebSocket frames on either side. The page's global `WebSocket` is not replaced. A socket is returned at once; it connects once the pod is up and the server listens, so the workbench can be created before either. The server checks that the workbench has its commit (the handshake), which is why both come from one build.
 
+### The Node extension host starts on demand
+
+The server's extension host (a host process of 100 MB and more) starts when one of its extensions is activated, not with the workbench (patch `lazy-remote-extension-host`): by an activation event of one of them, such as `onLanguage:javascript` or `onCommand:...`, or by id (an API call, a dependency). `*` and `onStartupFinished` do not start it: the extensions that wait for them are activated when it starts for another reason, as are those with `workspaceContains:` (the extension host itself checks those when it starts). Until then the remote extension host shows no extensions as running. Extensions with a browser entry run in the web worker extension host and do not start it.
+
 ## Remote services in the page
 
 With a pod (`options.webcode`), the workbench serves what a remote server would for `vscode-remote://webpod+<podId>/…` from the page itself, through the pod, so that the explorer, editors, search and terminals work as soon as the pod has booted and do not wait for the server:
