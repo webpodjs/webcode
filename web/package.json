@@ -1,0 +1,19 @@
+{
+  "name": "webcode-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "fetch-webpod": "node scripts/fetch-webpod.mjs",
+    "dev": "node scripts/fetch-webpod.mjs && vite",
+    "build": "node scripts/fetch-webpod.mjs && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "@webpodjs/sdk": "0.3.3",
+    "@webpodjs/vite-plugin": "0.3.3",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.2"
+  }
+}

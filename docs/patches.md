@@ -1,0 +1,14 @@
+# Patches
+
+`patches/series` lists the patches in the order they apply; each `patches/<name>.diff` is a description followed by a `git diff`. `node scripts/vscode.mjs export` writes both from the patch commits in `lib/vscode`: never edit a diff by hand.
+
+Rules:
+
+- Prefer the workbench's embedding API (`IWorkbenchConstructionOptions`, given by the page in `web/src/main.ts`) and new files in the overlay (`src/`) to patches. A patch is for what neither can do.
+- One topic per patch, as small as it can be: every patch is rebased onto each new VS Code release.
+- The description says what the patch changes and why, so that whoever rebases it can tell whether it is still needed.
+- A patch does not add overlay files (`export` refuses).
+
+| Patch | What |
+|---|---|
+| `webcode-contributions` | imports WebCode's workbench contributions (`vs/workbench/contrib/webcode/browser/webcode.contribution`) into the web workbench |

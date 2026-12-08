@@ -2,6 +2,34 @@
 
 A browser-based development environment built on [WebPod](https://github.com/webpodjs/webpod) and VS Code OSS.
 
-The editor runs in the browser; Node-side extensions run in WebPod's host mode where possible.
+The editor (the VS Code web workbench) runs in the browser page; the workspace is a WebPod pod booting in parallel in the same page, and the Node side of the editor (extension host, Node extensions) runs in WebPod's host mode where possible.
 
 Status: early development.
+
+## How it is built
+
+WebCode is a thin fork of VS Code OSS, pinned to one upstream release (`upstream.json`):
+
+| Path | What |
+|---|---|
+| `upstream.json` | the upstream repository, tag and commit |
+| `patches/` | changes to upstream files, one topic per patch, applied in the order of `patches/series` |
+| `src/` | new workbench sources, laid out as in VS Code's `src/` and copied over it (an overlay: no patch needed for new files) |
+| `product/` | `product.json` overrides (name, icons, Open VSX gallery) and resources that replace upstream's |
+| `web/` | the WebCode page (a Vite app): boots the pod and the workbench |
+| `scripts/` | `vscode.mjs` (checkout and patch queue), `build.mjs` (the build) |
+| `lib/` | the upstream checkout (`lib/vscode`) and its build outputs, not committed |
+| `dist/` | the build: `web/` (the page, with the workbench under `vscode/`), `exec/` (WebPod's execution origin), `server/`, `manifest.json` |
+
+The web workbench and the server are built from the same checkout with the same commit id (this repository's `HEAD`), which the remote protocol requires.
+
+## Quick start
+
+```sh
+node scripts/build.mjs prepare install web   # lib/vscode-web
+cd web && npm install && npm run dev         # http://localhost:8080
+```
+
+`?pod=off` opens the workbench without a pod; `?pod=<id>` picks the pod.
+
+See [docs/development.md](docs/development.md) for the prerequisites, the whole build and how to change the workbench, and [docs/architecture.md](docs/architecture.md) for how the pieces fit together.

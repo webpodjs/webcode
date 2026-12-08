@@ -1,0 +1,82 @@
+name: build
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: System packages
+        run: sudo apt-get update && sudo apt-get install -y libkrb5-dev libx11-dev libxkbfile-dev libsecret-1-dev
+
+      - name: Upstream checkout
+        run: node scripts/vscode.mjs setup
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: lib/vscode/.nvmrc
+
+      - name: pnpm
+        run: npm install -g "pnpm@$(node -p "require('./lib/vscode/package.json').packageManager.split('@')[1]")"
+
+      - name: pnpm store path
+        id: pnpm
+        run: echo "store=$(pnpm store path)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache pnpm store
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: pnpm-${{ runner.os }}-${{ hashFiles('upstream.json') }}
+          restore-keys: pnpm-${{ runner.os }}-
+
+      - name: Cache VS Code downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            lib/vscode/.build/builtInExtensions
+            lib/vscode/.build/node
+          key: vscode-downloads-${{ runner.os }}-${{ hashFiles('upstream.json') }}
+
+      - name: Cache WebPod assets
+        uses: actions/cache@v4
+        with:
+          path: web/.webpod
+          key: webpod-${{ hashFiles('web/webpod.json') }}
+
+      - name: Prepare and install
+        run: node scripts/build.mjs prepare install
+
+      - name: Web workbench
+        run: node scripts/build.mjs web
+
+      - name: Server
+        run: node scripts/build.mjs server
+
+      - name: Page
+        run: |
+          npm ci --prefix web
+          npm run typecheck --prefix web
+          node scripts/build.mjs embedder dist
+
+      - name: Pack
+        run: tar -C dist -czf webcode-dist.tar.gz web exec server manifest.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: webcode-dist
+          path: webcode-dist.tar.gz
+          retention-days: 7
