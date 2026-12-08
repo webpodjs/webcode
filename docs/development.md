@@ -49,6 +49,16 @@ Options: `--no-apply` keeps `lib/vscode` as it is (for work in progress there), 
 
 `npm run dev` serves `lib/vscode-web` (or `$WEBCODE_VSCODE_WEB`) under `/vscode/`, and the execution origin on port 8082 of the other loopback name (`localhost` for a page on `127.0.0.1`, and the other way round). `npm run build` copies it into `web/dist/vscode` (the `embedder` step: `dist/web`), and `npm run preview` serves that build; for the `embedder` step's: `WEBCODE_EXEC_OUT_DIR=../dist/exec npx vite preview --outDir ../dist/web` in `web/`.
 
+## The server's package
+
+```sh
+node scripts/build.mjs server dist      # dist/server
+(cd server && npm install)              # ripgrep's WASI build, once
+node server/pack.mjs                    # dist/server-pack
+```
+
+`npm run dev` serves `dist/server-pack` (or `$WEBCODE_SERVER_PACK`) and npm's tree under `/webcode-server/`, and `npm run build` copies them into the build; without a package the page warns and the workbench has no server to connect to. `server/pack.mjs --src <dir>` packs another server build of the same layout (`--out`, `--prefix` and `--chunk <MiB>` too). What it changes and why: [architecture.md](architecture.md), "The server". `?serverLog=trace` sets the server's log level.
+
 ## Changing the workbench
 
 - New files go in `src/`, at the path they have in VS Code (`src/vs/workbench/contrib/webcode/...`, `src/vs/workbench/services/webcode/...`). `src/vs/workbench/contrib/webcode/browser/webcode.contribution.ts` is imported by the web workbench: import new contributions from there.

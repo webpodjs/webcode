@@ -1,17 +1,141 @@
-// The Node side of the editor (the VS Code server and its extension host on WebPod's host
-// processes): what it adds to the pod's boot options, and how the workbench connects to it.
+// The Node side of the editor: the VS Code server (REH) and its extension host as WebPod host processes.
+//
+// The server's files are a read-only tree for host processes (server/pack.mjs: server-tree.json and its chunks),
+// mounted at its prefix (/opt/webcode-server) next to npm's tree, the image's: the page fetches both (the chunks
+// kept in the Cache API by their hashes) and gives them to the pod at boot (hostExec.tree). Once the pod is up the
+// page starts the server, listening on a port of the pod, and the workbench connects to it through the pod
+// (pod-socket.ts).
 import type { Pod } from "@webpodjs/sdk";
+import { createPodWebSocketFactory } from "./pod-socket";
 import type { WebSocketFactory } from "./workbench";
 
-/** Adds what the server needs (hostExec's read-only tree, environment...) to the pod's boot options. */
-export function contributeBootOptions(options: Record<string, unknown>): Record<string, unknown> {
-	return options;
+/** Where the page serves the packed server (server-tree.json, its chunks) and npm's tree (npm-tree.bin). */
+const SERVER_URL = new URL("webcode-server/", document.baseURI).href;
+/** The server's port in the pod. */
+const PORT = 8000;
+/** Where host processes see the server: server/pack.mjs's prefix. */
+export const SERVER_APP_ROOT = "/opt/webcode-server";
+/** The server's data (settings, logs, extensions): in the pod's home, kept in its storage. */
+export const SERVER_DATA_DIR = "/root/.webcode";
+const CACHE = "webcode-server";
+
+/** server/pack.mjs's server-tree.json. */
+export interface ServerManifest {
+	commit: string;
+	version: string;
+	/** Where host processes see the server (its appRoot). */
+	prefix: string;
+	files: number;
+	size: number;
+	sha256: string;
+	chunks: { url: string; size: number; sha256: string }[];
+}
+
+const params = new URL(location.href).searchParams;
+const log = (...args: unknown[]) => console.info("[webcode] server:", ...args);
+
+async function sha256(buf: ArrayBuffer): Promise<string> {
+	return [...new Uint8Array(await crypto.subtle.digest("SHA-256", buf))].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function fetchBytes(url: string): Promise<ArrayBuffer> {
+	const r = await fetch(url);
+	if (!r.ok) throw new Error(url + ": HTTP " + r.status);
+	return r.arrayBuffer();
+}
+
+/** npm's tree then the server's: one buffer, as hostExec.tree takes it (the tree's format is a list of entries). */
+async function loadTrees(): Promise<{ manifest: ServerManifest; tree: ArrayBuffer }> {
+	const manifestUrl = new URL("server-tree.json", SERVER_URL).href;
+	const [manifest, npm] = await Promise.all([
+		fetch(manifestUrl, { cache: "no-cache" }).then((r) => {
+			if (!r.ok) throw new Error(manifestUrl + ": HTTP " + r.status + " (node server/pack.mjs)");
+			return r.json() as Promise<ServerManifest>;
+		}),
+		fetchBytes(new URL("npm-tree.bin", SERVER_URL).href),
+	]);
+	if (manifest.prefix !== SERVER_APP_ROOT) throw new Error("the server is packed at " + manifest.prefix + ", the page expects " + SERVER_APP_ROOT);
+	const cache = await caches.open(CACHE).catch(() => undefined);
+	const out = new Uint8Array(npm.byteLength + manifest.size);
+	out.set(new Uint8Array(npm));
+	let offset = npm.byteLength;
+	const urls = new Set<string>();
+	await Promise.all(manifest.chunks.map((c) => {
+		const at = offset, url = new URL(c.url, manifestUrl).href;
+		offset += c.size;
+		urls.add(url);
+		return (async () => {
+			let buf = await (await cache?.match(url))?.arrayBuffer();
+			if (buf?.byteLength !== c.size) {
+				buf = await fetchBytes(url);
+				if (buf.byteLength !== c.size || (await sha256(buf)) !== c.sha256) throw new Error(url + ": not the chunk server-tree.json names");
+				await cache?.put(url, new Response(buf.slice(0))).catch(() => {});
+			}
+			out.set(new Uint8Array(buf), at);
+		})();
+	}));
+	// Chunks of other builds go.
+	for (const k of (await cache?.keys()) ?? []) if (!urls.has(k.url)) void cache!.delete(k);
+	return { manifest, tree: out.buffer };
+}
+
+let trees: Promise<{ manifest: ServerManifest; tree: ArrayBuffer }> | undefined;
+
+/** The packed server's manifest, once the page has it. */
+export function serverManifest(): Promise<ServerManifest> | undefined {
+	return trees?.then((t) => t.manifest);
+}
+
+/** Adds the server's read-only tree (after npm's) to the pod's boot options. */
+export async function contributeBootOptions(options: Record<string, unknown>): Promise<Record<string, unknown>> {
+	trees = loadTrees();
+	const { tree } = await trees;
+	const hostExec = (options.hostExec ?? {}) as Record<string, unknown>;
+	return { ...options, hostExec: { ...hostExec, tree } };
+}
+
+/** Starts the server as a host process: resolves once it listens. */
+async function startServer(pod: Pod, manifest: ServerManifest): Promise<void> {
+	const t0 = performance.now();
+	const p = pod.spawn("node", [
+		manifest.prefix + "/out/server-main.js",
+		"--host", "127.0.0.1", "--port", String(PORT),
+		// Only this page reaches the port (through its pod): no token.
+		"--without-connection-token", "--accept-server-license-terms",
+		"--server-data-dir", SERVER_DATA_DIR,
+		// The login shell's environment would be read in the guest: the pod's own is the one to use.
+		"--force-disable-user-env",
+		"--log", params.get("serverLog") ?? "info",
+	], { cwd: "/workspace", env: { HOME: "/root" } });
+	const td = new TextDecoder();
+	let listening!: () => void, failed!: (e: Error) => void;
+	const ready = new Promise<void>((resolve, reject) => { listening = resolve; failed = reject; });
+	const pump = async (stream: ReadableStream<Uint8Array>, write: (text: string) => void) => {
+		const reader = stream.getReader();
+		for (;;) {
+			const { value, done } = await reader.read();
+			if (done) return;
+			const text = td.decode(value, { stream: true });
+			write(text);
+			if (text.includes("Extension host agent listening on")) listening();
+		}
+	};
+	void pump(p.stdout, (t) => console.debug("[webcode] server:", t.trimEnd())).catch(() => {});
+	void pump(p.stderr, (t) => console.warn("[webcode] server:", t.trimEnd())).catch(() => {});
+	p.exit.then((e) => failed(new Error("the server exited: " + JSON.stringify(e))), failed);
+	await ready;
+	log(manifest.version + " (" + manifest.commit.slice(0, 8) + ") listening on " + PORT + " after " + Math.round(performance.now() - t0) + " ms");
 }
 
 /**
- * The workbench's connection to the server, through the pod. Undefined: no server yet, and the
- * page opens the workbench without a remote.
+ * The workbench's connection to the server, through the pod. The server starts once the pod is up; the workbench's
+ * connections wait for it.
  */
-export function createWebSocketFactory(_pod: Promise<Pod>): WebSocketFactory | undefined {
-	return undefined;
+export function createWebSocketFactory(pod: Promise<Pod>): WebSocketFactory | undefined {
+	const server = pod.then(async (p) => {
+		await startServer(p, await serverManifest()!);
+		return p;
+	});
+	server.catch((e) => console.error("[webcode] server:", e));
+	return createPodWebSocketFactory(async () => (await server).net.connect(PORT));
 }
