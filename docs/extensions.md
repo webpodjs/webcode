@@ -83,7 +83,7 @@ Linux x64, WebAssembly) and suggests entries; `status` tells a suggestion (`scan
 | `eamodio.gitlens` | browser, main | host | The web build only supports virtual (GitHub) repositories; the Node build works with the pod's repositories through git |  | wpm: git |
 | `EditorConfig.EditorConfig` | main | host | Node only |  |  |
 | `EricSia.pythonsnippets3` | none | web | Declarative (no code) |  |  |
-| `esbenp.prettier-vscode` | browser, main | web | Its Node entry point is an ES module, which the Node extension host cannot load yet (no module.register in host mode) | The web build formats with the bundled Prettier only: it does not read .prettierrc files or load Prettier plugins |  |
+| `esbenp.prettier-vscode` | browser, main | web | Its Node entry point is an ES module, which the Node extension host loads with a webpod release after 0.3.3 (ESM loader hooks); WebCode pins 0.3.3, so the web build runs until the upgrade, then the extension moves to the Node extension host | The web build formats with the bundled Prettier only: it does not read .prettierrc files or load Prettier plugins |  |
 | `GitHub.vscode-github-actions` | browser, main | web | Browser entry point | Debug adapters and debuggees that are native run in the guest (emulated) |  |
 | `GitHub.vscode-pull-request-github` | browser, main | web | Browser entry point | Needs GitHub sign-in (the app's sign-in callback) |  |
 | `GitLab.gitlab-workflow` | main | host | Node only | Bundled native binaries run in the guest (emulated): assets/language-server/rg/linux-x64/rg, assets/language-server/vendor/seccomp/x64/apply-seccomp |  |

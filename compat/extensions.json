@@ -343,9 +343,9 @@
         "main"
       ],
       "location": "web",
-      "reason": "Its Node entry point is an ES module, which the Node extension host cannot load yet (no module.register in host mode)",
+      "reason": "Its Node entry point is an ES module, which the Node extension host loads with a webpod release after 0.3.3 (ESM loader hooks); WebCode pins 0.3.3, so the web build runs until the upgrade, then the extension moves to the Node extension host",
       "checkedVersion": "12.4.0",
-      "status": "reviewed",
+      "status": "tested",
       "knownIssues": [
         "The web build formats with the bundled Prettier only: it does not read .prettierrc files or load Prettier plugins"
       ]
