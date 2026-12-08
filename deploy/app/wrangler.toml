@@ -10,8 +10,15 @@ compatibility_date = "2026-08-01"
 [assets]
 directory = "dist/public"
 html_handling = "none"
-run_worker_first = ["/_gallery/*"]
+run_worker_first = ["/_gallery/*", "/_git/*"]
 
 [vars]
 # The Open VSX instance the gallery proxy forwards to.
 GALLERY_UPSTREAM = "https://open-vsx.org"
+# The git hosts git's CORS proxy (/_git) serves, comma-separated ("*.example.com": its subdomains). The page routes the
+# same hosts through it (VITE_WEBCODE_GIT_HOSTS).
+GIT_PROXY_HOSTS = "github.com,gitlab.com,bitbucket.org"
+# The Origins that may use it, comma-separated: WebCode's execution origin, where the pods' net Workers make its
+# requests (the site dist/exec is deployed to). Empty: the proxy answers 403 to everything (it is not opened to any
+# site). Set it with the execution origin's domain: GIT_PROXY_ORIGINS = "https://<the execution origin's host>".
+GIT_PROXY_ORIGINS = ""
