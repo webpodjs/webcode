@@ -106,7 +106,9 @@ async function startServer(pod: Pod, manifest: ServerManifest): Promise<void> {
 		// The login shell's environment would be read in the guest: the pod's own is the one to use.
 		"--force-disable-user-env",
 		"--log", params.get("serverLog") ?? "info",
-	], { cwd: "/workspace", env: { HOME: "/root" } });
+	// VSCODE_CLI: the terminal host resolves a login shell's environment unless it is set (it does not take
+	// --force-disable-user-env), and waits 10 s for the guest's shell.
+	], { cwd: "/workspace", env: { HOME: "/root", VSCODE_CLI: "1" } });
 	const td = new TextDecoder();
 	let listening!: () => void, failed!: (e: Error) => void;
 	const ready = new Promise<void>((resolve, reject) => { listening = resolve; failed = reject; });
