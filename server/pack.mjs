@@ -61,21 +61,10 @@ const ADD = [];
 const RG = ["node_modules/@vscode/ripgrep/bin/rg", "node_modules/@vscode/ripgrep-universal/bin/linux-x64/rg"].filter((p) => lstatSync(join(src, p), { throwIfNoEntry: false }));
 if (!RG.length) throw new Error("no ripgrep in the server");
 for (const p of RG) ADD.push([p, readFileSync(opt.rg), 0o100755]);
-// @vscode/sqlite3 under the name of node-sqlite3's binding, which host mode serves on SQLite's wasm build.
-if (lstatSync(join(src, "node_modules/@vscode/sqlite3/lib/sqlite3-binding.js"), { throwIfNoEntry: false })) {
-  ADD.push(["node_modules/@vscode/sqlite3/lib/sqlite3-binding.js", Buffer.from("module.exports = exports = require('../build/Release/node_sqlite3.node');\n"), 0o100644]);
-  ADD.push(["node_modules/@vscode/sqlite3/build/Release/node_sqlite3.node", Buffer.alloc(0), 0o100644]);
-}
-// The binding @parcel/watcher looks for first: host mode serves that path with its fs.watch-based binding
-// (VS Code's own build, build/Release/watcher.node, is not matched).
-if (lstatSync(join(src, "node_modules/@parcel/watcher"), { throwIfNoEntry: false })) {
-  ADD.push(["node_modules/@parcel/watcher-linux-x64-musl/package.json", Buffer.from(JSON.stringify({ name: "@parcel/watcher-linux-x64-musl", version: "0.0.0", main: "watcher.node" }) + "\n"), 0o100644]);
-  ADD.push(["node_modules/@parcel/watcher-linux-x64-musl/watcher.node", Buffer.alloc(0), 0o100644]);
-}
-// What the build must have done (patches/): [path, pattern, why]. A server without it does not run in host mode.
-const CHECKS = [
-  ["out/server-main.js", /this\._canSendSocket=!1/, "the extension host connects over a named pipe (host processes' IPC cannot pass a socket handle): patches/server-extension-host-named-pipe.diff"],
-];
+// The native addons host mode has bindings of its own for, VS Code's builds of @parcel/watcher and @vscode/sqlite3:
+// it takes their paths, so the files must be there, but not their native code (an empty file at each).
+const PLACEHOLDERS = ["node_modules/@parcel/watcher/build/Release/watcher.node", "node_modules/@vscode/sqlite3/build/Release/vscode-sqlite3.node"];
+for (const p of PLACEHOLDERS) if (lstatSync(join(src, p), { throwIfNoEntry: false })) ADD.push([p, Buffer.alloc(0), 0o100644]);
 
 // Built-in extensions the web workbench has too, with a browser entry, run in the web worker extension host: the
 // server's copies go (--web <the web workbench build>, with its extensions/). Kept: what a Node-only one depends on
@@ -111,9 +100,6 @@ const walk = (dir) => {
 walk(src);
 const byPath = new Map(files.map((f) => [f[0], f]));
 for (const f of ADD) byPath.set(f[0], f);
-for (const [path, re, why] of CHECKS) {
-  if (!re.test(byPath.get(path)?.[1].toString("utf8") ?? "")) throw new Error(path + ": not built for host mode: " + why);
-}
 for (const p of REPLACE.keys()) if (!byPath.has(p)) throw new Error(p + ": not in the server");
 
 const product = JSON.parse(readFileSync(join(src, "product.json"), "utf8"));

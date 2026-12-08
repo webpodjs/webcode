@@ -16,7 +16,6 @@ Rules:
 | `webcode-pod-remote-services` | with a pod, registers the pod's file system for `vscode-remote` and the remote agent whose environment the page knows, in place of the server's |
 | `webcode-search-in-page` | the remote Node extension host does not register ripgrep search for `webpod+` authorities |
 | `webcode-terminal-backend` | the server's terminal backend is not registered when a backend for its authority exists |
-| `server-extension-host-named-pipe` | the server connects each extension host over a named pipe instead of passing it the socket over IPC, which WebPod's host processes cannot do |
 | `web-extension-host-first` | runs every extension that can run in the web worker extension host there, also when it is installed remotely; product.json's `extensionKind` may opt an extension out with `-web` ([extensions.md](extensions.md)) |
 | `web-extension-host-remote-resources` | the web worker extension host gets the files of remotely installed extensions (and of the workspace) on its frame's own origin: a service worker of the frame asks the window, which reads them (fetch, XMLHttpRequest and `new Worker` of `vscode-remote` URIs work) |
 | `webview-image-proxy` | webviews load images of other sites through `/_img` on the frames' origin (COEP `require-corp` would block them; Safari has no `credentialless`) |
