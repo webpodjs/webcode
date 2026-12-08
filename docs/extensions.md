@@ -52,6 +52,9 @@ Without a pod (`?pod=off`), extensions are installed in the browser, as upstream
 | a `main` entry point only | the Node extension host, a webpod host process |
 | no code (themes, grammars, snippets, language packs) | the web worker extension host |
 
+An extension that runs in the Node extension host takes its dependencies with it when they can run there (git takes
+git-base, which both the web workbench and the server bring).
+
 Upstream VS Code runs an extension with both entry points in the remote (Node) extension host when there is one;
 WebCode's patch `web-extension-host-first` turns that around (the browser is faster and needs no Node side).
 Processes that extensions start follow webpod's host mode: Node programs and WebAssembly (WASI) programs run in the
