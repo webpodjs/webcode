@@ -56,7 +56,8 @@ The build writes a Brotli and a gzip copy next to each compressible file (`scrip
 
 ```sh
 pnpm run build                 # dist/ (the repository's build)
-sh deploy/build.sh             # deploy/app/dist/public, deploy/cdn/dist/public/<quality>/<commit>/
+sh deploy/build.sh             # deploy/app/dist/public (without the pod's images: the execution origin's),
+                               # deploy/cdn/dist/public/<quality>/<commit>/; fails on a file over 25 MiB
 (cd deploy/app && npm test) && (cd deploy/cdn && npm test)
 (cd deploy/app && npx wrangler dev --port 8788)
 (cd deploy/cdn && npx wrangler dev --port 8789)
