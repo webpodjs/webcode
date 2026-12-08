@@ -3,10 +3,12 @@ import { extname, join, resolve, sep } from "node:path";
 import type { Connect, Plugin } from "vite";
 import { defineConfig } from "vite";
 import webpod from "@webpodjs/vite-plugin";
+import { vscodeSources } from "./vscode-sources";
 
 const WEBPOD = resolve(import.meta.dirname, ".webpod");
+const ROOT = resolve(import.meta.dirname, "..");
 // The web workbench build (lib/vscode-web), served and shipped under /vscode/.
-const VSCODE_WEB = resolve(process.env.WEBCODE_VSCODE_WEB ?? join(import.meta.dirname, "..", "lib", "vscode-web"));
+const VSCODE_WEB = resolve(process.env.WEBCODE_VSCODE_WEB ?? join(ROOT, "lib", "vscode-web"));
 
 const MIME: Record<string, string> = {
   ".js": "text/javascript",
@@ -74,6 +76,6 @@ export default defineConfig({
       // Its build: the files of the execution origin, a site of its own when deployed.
       executionOrigin: { outDir: process.env.WEBCODE_EXEC_OUT_DIR ?? "dist-exec" },
     }),
-    vscodeWeb(),
+    process.env.WEBCODE_SOURCES ? vscodeSources({ root: ROOT, vscodeWeb: VSCODE_WEB, serveDir }) : vscodeWeb(),
   ],
 });

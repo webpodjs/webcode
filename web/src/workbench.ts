@@ -24,6 +24,7 @@ export interface ConstructionOptions {
 	workspaceProvider?: WorkspaceProvider;
 	webviewEndpoint?: string;
 	configurationDefaults?: Record<string, unknown>;
+	productConfiguration?: Record<string, unknown>;
 	[key: string]: unknown;
 }
 

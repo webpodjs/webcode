@@ -5,6 +5,7 @@
   "scripts": {
     "fetch-webpod": "node scripts/fetch-webpod.mjs",
     "dev": "node scripts/fetch-webpod.mjs && vite",
+    "dev:sources": "node scripts/fetch-webpod.mjs && WEBCODE_SOURCES=1 vite",
     "build": "node scripts/fetch-webpod.mjs && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit"

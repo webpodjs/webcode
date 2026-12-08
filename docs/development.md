@@ -53,7 +53,13 @@ Options: `--no-apply` keeps `lib/vscode` as it is (for work in progress there), 
 
 - New files go in `src/`, at the path they have in VS Code (`src/vs/workbench/contrib/webcode/...`, `src/vs/workbench/services/webcode/...`). `src/vs/workbench/contrib/webcode/browser/webcode.contribution.ts` is imported by the web workbench: import new contributions from there.
 - Changes to upstream files are patches. Edit the file in `lib/vscode`, commit it there (a new commit for a new patch, `git commit --amend` or `git rebase -i` for an existing one), then `node scripts/vscode.mjs export`. The commit's subject is the patch's file name, its body the patch's description. See [patches.md](patches.md).
-- To try a change: `node scripts/vscode.mjs sync` (overlay files) and `node scripts/build.mjs web --no-apply`, then reload the page under `npm run dev`.
+- To try a change, use source mode (below), or rebuild the bundle: `node scripts/vscode.mjs sync` (overlay files) and `node scripts/build.mjs web --no-apply`, then reload the page under `npm run dev`.
+
+### Source mode
+
+`npm run dev:sources` in `web/` runs the workbench from VS Code's transpiled sources (`lib/vscode/out`) instead of the bundle: it starts VS Code's transpiler in watch mode (`build/next/index.ts transpile --watch`, about 12 s at first, milliseconds per change) and copies files of `src/` into `lib/vscode/src` as they change. A change to an overlay file or to a file in `lib/vscode/src` shows on the next reload of the page.
+
+It needs a build of the bundle once (`node scripts/build.mjs prepare install web`): the web extensions, icons and `product.json` come from there. The page loads about 2 times slower than with the bundle (thousands of modules) and has English messages only.
 
 ## Moving to another VS Code release
 

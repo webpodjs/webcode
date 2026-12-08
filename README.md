@@ -30,6 +30,6 @@ node scripts/build.mjs prepare install web   # lib/vscode-web
 cd web && npm install && npm run dev         # http://localhost:8080
 ```
 
-`?pod=off` opens the workbench without a pod; `?pod=<id>` picks the pod.
+`?pod=off` opens the workbench without a pod; `?pod=<id>` picks the pod. `npm run dev:sources` runs the workbench from VS Code's sources instead, recompiled as they change.
 
 See [docs/development.md](docs/development.md) for the prerequisites, the whole build and how to change the workbench, and [docs/architecture.md](docs/architecture.md) for how the pieces fit together.

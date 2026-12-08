@@ -31,10 +31,16 @@ function loadCss(href: string): void {
 	document.head.appendChild(link);
 }
 
+// Source mode (vscode-sources.ts): the workbench from VS Code's transpiled sources, which load
+// their own CSS and have no message bundle.
+const sources = (globalThis as { __WEBCODE_SOURCES__?: { product: Record<string, unknown> } }).__WEBCODE_SOURCES__;
+
 async function main(): Promise<void> {
 	(globalThis as { _VSCODE_FILE_ROOT?: string })._VSCODE_FILE_ROOT = VSCODE + "out/";
-	loadCss(VSCODE + "out/vs/workbench/workbench.web.main.internal.css");
-	await import(/* @vite-ignore */ VSCODE + "out/nls.messages.js");
+	if (!sources) {
+		loadCss(VSCODE + "out/vs/workbench/workbench.web.main.internal.css");
+		await import(/* @vite-ignore */ VSCODE + "out/nls.messages.js");
+	}
 	const workbench: WorkbenchModule = await import(/* @vite-ignore */ VSCODE + "out/vs/workbench/workbench.web.main.internal.js");
 
 	const webSocketFactory = pod && createWebSocketFactory(pod);
@@ -49,6 +55,7 @@ async function main(): Promise<void> {
 			trusted: true,
 			open: async () => false,
 		},
+		productConfiguration: sources?.product,
 		configurationDefaults: {
 			// The build has no Copilot: hide the chat and inline suggestions it would provide.
 			"chat.disableAIFeatures": true,
