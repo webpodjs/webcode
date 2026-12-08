@@ -1,7 +1,7 @@
 /*---------------------------------------------------------------------------------------------
  *  Copyright (c) Microsoft Corporation. All rights reserved.
- *  Copyright (c) WebCode contributors.
  *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *  Modifications copyright (c) WebCode contributors, under the same license.
  *--------------------------------------------------------------------------------------------*/
 
 /**
