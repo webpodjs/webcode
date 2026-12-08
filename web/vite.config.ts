@@ -4,6 +4,8 @@ import type { Connect, Plugin } from "vite";
 import { defineConfig } from "vite";
 import webpod from "@webpodjs/vite-plugin";
 import { vscodeSources } from "./vscode-sources.ts";
+import { handleGallery } from "../deploy/app/src/gallery.js";
+import { handleImage } from "../deploy/cdn/src/image.js";
 
 const WEBPOD = resolve(import.meta.dirname, ".webpod");
 const ROOT = resolve(import.meta.dirname, "..");
@@ -37,7 +39,10 @@ function serveDir(prefix: string, dir: string): Connect.NextHandleFunction {
     if (!(file + sep).startsWith(dir + sep) && file !== dir) return next();
     if (!existsSync(file) || !statSync(file).isFile()) return next();
     res.setHeader("Content-Type", MIME[extname(file)] ?? "application/octet-stream");
-    res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+    // As deployed (deploy/app/_headers): the webview and extension host frames, on other origins, embed these files
+    // and import the extension host's worker scripts (CORS requests).
+    res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+    res.setHeader("Access-Control-Allow-Origin", "*");
     res.end(readFileSync(file));
   };
 }
@@ -97,6 +102,46 @@ function webcodeServer(): Plugin {
   };
 }
 
+/**
+ * The Open VSX proxy under /_gallery, as the app origin's Worker serves it (deploy/app/src/gallery.js), and the
+ * image proxy under /_img, as the frames' origin serves it (deploy/cdn/src/image.js): under the dev server the
+ * frames are on names under localhost of the same server.
+ */
+function proxies(): Plugin {
+  const middleware: Connect.NextHandleFunction = (req, res, next) => {
+    const url = req.url ?? "";
+    const isGallery = url.startsWith("/_gallery/");
+    if (!isGallery && !url.startsWith("/_img?")) return next();
+    const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => chunks.push(c));
+    req.on("end", async () => {
+      try {
+        const headers = new Headers();
+        for (const [k, v] of Object.entries(req.headers)) if (typeof v === "string") headers.set(k, v);
+        const method = req.method ?? "GET";
+        const request = new Request("http://" + (req.headers.host ?? "localhost") + req.url, {
+          method,
+          headers,
+          body: method === "POST" ? Buffer.concat(chunks) : undefined,
+        });
+        const response = (isGallery
+          ? await handleGallery(request, { upstream: process.env.WEBCODE_GALLERY_UPSTREAM })
+          : await handleImage(request))!;
+        res.statusCode = response.status;
+        response.headers.forEach((v, k) => res.setHeader(k, v));
+        res.end(Buffer.from(await response.arrayBuffer()));
+      } catch (e) {
+        next(e);
+      }
+    });
+  };
+  return {
+    name: "webcode:proxies",
+    configureServer: (server) => void server.middlewares.use(middleware),
+    configurePreviewServer: (server) => void server.middlewares.use(middleware),
+  };
+}
+
 export default defineConfig({
   server: { port: 8080 },
   preview: { port: 8080 },
@@ -112,5 +157,6 @@ export default defineConfig({
     }),
     process.env.WEBCODE_SOURCES ? vscodeSources({ root: ROOT, vscodeWeb: VSCODE_WEB, serveDir }) : vscodeWeb(),
     webcodeServer(),
+    proxies(),
   ],
 });

@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "WebCode extension compatibility table",
+  "type": "object",
+  "required": [
+    "extensions"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "extensions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "entryPoints",
+          "location",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "publisher.name, as on Open VSX",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*\\.[A-Za-z0-9][A-Za-z0-9-]*$"
+          },
+          "entryPoints": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "browser",
+                "main"
+              ]
+            },
+            "description": "The manifest's entry points (none: declarative)"
+          },
+          "location": {
+            "enum": [
+              "web",
+              "host",
+              "unsupported"
+            ],
+            "description": "web: the web worker extension host; host: the Node extension host (webpod host mode); unsupported: neither works yet"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why it runs there"
+          },
+          "knownIssues": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "wpmTools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "wpm tools it needs in the pod (git, ripgrep, ...)"
+          },
+          "replacements": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Replacement packages or settings (WebAssembly language servers, ...)"
+          },
+          "settings": {
+            "type": "object",
+            "description": "Default settings it needs (configurationDefaults)"
+          },
+          "checkedVersion": {
+            "type": "string",
+            "description": "The version the entry was checked with"
+          },
+          "status": {
+            "enum": [
+              "scanned",
+              "reviewed",
+              "tested"
+            ],
+            "description": "scanned: from scripts/compat-scan.mjs only; reviewed: checked by hand (manifest, README); tested: run in WebCode"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,152 @@
+Runs an extension that can run in the web worker extension host there, whether it is installed locally or
+remotely, unless it is under development remotely. Upstream runs an extension with both a main and a browser entry
+point in the remote extension host when there is one; in WebCode the remote extension host is the slower one (a
+webpod host process) and may not be started at all. product.json may opt an extension out with the extension kind
+'-web', as the remote.extensionKind setting can (the type of product.json's extensionKind gets '-web').
+
+diff --git a/src/vs/base/common/product.ts b/src/vs/base/common/product.ts
+index 2c355d8ba36b66763a3ea56da2d1cb0aa5fe83fc..2af2276537290b2a6062e34ed9e43e94219665f4 100644
+--- a/src/vs/base/common/product.ts
++++ b/src/vs/base/common/product.ts
+@@ -269,7 +269,7 @@ export interface IProductConfiguration {
+ 
+ 	readonly portable?: string;
+ 
+-	readonly extensionKind?: { readonly [extensionId: string]: ('ui' | 'workspace' | 'web')[] };
++	readonly extensionKind?: { readonly [extensionId: string]: ('ui' | 'workspace' | 'web' | '-web')[] };
+ 	readonly extensionPointExtensionKind?: { readonly [extensionPointId: string]: ('ui' | 'workspace' | 'web')[] };
+ 	readonly extensionSyncedKeys?: { readonly [extensionId: string]: string[] };
+ 
+diff --git a/src/vs/workbench/services/extensions/browser/extensionService.ts b/src/vs/workbench/services/extensions/browser/extensionService.ts
+index 531e1adffd68c30b92a49bcf83c0d44b9b1cf71e..a5e2e4c801238708cc67484a26e3fca18cb38169 100644
+--- a/src/vs/workbench/services/extensions/browser/extensionService.ts
++++ b/src/vs/workbench/services/extensions/browser/extensionService.ts
+@@ -323,6 +323,12 @@ export class BrowserExtensionHostKindPicker implements IExtensionHostKindPicker
+ 	}
+ 
+ 	public static pickRunningLocation(extensionKinds: ExtensionKind[], isInstalledLocally: boolean, isInstalledRemotely: boolean, preference: ExtensionRunningPreference): ExtensionHostKind | null {
++		// An extension that can run in the web worker extension host runs there, wherever it is installed, unless it
++		// is under development remotely: the remote extension host is the slower one (and may not be started at all).
++		// An extension opts out with the extension kind '-web' (product.json or the `remote.extensionKind` setting).
++		if (extensionKinds.includes('web') && (isInstalledLocally || isInstalledRemotely) && preference !== ExtensionRunningPreference.Remote) {
++			return ExtensionHostKind.LocalWebWorker;
++		}
+ 		const result: ExtensionHostKind[] = [];
+ 		let canRunRemotely = false;
+ 		for (const extensionKind of extensionKinds) {
+diff --git a/src/vs/workbench/services/extensions/common/extensionManifestPropertiesService.ts b/src/vs/workbench/services/extensions/common/extensionManifestPropertiesService.ts
+index d8a6a7eb7b4f6cef02fe26d442f590739edb9557..2610ac86748369c4902ffc9c8c58bfdc513dd23b 100644
+--- a/src/vs/workbench/services/extensions/common/extensionManifestPropertiesService.ts
++++ b/src/vs/workbench/services/extensions/common/extensionManifestPropertiesService.ts
+@@ -199,7 +199,7 @@ export class ExtensionManifestPropertiesService extends Disposable implements IE
+ 	readonly _serviceBrand: undefined;
+ 
+ 	private _extensionPointExtensionKindsMap: Map<string, ExtensionKind[]> | null = null;
+-	private _productExtensionKindsMap: ExtensionIdentifierMap<ExtensionKind[]> | null = null;
++	private _productExtensionKindsMap: ExtensionIdentifierMap<(ExtensionKind | '-web')[]> | null = null;
+ 	private _configuredExtensionKindsMap: ExtensionIdentifierMap<ExtensionKind | ExtensionKind[]> | null = null;
+ 
+ 	private _productVirtualWorkspaceSupportMap: ExtensionIdentifierMap<{ default?: boolean; override?: boolean }> | null = null;
+@@ -509,10 +509,10 @@ export class ExtensionManifestPropertiesService extends Disposable implements IE
+ 			return this.toArray(result);
+ 		}
+ 
+-		// check product.json
+-		result = this.getProductExtensionKind(manifest);
+-		if (typeof result !== 'undefined') {
+-			return result;
++		// check product.json: it may opt an extension out of web ('-web') like the setting
++		const productExtensionKind = this.getProductExtensionKind(manifest);
++		if (typeof productExtensionKind !== 'undefined') {
++			return productExtensionKind;
+ 		}
+ 
+ 		// check the manifest itself
+@@ -525,9 +525,9 @@ export class ExtensionManifestPropertiesService extends Disposable implements IE
+ 		return null;
+ 	}
+ 
+-	private getProductExtensionKind(manifest: IExtensionManifest): ExtensionKind[] | undefined {
++	private getProductExtensionKind(manifest: IExtensionManifest): (ExtensionKind | '-web')[] | undefined {
+ 		if (this._productExtensionKindsMap === null) {
+-			const productExtensionKindsMap = new ExtensionIdentifierMap<ExtensionKind[]>();
++			const productExtensionKindsMap = new ExtensionIdentifierMap<(ExtensionKind | '-web')[]>();
+ 			if (this.productService.extensionKind) {
+ 				for (const id of Object.keys(this.productService.extensionKind)) {
+ 					productExtensionKindsMap.set(id, this.productService.extensionKind[id]);
+diff --git a/src/vs/workbench/services/extensions/test/browser/extensionService.test.ts b/src/vs/workbench/services/extensions/test/browser/extensionService.test.ts
+index 1cfe3080833a8ca3abcba90d1139a9412a9be725..277657f098243d4c3a67a774da69668d8eb0d89c 100644
+--- a/src/vs/workbench/services/extensions/test/browser/extensionService.test.ts
++++ b/src/vs/workbench/services/extensions/test/browser/extensionService.test.ts
+@@ -89,9 +89,9 @@ suite('BrowserExtensionService', () => {
+ 		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['web', 'workspace'], true, false, ExtensionRunningPreference.None), ExtensionHostKind.LocalWebWorker);
+ 		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['web', 'workspace'], true, true, ExtensionRunningPreference.None), ExtensionHostKind.LocalWebWorker);
+ 		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['workspace', 'web'], false, false, ExtensionRunningPreference.None), null);
+-		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['workspace', 'web'], false, true, ExtensionRunningPreference.None), ExtensionHostKind.Remote);
++		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['workspace', 'web'], false, true, ExtensionRunningPreference.None), ExtensionHostKind.LocalWebWorker);
+ 		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['workspace', 'web'], true, false, ExtensionRunningPreference.None), ExtensionHostKind.LocalWebWorker);
+-		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['workspace', 'web'], true, true, ExtensionRunningPreference.None), ExtensionHostKind.Remote);
++		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['workspace', 'web'], true, true, ExtensionRunningPreference.None), ExtensionHostKind.LocalWebWorker);
+ 
+ 		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['ui', 'web'], false, false, ExtensionRunningPreference.None), null);
+ 		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['ui', 'web'], false, true, ExtensionRunningPreference.None), ExtensionHostKind.LocalWebWorker);
+@@ -108,9 +108,9 @@ suite('BrowserExtensionService', () => {
+ 		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['ui', 'web', 'workspace'], true, false, ExtensionRunningPreference.None), ExtensionHostKind.LocalWebWorker);
+ 		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['ui', 'web', 'workspace'], true, true, ExtensionRunningPreference.None), ExtensionHostKind.LocalWebWorker);
+ 		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['ui', 'workspace', 'web'], false, false, ExtensionRunningPreference.None), null);
+-		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['ui', 'workspace', 'web'], false, true, ExtensionRunningPreference.None), ExtensionHostKind.Remote);
++		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['ui', 'workspace', 'web'], false, true, ExtensionRunningPreference.None), ExtensionHostKind.LocalWebWorker);
+ 		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['ui', 'workspace', 'web'], true, false, ExtensionRunningPreference.None), ExtensionHostKind.LocalWebWorker);
+-		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['ui', 'workspace', 'web'], true, true, ExtensionRunningPreference.None), ExtensionHostKind.Remote);
++		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['ui', 'workspace', 'web'], true, true, ExtensionRunningPreference.None), ExtensionHostKind.LocalWebWorker);
+ 
+ 		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['web', 'ui', 'workspace'], false, false, ExtensionRunningPreference.None), null);
+ 		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['web', 'ui', 'workspace'], false, true, ExtensionRunningPreference.None), ExtensionHostKind.LocalWebWorker);
+@@ -122,13 +122,20 @@ suite('BrowserExtensionService', () => {
+ 		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['web', 'workspace', 'ui'], true, true, ExtensionRunningPreference.None), ExtensionHostKind.LocalWebWorker);
+ 
+ 		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['workspace', 'ui', 'web'], false, false, ExtensionRunningPreference.None), null);
+-		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['workspace', 'ui', 'web'], false, true, ExtensionRunningPreference.None), ExtensionHostKind.Remote);
++		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['workspace', 'ui', 'web'], false, true, ExtensionRunningPreference.None), ExtensionHostKind.LocalWebWorker);
+ 		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['workspace', 'ui', 'web'], true, false, ExtensionRunningPreference.None), ExtensionHostKind.LocalWebWorker);
+-		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['workspace', 'ui', 'web'], true, true, ExtensionRunningPreference.None), ExtensionHostKind.Remote);
++		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['workspace', 'ui', 'web'], true, true, ExtensionRunningPreference.None), ExtensionHostKind.LocalWebWorker);
+ 		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['workspace', 'web', 'ui'], false, false, ExtensionRunningPreference.None), null);
+-		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['workspace', 'web', 'ui'], false, true, ExtensionRunningPreference.None), ExtensionHostKind.Remote);
++		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['workspace', 'web', 'ui'], false, true, ExtensionRunningPreference.None), ExtensionHostKind.LocalWebWorker);
+ 		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['workspace', 'web', 'ui'], true, false, ExtensionRunningPreference.None), ExtensionHostKind.LocalWebWorker);
+-		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['workspace', 'web', 'ui'], true, true, ExtensionRunningPreference.None), ExtensionHostKind.Remote);
++		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['workspace', 'web', 'ui'], true, true, ExtensionRunningPreference.None), ExtensionHostKind.LocalWebWorker);
++
++		// under development remotely: the upstream order
++		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['workspace', 'web'], false, true, ExtensionRunningPreference.Remote), ExtensionHostKind.Remote);
++		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['web', 'workspace'], true, true, ExtensionRunningPreference.Remote), ExtensionHostKind.Remote);
++		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['web'], false, true, ExtensionRunningPreference.Remote), ExtensionHostKind.LocalWebWorker);
++		// under development locally
++		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['workspace', 'web'], true, true, ExtensionRunningPreference.Local), ExtensionHostKind.LocalWebWorker);
+ 	});
+ });
+ 
+diff --git a/src/vs/workbench/services/extensions/test/common/extensionManifestPropertiesService.test.ts b/src/vs/workbench/services/extensions/test/common/extensionManifestPropertiesService.test.ts
+index f7f2ef475e2dfd60f86930f5bfca40dec0f6056a..2932f011ed66ea56127a2209d0637900947c92ba 100644
+--- a/src/vs/workbench/services/extensions/test/common/extensionManifestPropertiesService.test.ts
++++ b/src/vs/workbench/services/extensions/test/common/extensionManifestPropertiesService.test.ts
+@@ -87,6 +87,18 @@ suite('ExtensionManifestPropertiesService - ExtensionKind', () => {
+ 		assert.deepStrictEqual(testObject.getExtensionKind(<IExtensionManifest>{ browser: 'main.browser.js', publisher: 'pub', name: 'a' }), ['workspace']);
+ 	});
+ 
++	test('opt out from web through product.json even if it can run in web', () => {
++		const productService: IProductService = { ...TestProductService, extensionKind: { 'pub.a': ['workspace', '-web'] } };
++		testObject = disposables.add(new ExtensionManifestPropertiesService(productService, new TestConfigurationService(), new TestWorkspaceTrustEnablementService(), new NullLogService()));
++		assert.deepStrictEqual(testObject.getExtensionKind(<IExtensionManifest>{ main: 'main.js', browser: 'main.browser.js', publisher: 'pub', name: 'a' }), ['workspace']);
++	});
++
++	test('settings win over product.json', () => {
++		const productService: IProductService = { ...TestProductService, extensionKind: { 'pub.a': ['workspace', '-web'] } };
++		testObject = disposables.add(new ExtensionManifestPropertiesService(productService, new TestConfigurationService({ remote: { extensionKind: { 'pub.a': ['web'] } } }), new TestWorkspaceTrustEnablementService(), new NullLogService()));
++		assert.deepStrictEqual(testObject.getExtensionKind(<IExtensionManifest>{ main: 'main.js', browser: 'main.browser.js', publisher: 'pub', name: 'a' }), ['web']);
++	});
++
+ 	test('extension cannot opt out from web', () => {
+ 		// eslint-disable-next-line local/code-no-any-casts
+ 		assert.deepStrictEqual(testObject.getExtensionKind(<any>{ browser: 'main.browser.js', extensionKind: ['-web'] }), ['web']);

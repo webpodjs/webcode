@@ -1,0 +1,62 @@
+# Deploying WebCode
+
+WebCode runs on four origins. Two of them are WebCode's own, each a Cloudflare Worker with static assets (this
+directory); the other two are webpod's, shared with every webpod app.
+
+| Origin | What | Headers | Where |
+|---|---|---|---|
+| App (`app/`) | The embed page and vscode-web (`dist/web`); the Open VSX proxy `/_gallery` | COOP `same-origin`, COEP `require-corp`, CORP `cross-origin`, ACAO `*` | `app/` |
+| Webview / extension host (`cdn/`) | Per commit: the webview frame (`out/vs/workbench/contrib/webview/browser/pre/`) and the web worker extension host frame; the image proxy `/_img` | COOP `same-origin`, COEP `require-corp`, CORP `cross-origin` | `cdn/`, a domain of its own with a wildcard name per frame |
+| Execution | The pod frame (engine, FS, net and host-exec Workers) | webpod's | `webpodexec.top` or a deploy of webpodjs/webpod-exec |
+| Previews | Forwarded ports (`pod.net.expose`) | webpod's | `*.webpodsandbox.top` or a deploy of webpodjs/webpod-sandbox |
+
+## Why these origins
+
+- **The app is cross-origin isolated** (`SharedArrayBuffer` for webpod and for the TypeScript web server's
+  project-wide IntelliSense). Everything it loads must allow that: same-origin, CORS, or
+  `Cross-Origin-Resource-Policy`.
+- **Open VSX** sends CORS headers but no CORP, so the gallery's icons and README images (no-cors images) would be
+  blocked; COEP `credentialless` would allow them, but Safari does not support it. The app's Worker proxies the
+  gallery under `/_gallery` (same-origin) and rewrites the asset URLs in the gallery's answers to point there
+  (`app/src/gallery.js`). product.json points `extensionsGallery` at `/_gallery/vscode/...`. The same module serves
+  `/_gallery` in the Vite dev server.
+- **Webviews and the web worker extension host** must run on another site than the app (upstream uses
+  `{{uuid}}.vscode-cdn.net`, which only has Microsoft's commits). product.json:
+
+  ```json
+  "webEndpointUrlTemplate": "https://{{uuid}}.<cdn domain>/{{quality}}/{{commit}}",
+  "webviewContentExternalBaseUrlTemplate": "https://{{uuid}}.<cdn domain>/{{quality}}/{{commit}}/out/vs/workbench/contrib/webview/browser/pre/"
+  ```
+
+  Upstream asks for COOP/COEP on these frames with the `vscode-coi` query parameter; WebCode's app is always
+  isolated, so the cdn origin answers every file with them and static assets serve it all. The extension host frame
+  checks that its name is derived from the app's origin (`v--<hash>`, upstream's `parentOrigin`/`salt` check).
+- The web worker extension host imports the workbench's worker scripts from the app origin as module scripts, which
+  are CORS requests: hence `Access-Control-Allow-Origin: *` on the app's files (all public). Extension files come
+  from the pod through the browser-side remote resource provider, which answers with the same headers.
+- **Images of other sites in webviews** (Markdown preview, extension READMEs) are fetched by the webview's service
+  worker from the cdn origin's `/_img?url=<https URL>` (patch `webview-image-proxy`; the dev server serves `/_img` too) (`cdn/src/image.js`): fetched without credentials, images only (10 MiB at most), answered
+  with CORP and a CSP that runs no script.
+- **Sign-in** (extension authentication providers): with COOP `same-origin` a popup loses its opener, so the
+  callback page is on the app origin and hands the result back through `localStorage` (upstream's
+  `LocalStorageURLCallbackProvider`).
+
+## Build and check locally
+
+```sh
+pnpm run build                 # dist/ (the repository's build)
+sh deploy/build.sh             # deploy/app/dist/public, deploy/cdn/dist/public/<quality>/<commit>/
+(cd deploy/app && npm test) && (cd deploy/cdn && npm test)
+(cd deploy/app && npx wrangler dev --port 8788)
+(cd deploy/cdn && npx wrangler dev --port 8789)
+```
+
+With `webEndpointUrlTemplate` and `webviewContentExternalBaseUrlTemplate` set to
+`http://{{uuid}}.localhost:8789/...` (Chromium resolves `*.localhost` to loopback and treats it as a secure context),
+open `http://localhost:8788/`.
+
+## Deploy
+
+Each directory deploys with `npx wrangler deploy` (workers.dev at first). The production domains, their wildcard
+DNS record and route for the cdn origin, and Workers Builds are set up once the domains are chosen; the steps are the
+same as webpodjs/webpod-sandbox's (wildcard route, Universal SSL for one label).

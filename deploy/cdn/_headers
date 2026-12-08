@@ -1,0 +1,11 @@
+# Headers of the webview / extension host origin's static assets (build.sh copies this file into dist/public).
+# The app is always cross-origin isolated, so its frames here always are too (upstream asks for it per request with
+# the vscode-coi query parameter; answering it on every request lets static assets serve them).
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+  Cross-Origin-Resource-Policy: cross-origin
+  X-Content-Type-Options: nosniff
+# A commit's files never change.
+/*/out/*
+  Cache-Control: public, max-age=31536000, immutable
