@@ -50,7 +50,7 @@ directory); the other two are webpod's, shared with every webpod app.
 
 ## Compression
 
-The build writes a Brotli and a gzip copy next to each compressible file (`scripts/precompress.mjs`), about a fifth of the size: the workbench's 26 MB main bundle is 5 MB as Brotli, the server's read-only tree 101 MB as 21 MB. `vite preview` sends them to requests that accept them. Whether Cloudflare's static assets serve these copies themselves or compress on the fly (and whether they compress the trees, `application/octet-stream`) is to be checked on a deployment; `build.sh` copies them either way.
+The build writes a Brotli and a gzip copy next to each compressible file (`scripts/precompress.mjs`), about a fifth of the size: the workbench's 26 MB main bundle is 5 MB as Brotli, the server's read-only tree 101 MB as 21 MB. `vite preview` sends them to requests that accept them. Cloudflare's static assets do not serve such copies: the edge compresses by `Content-Type` (text, JavaScript, JSON, SVG, WebAssembly), so `build.sh` leaves them out. It does not compress `application/octet-stream`, the server's trees: those are to be compressed by the pack itself.
 
 ## Build and check locally
 

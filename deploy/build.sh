@@ -18,6 +18,8 @@ quality=$(field quality)
 rm -rf "$here/app/dist" "$here/cdn/dist"
 mkdir -p "$here/app/dist/public"
 cp -R "$dist/web/." "$here/app/dist/public/"
+# Cloudflare compresses the assets itself (by Content-Type) and does not serve precompressed copies: they stay out.
+find "$here/app/dist/public" -type f \( -name '*.br' -o -name '*.gz' \) -delete
 cp "$here/app/_headers" "$here/app/dist/public/_headers"
 
 out="$here/cdn/dist/public/$quality/$commit/out"
