@@ -143,7 +143,7 @@ written by hand, from the report.
 | `ms-toolsai.vscode-jupyter-cell-tags` | browser, main | web | Browser entry point |  |  |
 | `ms-toolsai.vscode-jupyter-slideshow` | browser, main | web | Browser entry point |  |  |
 | `ms-vscode.cmake-tools` | main | host | Node only | Debug adapters and debuggees that are native run in the guest (emulated) |  |
-| `ms-vscode.js-debug` | main | host | Node only | Programs started with --inspect run in the guest: host mode has no inspector yet |  |
+| `ms-vscode.js-debug` | main | host | Node only | The program being debugged runs in the guest (emulated): host mode has no inspector. Node launch configurations attach through an inspector port, which the built-in webcode-js-debug extension sets; child processes are not debugged; No JavaScript Debug Terminal, auto attach or browser debugging (docs/debugging.md) |  |
 | `ms-vscode.js-debug-companion` | main | host | Node only |  |  |
 | `ms-vscode.live-server` | main | host | Node only |  |  |
 | `ms-vscode.powershell` | main | host | Node only | Debug adapters and debuggees that are native run in the guest (emulated) |  |

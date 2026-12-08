@@ -1,0 +1,29 @@
+The debuggers that extensions contribute are available (the debuggersAvailable context: F5, Start Debugging, the Run
+and Debug view's button) before an extension host has registered their debug adapters. The remote extension host
+starts on demand (lazy-remote-extension-host): it registers js-debug's adapters only once it runs, and nothing would
+start it, since the commands that would are disabled until then. Starting a session activates the debugger's
+extension (onDebugResolve), which starts the host.
+
+diff --git a/src/vs/workbench/contrib/debug/browser/debugAdapterManager.ts b/src/vs/workbench/contrib/debug/browser/debugAdapterManager.ts
+index 0b9ced32f77e97b03476fa39487e7b55382c6bcf..23a91449ddc3df30cfc66df8b3a18dd3a73f98ca 100644
+--- a/src/vs/workbench/contrib/debug/browser/debugAdapterManager.ts
++++ b/src/vs/workbench/contrib/debug/browser/debugAdapterManager.ts
+@@ -91,6 +91,7 @@ export class AdapterManager extends Disposable implements IAdapterManager {
+ 		}));
+ 		this._register(this.onDidDebuggersExtPointRead(() => {
+ 			this.debugExtensionsAvailable.set(this.debuggers.length > 0);
++			this.debuggersAvailable.set(this.hasEnabledDebuggers());
+ 		}));
+ 
+ 		// generous debounce since this will end up calling `resolveTask` internally
+@@ -242,7 +243,9 @@ export class AdapterManager extends Disposable implements IAdapterManager {
+ 			}
+ 		}
+ 
+-		return false;
++		// An extension host that starts on demand registers its debug adapters once it runs: the debuggers its
++		// extensions contribute are available before (starting a session activates the extension, and so the host).
++		return this.debuggers.some(dbg => dbg.enabled);
+ 	}
+ 
+ 	createDebugAdapter(session: IDebugSession): IDebugAdapter | undefined {

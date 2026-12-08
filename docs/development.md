@@ -17,8 +17,8 @@ VS Code's install downloads release binaries from GitHub (ripgrep and others) th
 | Command | What it does |
 |---|---|
 | `setup` | clone the commit in `upstream.json` into `lib/vscode` (shallow) |
-| `apply` | reset `lib/vscode` to the upstream commit, apply `patches/series` (a commit each) and copy `src/` over `lib/vscode/src` |
-| `sync` | copy `src/` again, after editing it |
+| `apply` | reset `lib/vscode` to the upstream commit, apply `patches/series` (a commit each) and copy the overlay: `src/` over `lib/vscode/src`, `extensions/` over `lib/vscode/extensions` |
+| `sync` | copy the overlay again, after editing it |
 | `export` | write the patch commits back to `patches/` and `patches/series` |
 | `rebase <tag>` | move the patch commits onto another upstream tag; after a conflict, resolve it in `lib/vscode` and run `rebase --continue` |
 | `status` | the upstream commit and the patch commits |
@@ -63,6 +63,7 @@ node server/pack.mjs                    # dist/server-pack
 ## Changing the workbench
 
 - New files go in `src/`, at the path they have in VS Code (`src/vs/workbench/contrib/webcode/...`, `src/vs/workbench/services/webcode/...`). `src/vs/workbench/contrib/webcode/browser/webcode.contribution.ts` is imported by the web workbench: import new contributions from there.
+- WebCode's own built-in extensions go in `extensions/<name>/` (`extensions/webcode-js-debug`), laid out as upstream's: an `esbuild.browser.mts` for a browser entry, a `tsconfig.json`, no dependencies. VS Code's build bundles and type-checks them with its own; one with a browser entry only is part of the web workbench, and the server's package leaves it out (`server/pack.mjs --web`). Source mode takes them from the bundle's build.
 - Changes to upstream files are patches. Edit the file in `lib/vscode`, commit it there (a new commit for a new patch, `git commit --amend` or `git rebase -i` for an existing one), then `node scripts/vscode.mjs export`. The commit's subject is the patch's file name, its body the patch's description. See [patches.md](patches.md).
 - To try a change, use source mode (below), or rebuild the bundle: `node scripts/vscode.mjs sync` (overlay files) and `node scripts/build.mjs web --no-apply`, then reload the page under `npm run dev`.
 
@@ -88,6 +89,8 @@ node node_modules/mocha/bin/mocha.js test/unit/node/index.ts --delay --ui=tdd --
 ```
 
 Type-check with `node_modules/.bin/tsc -p src/tsconfig.json --noEmit` in `lib/vscode`.
+
+The pure parts of WebCode's extensions have tests that run on Node itself: `node --test extensions/webcode-js-debug/src/test/launch.test.mts`.
 
 ## Smoke test
 
