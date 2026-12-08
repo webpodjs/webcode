@@ -59,7 +59,7 @@ node /opt/webcode-server/out/server-main.js --host 127.0.0.1 --port 8000 --witho
 
 ### The Node extension host starts on demand
 
-The server's extension host (a host process of 100 MB and more) starts when one of its extensions is activated, not with the workbench (patch `lazy-remote-extension-host`): by an activation event of one of them, such as `onLanguage:javascript` or `onCommand:...`, or by id (an API call, a dependency). `*` and `onStartupFinished` do not start it: the extensions that wait for them are activated when it starts for another reason, as are those with `workspaceContains:` (the extension host itself checks those when it starts). Until then the remote extension host shows no extensions as running. Extensions with a browser entry run in the web worker extension host and do not start it.
+The server's extension host (a host process of 100 MB and more) starts when one of its extensions is activated, not with the workbench (patch `lazy-remote-extension-host`): by an activation event of one of them, such as `onLanguage:javascript` or `onCommand:...`, or by id (an API call, a dependency). `*` and `onStartupFinished` do not start it for the built-in extensions: those that wait for them are activated when it starts for another reason, as are those with `workspaceContains:` (the extension host itself checks those when it starts). An extension the user installed that asks for one of these (Prettier activates on `onStartupFinished` only) starts it once startup has finished (`LifecyclePhase.Eventually`), or right away when it is installed after that. Until then the remote extension host shows no extensions as running. Extensions with a browser entry run in the web worker extension host and do not start it.
 
 ## Remote services in the page
 
