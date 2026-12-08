@@ -51,6 +51,9 @@ const MARKER = () => {
     [/Creating a socket \(renderer-Management.*was successful/, "remoteConnected"],
     [/Creating lazy extension host \(Remote\)/, "nodeExtensionHost"],
     [/WEBCODE-SMOKE-PROBE activated/, "nodeExtension"],
+    // Failures the checks would only see as timeouts.
+    [/The Web Worker Extension Host did not start/, "webWorkerHostStuck"],
+    [/Extension host \(LocalWebWorker\) terminated unexpectedly/, "webWorkerHostCrashed"],
   ];
   for (const level of ["log", "info", "debug", "warn", "error"]) {
     const original = console[level];
@@ -182,7 +185,9 @@ async function main() {
       result.checks[name] = { ok: true, ms: Date.now() - t, ...(value !== undefined && value !== true ? { value } : {}) };
     } catch (e) {
       failed = true;
-      result.checks[name] = { ok: false, ms: Date.now() - t, error: e.message };
+      const marks = await page.evaluate(() => globalThis.__smoke.marks).catch(() => ({}));
+      const why = ["webWorkerHostStuck", "webWorkerHostCrashed"].filter((m) => m in marks).map((m) => m + " at " + marks[m] + " ms");
+      result.checks[name] = { ok: false, ms: Date.now() - t, error: e.message + (why.length ? " (" + why.join(", ") + ")" : "") };
       await page.screenshot({ path: "smoke-" + name + ".png" }).catch(() => {});
     }
     console.error((result.checks[name].ok ? "ok   " : "FAIL ") + name + " (" + result.checks[name].ms + " ms)" + (result.checks[name].error ? ": " + result.checks[name].error : ""));
@@ -203,7 +208,8 @@ async function main() {
   result.pageErrors = await page.evaluate(() => globalThis.__smoke.log).catch(() => []);
   await page.screenshot({ path: "smoke-final.png" }).catch(() => {});
   await browser.close();
-  server?.kill();
+  // Wait until vite is gone, so that a run right after this one gets its port.
+  if (server && server.exitCode === null) await new Promise((resolve) => { server.once("exit", resolve); server.kill(); });
 
   writeFileSync(opt.out, JSON.stringify(result, null, 2) + "\n");
   const row = (load) => MARKS.map((m) => (result[load]?.[m] !== undefined ? (result[load][m] / 1000).toFixed(2) + " s" : "–")).join(" | ");
