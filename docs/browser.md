@@ -34,8 +34,8 @@ The page also asks for the keyboard in the app's window; whether the browser gra
 
 A server in the pod (`npm run dev` in a terminal) is forwarded as its preview, a page on an origin of its own (WebPod's preview origins, `https://<id>.webpodsandbox.top/`, where the guest's pages cannot reach WebCode's storage). The Ports view lists each port with its preview's address and the process that listens; servers are found in terminal output, and the pod tells which ports listen (`docs/architecture.md`, Forwarded ports).
 
-- **Preview in Editor** (a port's context menu, or the globe icon's neighbour): the Simple Browser, in an editor tab; the preview runs in a frame of its webview, which works under the page's cross-origin isolation.
-- **Open in Browser**: the preview in a new browser tab, with the browser's developer tools. The preview origins are trusted domains (`product/product.json`), so this opens without a prompt.
+- **Preview in Editor** (a port's context menu, or the preview icon next to its address): the Simple Browser, in an editor tab; the preview runs in a frame of its webview, which works under the page's cross-origin isolation.
+- **Open in Browser** (the globe icon): the preview in a new browser tab, with the browser's developer tools. The preview origins are trusted domains (`product/product.json`), so this opens without a prompt.
 
 ## Checks
 
