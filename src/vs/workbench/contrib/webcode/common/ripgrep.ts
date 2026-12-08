@@ -240,7 +240,8 @@ export class RipgrepParser {
 const textDecoder = new TextDecoder();
 
 function bytesOrTextToString(obj: IRgBytesOrText): string {
-	return 'bytes' in obj ? textDecoder.decode(decodeBase64(obj.bytes).buffer) : obj.text;
+	const bytes = (obj as { bytes?: string }).bytes;
+	return bytes !== undefined ? textDecoder.decode(decodeBase64(bytes).buffer) : (obj as { text: string }).text;
 }
 
 function getNumLinesAndLastNewlineLength(text: string): { numLines: number; lastLineLength: number } {

@@ -15,7 +15,7 @@ import { IWebCodeOptions, IWebPod, IWebPodProcess, WebPodSignal } from '../../..
 const DEFAULT_SHELL = { path: '/bin/sh', args: ['-l'] };
 
 /** Linux's signal numbers of the signals a terminal sends, for exit codes of 128 + n. */
-const SIGNAL_NUMBERS: Record<string, number> = { SIGHUP: 1, SIGINT: 2, SIGQUIT: 3, SIGKILL: 9, SIGUSR1: 10, SIGUSR2: 12, SIGTERM: 15, SIGCONT: 18, SIGSTOP: 19, SIGTSTP: 20, SIGWINCH: 28 };
+const SIGNAL_NUMBERS: Record<string, number | undefined> = { SIGHUP: 1, SIGINT: 2, SIGQUIT: 3, SIGKILL: 9, SIGUSR1: 10, SIGUSR2: 12, SIGTERM: 15, SIGCONT: 18, SIGSTOP: 19, SIGTSTP: 20, SIGWINCH: 28 };
 
 /**
  * Terminals of a pod: each one a process with a PTY in the guest (`pod.spawn(shell, { pty })`), its
@@ -217,7 +217,7 @@ export class WebPodPty extends Disposable implements ITerminalChildProcess {
 	}
 
 	sendSignal(signal: string): void {
-		if (signal in SIGNAL_NUMBERS) {
+		if (Object.hasOwn(SIGNAL_NUMBERS, signal)) {
 			this.process?.kill(signal as WebPodSignal).catch(() => { });
 		}
 	}

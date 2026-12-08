@@ -93,6 +93,7 @@ suite('WebPod terminals', () => {
 		const third = await start();
 		third.pty.sendSignal('SIGINT');
 		third.pty.sendSignal('NOT_A_SIGNAL');
+		third.pty.sendSignal('toString');
 		await tick();
 		assert.deepStrictEqual(pod.spawns[2].kills, ['SIGINT']);
 	});
