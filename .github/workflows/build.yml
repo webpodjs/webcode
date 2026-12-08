@@ -86,6 +86,26 @@ jobs:
           set -o pipefail
           node scripts/build.mjs dist server-pack embedder 2>&1 | tee build.log || { echo "::error title=Server package and page::$(tail -c 2000 build.log | tr '\n' ' ')"; df -h /; exit 1; }
 
+      - name: Smoke test dependencies
+        run: |
+          npm ci --prefix test/e2e
+          npx --prefix test/e2e playwright install --with-deps chromium
+
+      - name: Smoke test
+        working-directory: test/e2e
+        run: node smoke.mjs --out smoke-results.json
+
+      - name: Smoke test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-results
+          path: |
+            test/e2e/smoke-results.json
+            test/e2e/smoke-*.png
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Pack
         run: tar -C dist -czf webcode-dist.tar.gz web exec server server-pack manifest.json
 

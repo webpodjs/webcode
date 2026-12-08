@@ -6,3 +6,5 @@ node_modules/
 /web/dist-exec/
 *.log
 .DS_Store
+/test/e2e/smoke-results.json
+/test/e2e/smoke-*.png

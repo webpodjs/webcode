@@ -89,6 +89,24 @@ node node_modules/mocha/bin/mocha.js test/unit/node/index.ts --delay --ui=tdd --
 
 Type-check with `node_modules/.bin/tsc -p src/tsconfig.json --noEmit` in `lib/vscode`.
 
+## Smoke test
+
+`test/e2e/smoke.mjs` tests a build (`dist/`) end to end in a browser. It serves the build with `vite preview` and loads the page twice: once with an empty profile (cold) and once more in the same profile (warm). Between the two loads it installs a probe extension into the pod; the extension has a Node entry only. The test then checks the following:
+
+- the explorer lists `/workspace`;
+- the remote connection is up;
+- the Node extension host is not started until a Node extension needs it, and does start when the probe is activated by opening an `.ini` file;
+- a terminal runs a command;
+- search finds a file's text.
+
+```sh
+node scripts/build.mjs                      # dist/
+npm ci --prefix test/e2e && npx --prefix test/e2e playwright install chromium
+node test/e2e/smoke.mjs                     # --browser webkit, --out <file>, --no-serve --url <page>
+```
+
+The test writes `smoke-results.json` to the current folder. It holds the result of each check, and the time each part of the startup was ready in each load: the workbench, the pod, the server listening, the remote connection, the explorer and the first Node extension. It also records VS Code's own `code/*` performance marks. Times are milliseconds from the navigation's start, in the page. A failed check also saves a screenshot. CI runs the test after the build, puts a table of the timings in the job summary, and keeps the results and screenshots as the `smoke-results` artifact. A CI runner's times are not real-world startup times; compare runs with each other to spot regressions.
+
 ## Moving to another VS Code release
 
 ```sh

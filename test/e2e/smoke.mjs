@@ -1,0 +1,217 @@
+#!/usr/bin/env node
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) WebCode contributors.
+ *  Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+// End-to-end smoke test of a build (dist/): serves it with vite preview, opens it in a browser and checks
+// the editor end to end, recording when each part of the startup is ready.
+//
+//   node test/e2e/smoke.mjs [--browser chromium|webkit] [--out smoke-results.json] [--no-serve] [--url <page>]
+//
+// Two loads of the page: cold (empty browser profile) and warm (the same profile, a reload). Between them
+// the test installs a probe extension with a Node entry only into the pod and adds files to the workspace.
+// Checks, on the warm load: the explorer lists /workspace, the remote connection is up, the Node extension
+// host is not started before a Node extension needs it and starts when one does, a terminal runs a command,
+// search finds a file's text. Timings are milliseconds from the navigation's start, in the page.
+import { spawn } from "node:child_process";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import { chromium, webkit } from "playwright";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const { values: opt } = parseArgs({
+  options: {
+    browser: { type: "string", default: "chromium" },
+    out: { type: "string", default: "smoke-results.json" },
+    serve: { type: "boolean", default: true },
+    url: { type: "string", default: "http://127.0.0.1:8080/" },
+    timeout: { type: "string", default: "180" },
+  },
+  allowNegative: true,
+});
+const TIMEOUT = Number(opt.timeout) * 1000;
+const POD = "smoke";
+const MARKS = ["workbench", "podReady", "serverListening", "remoteConnected", "explorer", "nodeExtension"];
+
+// What the page logs, and the DOM, as marks in the page's own clock.
+const MARKER = () => {
+  const marks = (globalThis.__smoke = { marks: {}, log: [] });
+  const mark = (name) => { if (!(name in marks.marks)) marks.marks[name] = Math.round(performance.now()); };
+  const rules = [
+    [/^\[webcode\] pod .* ready/, "podReady"],
+    [/^\[webcode\] server: .*listening on/, "serverListening"],
+    [/Creating a socket \(renderer-Management.*was successful/, "remoteConnected"],
+    [/Creating lazy extension host \(Remote\)/, "nodeExtensionHost"],
+    [/WEBCODE-SMOKE-PROBE activated/, "nodeExtension"],
+  ];
+  for (const level of ["log", "info", "debug", "warn", "error"]) {
+    const original = console[level];
+    console[level] = function (...args) {
+      const text = args.map((a) => (typeof a === "string" ? a : String(a))).join(" ");
+      for (const [re, name] of rules) if (re.test(text)) mark(name);
+      if (level === "error" && marks.log.length < 50) marks.log.push(text.slice(0, 300));
+      return original.apply(this, args);
+    };
+  }
+  const check = () => {
+    if (document.querySelector(".monaco-workbench .part.editor")) mark("workbench");
+    // An entry of the workspace folder (the folder itself is the view's header).
+    if (document.querySelector(".explorer-folders-view .monaco-list-row")) mark("explorer");
+  };
+  new MutationObserver(check).observe(document, { subtree: true, childList: true });
+};
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function waitFor(page, what, fn, timeout = TIMEOUT, arg = undefined) {
+  const deadline = Date.now() + timeout;
+  for (;;) {
+    const v = await page.evaluate(fn, arg).catch(() => undefined);
+    if (v) return v;
+    if (Date.now() > deadline) throw new Error("timed out waiting for " + what);
+    await sleep(200);
+  }
+}
+
+const marksOf = (page) => page.evaluate(() => ({
+  ...globalThis.__smoke.marks,
+  // VS Code's own startup marks.
+  vscode: Object.fromEntries(performance.getEntriesByType("mark").filter((m) => m.name.startsWith("code/")).map((m) => [m.name, Math.round(m.startTime)])),
+}));
+
+async function load(page, url, until) {
+  await page.goto(url);
+  for (const name of until) await waitFor(page, name, (n) => n in globalThis.__smoke.marks, TIMEOUT, name);
+  return marksOf(page);
+}
+
+// The probe: a Node-only extension (no browser entry) activated by opening an .ini file.
+const PROBE_DIR = "/root/.webcode/extensions/webcode.smoke-probe-0.0.1";
+const PROBE = {
+  "package.json": JSON.stringify({ name: "smoke-probe", publisher: "webcode", version: "0.0.1", engines: { vscode: "^1.90.0" }, main: "extension.js", activationEvents: ["onLanguage:ini"], extensionKind: ["workspace"] }),
+  "extension.js": "exports.activate = () => { console.log('WEBCODE-SMOKE-PROBE activated on node ' + process.version); require('fs').writeFileSync('/workspace/.smoke-probe', process.version); };\n",
+};
+
+async function setUp(page) {
+  await page.evaluate(async ({ dir, files }) => {
+    const pod = await globalThis.webcodePod;
+    await pod.fs.mkdir(dir, { recursive: true });
+    for (const [name, text] of Object.entries(files)) await pod.fs.writeFile(dir + "/" + name, text);
+    await pod.fs.writeFile("/root/.webcode/extensions/extensions.json", JSON.stringify([{ identifier: { id: "webcode.smoke-probe" }, version: "0.0.1", location: { $mid: 1, scheme: "file", path: dir }, relativeLocation: "webcode.smoke-probe-0.0.1", metadata: { installedTimestamp: Date.now(), source: "vsix" } }]));
+    await pod.fs.mkdir("/workspace/.vscode", { recursive: true });
+    // The DOM renderer, whose rows the test reads.
+    await pod.fs.writeFile("/workspace/.vscode/settings.json", JSON.stringify({ "terminal.integrated.gpuAcceleration": "off", "workbench.startupEditor": "none" }));
+    await pod.fs.writeFile("/workspace/probe.ini", "[smoke]\nkey = value\n");
+    await pod.fs.writeFile("/workspace/search-me.txt", "a line\nthe needle-5c1d is here\nanother line\n");
+  }, { dir: PROBE_DIR, files: PROBE });
+}
+
+async function openInExplorer(page, name) {
+  await page.locator(".explorer-folders-view .monaco-list-row", { hasText: name }).first().dblclick({ timeout: 30000 });
+}
+
+async function checkTerminal(page) {
+  await page.locator(".monaco-workbench .part.editor").first().click();
+  await page.keyboard.press("Control+Backquote");
+  await waitFor(page, "a terminal", () => !!document.querySelector(".terminal-wrapper .xterm-rows"), 60000);
+  // The shell's prompt first.
+  await waitFor(page, "the shell's prompt", () => (document.querySelector(".terminal-wrapper .xterm-rows")?.textContent ?? "").trim().length > 0, 60000);
+  await page.locator(".terminal-wrapper .xterm").first().click();
+  await page.keyboard.type("echo smoke-$((6*7))");
+  await page.keyboard.press("Enter");
+  await waitFor(page, "the command's output", () => /smoke-42/.test(document.querySelector(".terminal-wrapper .xterm-rows")?.textContent ?? ""), 60000);
+}
+
+async function checkSearch(page) {
+  await page.locator(".monaco-workbench .part.editor").first().click();
+  await page.keyboard.press("Control+Shift+F");
+  await waitFor(page, "the search view", () => !!document.querySelector(".search-view .search-widget textarea, .search-view .search-widget input"), 30000);
+  await page.keyboard.type("needle-5c1d");
+  await page.keyboard.press("Enter");
+  return waitFor(page, "a search result", () => {
+    const rows = [...document.querySelectorAll(".search-view .results .monaco-list-row")].map((r) => r.textContent);
+    return rows.some((t) => t.includes("search-me.txt")) && rows.length;
+  }, 60000);
+}
+
+async function main() {
+  let server;
+  if (opt.serve) {
+    server = spawn("npx", ["vite", "preview", "--host", "127.0.0.1", "--port", "8080", "--strictPort", "--outDir", join(ROOT, "dist", "web")], {
+      cwd: join(ROOT, "web"),
+      env: { ...process.env, WEBCODE_EXEC_OUT_DIR: join(ROOT, "dist", "exec"), WEBCODE_SERVER_PACK: join(ROOT, "dist", "server-pack") },
+      stdio: ["ignore", "pipe", "inherit"],
+    });
+    await new Promise((resolve, reject) => {
+      server.stdout.on("data", (d) => { process.stderr.write(d); if (/Local:/.test(d)) resolve(); });
+      server.on("exit", (code) => reject(new Error("vite preview exited " + code)));
+    });
+  }
+  const type = opt.browser === "webkit" ? webkit : chromium;
+  const browser = await type.launch();
+  const context = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  await context.addInitScript(MARKER);
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message.slice(0, 300)));
+  const url = opt.url + "?pod=" + POD + "&e2e";
+  const result = { browser: opt.browser, version: browser.version(), checks: {}, errors };
+  try {
+    result.manifest = JSON.parse(readFileSync(join(ROOT, "dist", "manifest.json"), "utf8"));
+  } catch { /* no dist/manifest.json: --url elsewhere */ }
+  let failed = false;
+  const step = async (name, fn) => {
+    const t = Date.now();
+    try {
+      const value = await fn();
+      result.checks[name] = { ok: true, ms: Date.now() - t, ...(value !== undefined && value !== true ? { value } : {}) };
+    } catch (e) {
+      failed = true;
+      result.checks[name] = { ok: false, ms: Date.now() - t, error: e.message };
+      await page.screenshot({ path: "smoke-" + name + ".png" }).catch(() => {});
+    }
+    console.error((result.checks[name].ok ? "ok   " : "FAIL ") + name + " (" + result.checks[name].ms + " ms)" + (result.checks[name].error ? ": " + result.checks[name].error : ""));
+  };
+  await step("coldLoad", async () => { result.cold = await load(page, url, ["workbench", "podReady", "serverListening", "explorer"]); });
+  await step("setUp", async () => { await waitFor(page, "the pod", () => !!globalThis.webcodePod, 30000); await setUp(page); });
+  await step("warmLoad", async () => { result.warm = await load(page, url, ["workbench", "podReady", "serverListening", "remoteConnected", "explorer"]); });
+  await step("lazyNodeExtensionHost", async () => {
+    await sleep(5000);
+    const early = await page.evaluate(() => globalThis.__smoke.marks.nodeExtensionHost);
+    if (early !== undefined) throw new Error("the Node extension host started before a Node extension needed it (at " + early + " ms)");
+    await openInExplorer(page, "probe.ini");
+    await waitFor(page, "the probe extension's activation", () => "nodeExtension" in globalThis.__smoke.marks, 90000);
+    result.warm = await marksOf(page);
+  });
+  await step("terminal", () => checkTerminal(page));
+  await step("search", () => checkSearch(page));
+  result.pageErrors = await page.evaluate(() => globalThis.__smoke.log).catch(() => []);
+  await page.screenshot({ path: "smoke-final.png" }).catch(() => {});
+  await browser.close();
+  server?.kill();
+
+  writeFileSync(opt.out, JSON.stringify(result, null, 2) + "\n");
+  const row = (load) => MARKS.map((m) => (result[load]?.[m] !== undefined ? (result[load][m] / 1000).toFixed(2) + " s" : "–")).join(" | ");
+  const summary = [
+    "### WebCode smoke test (" + result.browser + " " + result.version + ")",
+    "",
+    "| load | " + MARKS.join(" | ") + " |",
+    "|---|" + MARKS.map(() => "---").join("|") + "|",
+    "| cold | " + row("cold") + " |",
+    "| warm | " + row("warm") + " |",
+    "",
+    "| check | result | time |",
+    "|---|---|---|",
+    ...Object.entries(result.checks).map(([k, v]) => "| " + k + " | " + (v.ok ? "ok" : "**failed**: " + v.error) + " | " + v.ms + " ms |"),
+    "",
+    "Times are from the navigation's start, in the page; on a CI runner they show trends, not real-world startup.",
+    "",
+  ].join("\n");
+  console.log(summary);
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
+  process.exit(failed ? 1 : 0);
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });
