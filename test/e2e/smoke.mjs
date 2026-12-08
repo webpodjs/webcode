@@ -16,7 +16,8 @@
 // the test installs a probe extension with a Node entry only into the pod and adds files to the workspace.
 // Checks, on the warm load: the explorer lists /workspace, the remote connection is up, the Node extension
 // host is not started before a Node extension needs it and starts when one does, a terminal runs a command,
-// search finds a file's text. Timings are milliseconds from the navigation's start, in the page.
+// search finds a file's text. Then a third load, with ?repo=: the repository's folder opens in Restricted Mode and
+// the clone's files come into the explorer. Timings are milliseconds from the navigation's start, in the page.
 import { spawn } from "node:child_process";
 import { createHash, X509Certificate } from "node:crypto";
 import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -160,6 +161,17 @@ async function checkSearch(page) {
   }, 60000);
 }
 
+// ?repo= of a small public repository (through the preview's /_git): the page opens its folder (?folder=), the
+// workbench clones it there, under Workspace Trust.
+const REPO = { query: "repo=github.com/octocat/Hello-World", folder: "/workspace/Hello-World", file: "README" };
+
+async function checkOpenFromUrl(page) {
+  await page.goto(opt.url + "?pod=" + POD + "&e2e&" + REPO.query);
+  await waitFor(page, "the folder's URL", (folder) => new URL(location.href).searchParams.get("folder") === folder, 60000, REPO.folder);
+  await waitFor(page, "Restricted Mode", () => /Restricted Mode/.test(document.querySelector(".monaco-workbench .part.statusbar")?.textContent ?? ""), 60000);
+  await waitFor(page, "the clone in the explorer", (file) => [...document.querySelectorAll(".explorer-folders-view .monaco-list-row")].some((r) => r.textContent.trim() === file), 120000, REPO.file);
+}
+
 let result = { checks: {} };
 let failed = false;
 
@@ -230,6 +242,7 @@ async function main() {
   });
   await step("terminal", () => checkTerminal(page));
   await step("search", () => checkSearch(page));
+  await step("openFromUrl", () => checkOpenFromUrl(page));
   await finish();
 
   // The results so far, also when the test runs out of time (reason): the page's log and a screenshot, if the page
