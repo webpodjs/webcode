@@ -37,7 +37,7 @@ The workbench does not depend on the WebPod SDK: it receives the pod from the pa
 
 ### The package
 
-`server/pack.mjs` makes `dist/server-pack` from `dist/server`: a read-only file tree in host-exec's format (the one of `hostExec.tree`), split into chunks named by their hashes, and `server-tree.json` (`{ commit, version, prefix, files, size, sha256, chunks }`). Host processes see the server at the tree's prefix, `/opt/webcode-server` (the server's `appRoot`); the pod's file system (`pod.fs`) does not. On the way:
+`server/pack.mjs` makes `dist/server-pack` from `dist/server`: a read-only file tree in host-exec's format (the one of `hostExec.tree`), in chunks of whole entries (about 4 MiB each), gzipped and named by their hashes (`server-tree.<hash>.gz`: the server's files are mostly JavaScript, and a CDN leaves these files, application/octet-stream, as they are; 101 MiB is 25.5 MiB so), its index (`server-tree-index.<hash>.json`), and `server-tree.json` (`{ commit, version, prefix, files, size, sha256, chunks, index }`, each chunk `{ url, size, sha256, encoding, offset, rawSize }`: the file as served, and where its bytes go in the tree). The page keeps the chunks in the Cache API as they came (gzipped) and gunzips them with `DecompressionStream`; a chunk that comes already decoded (a server that sent it with `Content-Encoding`) is taken as it is. Host processes see the server at the tree's prefix, `/opt/webcode-server` (the server's `appRoot`); the pod's file system (`pod.fs`) does not. On the way:
 
 | What | Why |
 |---|---|

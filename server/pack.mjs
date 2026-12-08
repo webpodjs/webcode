@@ -8,10 +8,12 @@
 // --rg: ripgrep's WASI build (bin/rg.wasm of @webpodjs/tool-ripgrep); by default the one server/package.json installs.
 //
 // Writes <out>/server-tree.json ({ commit, version, prefix, size, sha256, chunks, index }) and the chunks
-// (server-tree.<sha256 prefix>.bin): the tree is their concatenation; its index (server-tree-index.<sha256 prefix>.json:
+// (server-tree.<sha256 prefix>.gz, each whole entries, gzipped: chunks[i] = { url, size, sha256 of the file, encoding,
+// offset, rawSize and rawSha256 of its bytes in the tree }): the tree is their bytes' concatenation; its index (server-tree-index.<sha256 prefix>.json:
 // [path below the prefix, mode, offset of the data in the tree, size] per file); and builtin-extensions.json
 // ({ commit, appRoot, extensions: [{ path, packageJSON, packageNLS? }] }).
 import { createHash } from "node:crypto";
+import { gzipSync } from "node:zlib";
 import { lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -125,6 +127,12 @@ for (const name of readdirSync(join(src, "extensions")).sort()) {
   if (range && !satisfies(range, product.version)) throw new Error(dir + ": engines.vscode " + range + " does not take " + product.version);
   builtins.push({ path: dir, packageJSON, ...(nls ? { packageNLS: JSON.parse(nls[1].toString("utf8")) } : {}) });
 }
+// The tree's entries, and their chunks: each chunk is whole entries (a tree of its own), of chunkSize or a little more
+// (an entry larger than that is one chunk), gzipped: the server's files are mostly JavaScript, and the chunks are
+// served as they are (application/octet-stream, which CDNs leave uncompressed).
+const chunkSize = Number(opt.chunk) * 1024 * 1024;
+const raw = [[]];
+let rawSize = 0;
 const parts = [];
 // The tree's index, for the page to read a file of it without the whole tree: [path below the prefix, mode, offset of
 // its data in the tree, its size] (a link's data is its target).
@@ -136,19 +144,26 @@ for (const [rel, data, mode] of [...byPath.values()].sort((a, b) => (a[0] < b[0]
   const head = Buffer.concat([h.subarray(0, 4), p, Buffer.alloc(8)]);
   head.writeUInt32LE(mode, 4 + p.length);
   head.writeUInt32LE(data.length, 8 + p.length);
+  if (rawSize >= chunkSize) { raw.push([]); rawSize = 0; }
   parts.push(head, data);
+  raw.at(-1).push(head, data);
+  rawSize += head.length + data.length;
   index.push([rel, mode, size + head.length, data.length]);
   size += head.length + data.length;
 }
 const tree = Buffer.concat(parts, size);
 rmSync(opt.out, { recursive: true, force: true });
 mkdirSync(opt.out, { recursive: true });
-const chunkSize = Number(opt.chunk) * 1024 * 1024, chunks = [];
-for (let o = 0; o < tree.length; o += chunkSize) {
-  const c = tree.subarray(o, o + chunkSize), sha256 = createHash("sha256").update(c).digest("hex");
-  const name = "server-tree." + sha256.slice(0, 16) + ".bin";
-  writeFileSync(join(opt.out, name), c);
-  chunks.push({ url: name, size: c.length, sha256 });
+// { url, size, sha256 }: the file as served (gzipped); offset, rawSize and rawSha256: its bytes in the tree (what a
+// server that sends the file with Content-Encoding hands the page).
+const chunks = [];
+let offset = 0;
+for (const entries of raw.filter((e) => e.length)) {
+  const c = Buffer.concat(entries), gz = gzipSync(c, { level: 9 }), sha256 = createHash("sha256").update(gz).digest("hex");
+  const name = "server-tree." + sha256.slice(0, 16) + ".gz";
+  writeFileSync(join(opt.out, name), gz);
+  chunks.push({ url: name, size: gz.length, sha256, encoding: "gzip", offset, rawSize: c.length, rawSha256: createHash("sha256").update(c).digest("hex") });
+  offset += c.length;
 }
 const indexJson = Buffer.from(JSON.stringify(index));
 const indexSha = createHash("sha256").update(indexJson).digest("hex");
@@ -162,4 +177,5 @@ const manifest = {
 writeFileSync(join(opt.out, "server-tree.json"), JSON.stringify(manifest, null, 2) + "\n");
 writeFileSync(join(opt.out, "builtin-extensions.json"), JSON.stringify({ commit: product.commit, appRoot: prefix, extensions: builtins }) + "\n");
 if (dropped.size) console.log("left to the web workbench: " + [...dropped].sort().join(", "));
-console.log(`${builtins.length} built-in extensions, ${byPath.size} files, ${(tree.length / 1048576).toFixed(1)} MiB in ${chunks.length} chunks: ${opt.out}/server-tree.json`);
+const served = chunks.reduce((n, c) => n + c.size, 0);
+console.log(`${builtins.length} built-in extensions, ${byPath.size} files, ${(tree.length / 1048576).toFixed(1)} MiB in ${chunks.length} chunks (${(served / 1048576).toFixed(1)} MiB gzipped): ${opt.out}/server-tree.json`);

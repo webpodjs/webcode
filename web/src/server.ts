@@ -28,9 +28,44 @@ export interface ServerManifest {
 	files: number;
 	size: number;
 	sha256: string;
-	chunks: { url: string; size: number; sha256: string }[];
+	chunks: ServerChunk[];
 	/** Where each file is in the tree (serverFiles.ts reads files of it for the workbench). */
 	index?: { url: string; size: number; sha256: string };
+}
+
+/**
+ * A chunk of the tree: whole entries of it, gzipped. `size` and `sha256` are the file's as served (and kept in the
+ * Cache API); `offset` and `rawSize` say where its bytes go in the tree. (A chunk without `encoding`, of an older
+ * pack, is the tree's bytes as they are, one after the other.)
+ */
+export interface ServerChunk { url: string; size: number; sha256: string; encoding?: "gzip"; offset?: number; rawSize?: number; rawSha256?: string }
+
+/**
+ * Whether bytes fetched for a chunk are it: the file as served, or its bytes already decoded (a server that sent it
+ * with Content-Encoding, which the browser undid).
+ */
+export async function isChunk(chunk: ServerChunk, data: ArrayBuffer): Promise<boolean> {
+	if (data.byteLength === chunk.size) return (await sha256(data)) === chunk.sha256;
+	if (chunk.rawSha256 && data.byteLength === chunk.rawSize) return (await sha256(data)) === chunk.rawSha256;
+	return false;
+}
+
+/**
+ * A chunk's bytes in the tree, from the file as fetched or cached: gunzipped, unless what came is not gzip (a server
+ * that sends the file with Content-Encoding, which the browser already undid).
+ */
+export async function decodeChunk(chunk: ServerChunk, data: ArrayBuffer): Promise<Uint8Array> {
+	const b = new Uint8Array(data);
+	if (chunk.encoding !== "gzip" || b[0] !== 0x1f || b[1] !== 0x8b) return b;
+	const out = new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+	if (chunk.rawSize !== undefined && out.byteLength !== chunk.rawSize) throw new Error(chunk.url + ": " + out.byteLength + " bytes, not " + chunk.rawSize);
+	return out;
+}
+
+/** Where each chunk's bytes go in the tree. */
+export function chunkOffsets(manifest: ServerManifest): number[] {
+	let at = 0;
+	return manifest.chunks.map((c) => { const o = c.offset ?? at; at = o + (c.rawSize ?? c.size); return o; });
 }
 
 const params = new URL(location.href).searchParams;
@@ -60,20 +95,20 @@ async function loadTrees(): Promise<{ manifest: ServerManifest; tree: ArrayBuffe
 	const cache = await caches.open(CACHE).catch(() => undefined);
 	const out = new Uint8Array(npm.byteLength + manifest.size);
 	out.set(new Uint8Array(npm));
-	let offset = npm.byteLength;
+	const offsets = chunkOffsets(manifest);
 	const urls = new Set<string>();
-	await Promise.all(manifest.chunks.map((c) => {
-		const at = offset, url = new URL(c.url, manifestUrl).href;
-		offset += c.size;
+	await Promise.all(manifest.chunks.map((c, i) => {
+		const at = npm.byteLength + offsets[i], url = new URL(c.url, manifestUrl).href;
 		urls.add(url);
 		return (async () => {
+			// Kept as it came (checked then): either form.
 			let buf = await (await cache?.match(url))?.arrayBuffer();
-			if (buf?.byteLength !== c.size) {
+			if (!buf || (buf.byteLength !== c.size && buf.byteLength !== c.rawSize)) {
 				buf = await fetchBytes(url);
-				if (buf.byteLength !== c.size || (await sha256(buf)) !== c.sha256) throw new Error(url + ": not the chunk server-tree.json names");
+				if (!(await isChunk(c, buf))) throw new Error(url + ": not the chunk server-tree.json names");
 				await cache?.put(url, new Response(buf.slice(0))).catch(() => {});
 			}
-			out.set(new Uint8Array(buf), at);
+			out.set(await decodeChunk(c, buf), at);
 		})();
 	}));
 	// The index is kept with the chunks (serverFiles.ts); those of other builds go.
