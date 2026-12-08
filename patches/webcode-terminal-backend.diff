@@ -1,0 +1,18 @@
+The remote terminal backend (the server's pty host) is registered for the remote authority unless
+a backend for it is registered already. A pod's terminals are registered by the workbench itself
+(contrib/webcode, a PTY in the pod through pod.spawn); two backends for one authority throw.
+
+diff --git a/src/vs/workbench/contrib/terminal/browser/remoteTerminalBackend.ts b/src/vs/workbench/contrib/terminal/browser/remoteTerminalBackend.ts
+index d4c9f411b9b5ba5b173d1ad7065384c76bccfc2c..dc4a1be24169dba18fd4e76978e98370caf7f835 100644
+--- a/src/vs/workbench/contrib/terminal/browser/remoteTerminalBackend.ts
++++ b/src/vs/workbench/contrib/terminal/browser/remoteTerminalBackend.ts
+@@ -42,7 +42,8 @@ export class RemoteTerminalBackendContribution implements IWorkbenchContribution
+ 		@ITerminalInstanceService terminalInstanceService: ITerminalInstanceService
+ 	) {
+ 		const connection = remoteAgentService.getConnection();
+-		if (connection?.remoteAuthority) {
++		// A backend of the workbench's own for this authority (a WebPod pod's) takes its place
++		if (connection?.remoteAuthority && !Registry.as<ITerminalBackendRegistry>(TerminalExtensions.Backend).getTerminalBackend(connection.remoteAuthority)) {
+ 			const channel = instantiationService.createInstance(RemoteTerminalChannelClient, connection.remoteAuthority, connection.getChannel(REMOTE_TERMINAL_CHANNEL_NAME));
+ 			const backend = instantiationService.createInstance(RemoteTerminalBackend, connection.remoteAuthority, channel);
+ 			Registry.as<ITerminalBackendRegistry>(TerminalExtensions.Backend).registerTerminalBackend(backend);

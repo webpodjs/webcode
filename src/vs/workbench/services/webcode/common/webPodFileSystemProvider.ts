@@ -1,0 +1,347 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) WebCode contributors. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+import { CancellationToken } from '../../../../base/common/cancellation.js';
+import { Emitter, Event } from '../../../../base/common/event.js';
+import { parse, ParsedPattern } from '../../../../base/common/glob.js';
+import { Disposable, IDisposable, toDisposable } from '../../../../base/common/lifecycle.js';
+import { posix } from '../../../../base/common/path.js';
+import { newWriteableStream, ReadableStreamEvents } from '../../../../base/common/stream.js';
+import { URI } from '../../../../base/common/uri.js';
+import { createFileSystemProviderError, FileChangeType, FilePermission, FileSystemProviderCapabilities, FileSystemProviderErrorCode, FileType, IFileChange, IFileDeleteOptions, IFileOverwriteOptions, IFileReadStreamOptions, IFileSystemProviderWithFileReadStreamCapability, IFileSystemProviderWithFileReadWriteCapability, IFileWriteOptions, IStat, IWatchOptions } from '../../../../platform/files/common/files.js';
+import { IWebPod, IWebPodFsEvent, IWebPodStat, WebPodFileType } from './webcodeOptions.js';
+
+/** Maps a WebPod error (`WebPodError.code`, an errno name) to the file service's error codes. */
+export function toFileSystemProviderError(error: unknown): Error {
+	const code = (error as { code?: unknown } | undefined)?.code;
+	const message = error instanceof Error ? error.message : String(error);
+	switch (code) {
+		case 'ENOENT': return createFileSystemProviderError(message, FileSystemProviderErrorCode.FileNotFound);
+		case 'EEXIST': return createFileSystemProviderError(message, FileSystemProviderErrorCode.FileExists);
+		case 'ENOTDIR': return createFileSystemProviderError(message, FileSystemProviderErrorCode.FileNotADirectory);
+		case 'EISDIR': return createFileSystemProviderError(message, FileSystemProviderErrorCode.FileIsADirectory);
+		case 'EACCES':
+		case 'EPERM': return createFileSystemProviderError(message, FileSystemProviderErrorCode.NoPermissions);
+		case 'ENOSPC': return createFileSystemProviderError(message, FileSystemProviderErrorCode.FileExceedsStorageQuota);
+		case 'DISPOSED':
+		case 'ENGINE_UNAVAILABLE':
+		case 'AGENT_RESTARTED': return createFileSystemProviderError(message, FileSystemProviderErrorCode.Unavailable);
+		default: return createFileSystemProviderError(message, FileSystemProviderErrorCode.Unknown);
+	}
+}
+
+function toFileType(type: WebPodFileType): FileType {
+	switch (type) {
+		case 'file': return FileType.File;
+		case 'dir': return FileType.Directory;
+		case 'symlink': return FileType.SymbolicLink;
+		default: return FileType.Unknown;
+	}
+}
+
+function isNotFound(error: unknown): boolean {
+	return (error as { code?: unknown } | undefined)?.code === 'ENOENT';
+}
+
+interface IWatchRequest {
+	readonly path: string;
+	readonly recursive: boolean;
+	readonly correlationId: number | undefined;
+	readonly excludes: ParsedPattern[];
+	readonly includes: ParsedPattern[] | undefined;
+}
+
+/**
+ * `vscode-remote://webpod+<id>/<guest path>` served by the pod's file system (`pod.fs`) straight from
+ * the page: the explorer, editors and the extension hosts' `workspace.fs` work as soon as the pod has
+ * booted, without a server of the workbench's in the pod.
+ */
+export class WebPodFileSystemProvider extends Disposable implements IFileSystemProviderWithFileReadWriteCapability, IFileSystemProviderWithFileReadStreamCapability {
+
+	readonly capabilities = FileSystemProviderCapabilities.FileReadWrite
+		| FileSystemProviderCapabilities.FileReadStream
+		| FileSystemProviderCapabilities.PathCaseSensitive;
+
+	readonly onDidChangeCapabilities: Event<void> = Event.None;
+
+	private readonly _onDidChangeFile = this._register(new Emitter<readonly IFileChange[]>());
+	readonly onDidChangeFile = this._onDidChangeFile.event;
+
+	private readonly _onDidWatchError = this._register(new Emitter<string>());
+	readonly onDidWatchError = this._onDidWatchError.event;
+
+	constructor(
+		private readonly pod: Promise<IWebPod>,
+		private readonly authority: string,
+	) {
+		super();
+	}
+
+	private async fs() {
+		try {
+			return (await this.pod).fs;
+		} catch (error) {
+			throw toFileSystemProviderError(error);
+		}
+	}
+
+	private toUri(path: string): URI {
+		return URI.from({ scheme: 'vscode-remote', authority: this.authority, path });
+	}
+
+	// --- stat
+
+	async stat(resource: URI): Promise<IStat> {
+		const fs = await this.fs();
+		const path = resource.path;
+		try {
+			const lstat = await fs.lstat(path);
+			if (lstat.type !== 'symlink') {
+				return this.toStat(lstat, toFileType(lstat.type));
+			}
+			try {
+				const target = await fs.stat(path);
+				return this.toStat(target, FileType.SymbolicLink | toFileType(target.type));
+			} catch (error) {
+				if (isNotFound(error)) {
+					// A dangling link is still an entry of its folder.
+					return this.toStat(lstat, FileType.SymbolicLink | FileType.Unknown);
+				}
+				throw error;
+			}
+		} catch (error) {
+			throw toFileSystemProviderError(error);
+		}
+	}
+
+	private toStat(stat: IWebPodStat, type: FileType): IStat {
+		let permissions: FilePermission | undefined;
+		if (type & FileType.File && stat.mode & 0o111) {
+			permissions = FilePermission.Executable;
+		}
+		return { type, size: stat.size, mtime: stat.mtime, ctime: stat.mtime, permissions };
+	}
+
+	async readdir(resource: URI): Promise<[string, FileType][]> {
+		const fs = await this.fs();
+		try {
+			const entries = await fs.readdir(resource.path);
+			return await Promise.all(entries.map(async (entry): Promise<[string, FileType]> => {
+				if (entry.type !== 'symlink') {
+					return [entry.name, toFileType(entry.type)];
+				}
+				try {
+					const target = await fs.stat(posix.join(resource.path, entry.name));
+					return [entry.name, FileType.SymbolicLink | toFileType(target.type)];
+				} catch {
+					return [entry.name, FileType.SymbolicLink | FileType.Unknown];
+				}
+			}));
+		} catch (error) {
+			throw toFileSystemProviderError(error);
+		}
+	}
+
+	// --- read and write
+
+	async readFile(resource: URI): Promise<Uint8Array> {
+		const fs = await this.fs();
+		try {
+			return await fs.readFile(resource.path);
+		} catch (error) {
+			throw toFileSystemProviderError(error);
+		}
+	}
+
+	readFileStream(resource: URI, opts: IFileReadStreamOptions, token: CancellationToken): ReadableStreamEvents<Uint8Array> {
+		const stream = newWriteableStream<Uint8Array>(chunks => {
+			const size = chunks.reduce((n, c) => n + c.byteLength, 0);
+			const all = new Uint8Array(size);
+			let offset = 0;
+			for (const chunk of chunks) {
+				all.set(chunk, offset);
+				offset += chunk.byteLength;
+			}
+			return all;
+		});
+		(async () => {
+			const fs = await this.fs();
+			const reader = fs.createReadStream(resource.path).getReader();
+			const cancel = token.onCancellationRequested(() => reader.cancel().catch(() => { }));
+			try {
+				let skip = opts.position ?? 0;
+				let left = opts.length ?? Infinity;
+				while (left > 0 && !token.isCancellationRequested) {
+					const { value, done } = await reader.read();
+					if (done) {
+						break;
+					}
+					let chunk = value;
+					if (skip > 0) {
+						if (skip >= chunk.byteLength) {
+							skip -= chunk.byteLength;
+							continue;
+						}
+						chunk = chunk.subarray(skip);
+						skip = 0;
+					}
+					if (chunk.byteLength > left) {
+						chunk = chunk.subarray(0, left);
+					}
+					left -= chunk.byteLength;
+					await stream.write(chunk);
+				}
+				if (left > 0 || token.isCancellationRequested) {
+					reader.releaseLock();
+				} else {
+					await reader.cancel();
+				}
+				stream.end();
+			} catch (error) {
+				stream.error(toFileSystemProviderError(error));
+				stream.end();
+			} finally {
+				cancel.dispose();
+			}
+		})().catch(error => {
+			stream.error(toFileSystemProviderError(error));
+			stream.end();
+		});
+		return stream;
+	}
+
+	async writeFile(resource: URI, content: Uint8Array, opts: IFileWriteOptions): Promise<void> {
+		const fs = await this.fs();
+		const path = resource.path;
+		try {
+			if (!opts.create || !opts.overwrite) {
+				const exists = await this.exists(path);
+				if (exists && !opts.overwrite) {
+					throw createFileSystemProviderError('File already exists', FileSystemProviderErrorCode.FileExists);
+				}
+				if (!exists && !opts.create) {
+					throw createFileSystemProviderError('File does not exist', FileSystemProviderErrorCode.FileNotFound);
+				}
+			}
+			await fs.writeFile(path, content);
+		} catch (error) {
+			throw isProviderError(error) ? error : toFileSystemProviderError(error);
+		}
+	}
+
+	private async exists(path: string): Promise<boolean> {
+		const fs = await this.fs();
+		try {
+			await fs.lstat(path);
+			return true;
+		} catch (error) {
+			if (isNotFound(error)) {
+				return false;
+			}
+			throw error;
+		}
+	}
+
+	// --- folders and moves
+
+	async mkdir(resource: URI): Promise<void> {
+		const fs = await this.fs();
+		try {
+			await fs.mkdir(resource.path);
+		} catch (error) {
+			throw toFileSystemProviderError(error);
+		}
+	}
+
+	async delete(resource: URI, opts: IFileDeleteOptions): Promise<void> {
+		const fs = await this.fs();
+		try {
+			await fs.rm(resource.path, { recursive: opts.recursive });
+		} catch (error) {
+			throw toFileSystemProviderError(error);
+		}
+	}
+
+	async rename(from: URI, to: URI, opts: IFileOverwriteOptions): Promise<void> {
+		const fs = await this.fs();
+		try {
+			if (from.path !== to.path && await this.exists(to.path)) {
+				if (!opts.overwrite) {
+					throw createFileSystemProviderError('File already exists', FileSystemProviderErrorCode.FileExists);
+				}
+				// rename(2) does not replace a folder by a file or a non-empty folder.
+				await fs.rm(to.path, { recursive: true, force: true });
+			}
+			await fs.rename(from.path, to.path);
+		} catch (error) {
+			throw isProviderError(error) ? error : toFileSystemProviderError(error);
+		}
+	}
+
+	// --- watching
+
+	watch(resource: URI, opts: IWatchOptions): IDisposable {
+		const request: IWatchRequest = {
+			path: resource.path,
+			recursive: opts.recursive,
+			correlationId: opts.correlationId,
+			excludes: opts.excludes.map(p => parse(p)),
+			// No includes (none given, or an empty list): every path.
+			includes: opts.includes?.length ? opts.includes.map(p => parse(p)) : undefined,
+		};
+		let disposed = false;
+		let watcher: { close(): Promise<void> } | undefined;
+		(async () => {
+			const fs = await this.fs();
+			const w = await fs.watch(request.path, events => this.onWatchEvents(request, events), { recursive: request.recursive });
+			if (disposed) {
+				await w.close();
+			} else {
+				watcher = w;
+			}
+		})().catch(error => {
+			if (!disposed && !isNotFound(error)) {
+				this._onDidWatchError.fire(`Watching ${request.path}: ${error instanceof Error ? error.message : String(error)}`);
+			}
+		});
+		return toDisposable(() => {
+			disposed = true;
+			watcher?.close().catch(() => { });
+			watcher = undefined;
+		});
+	}
+
+	private onWatchEvents(request: IWatchRequest, events: IWebPodFsEvent[]): void {
+		const changes: IFileChange[] = [];
+		for (const event of events) {
+			const relative = posix.relative(request.path, event.path);
+			if (relative && (relative.startsWith('..') || (!request.recursive && relative.includes('/')))) {
+				continue;
+			}
+			// Excludes and includes are relative to the watched folder or absolute.
+			if (relative && request.excludes.some(match => match(relative) || match(event.path))) {
+				continue;
+			}
+			if (relative && request.includes && !request.includes.some(match => match(relative) || match(event.path))) {
+				continue;
+			}
+			let type: FileChangeType;
+			switch (event.type) {
+				case 'create': type = FileChangeType.ADDED; break;
+				case 'delete': type = FileChangeType.DELETED; break;
+				// overflow: changes below the path were lost, so whoever shows it rescans it.
+				default: type = FileChangeType.UPDATED; break;
+			}
+			changes.push({ type, resource: this.toUri(event.path), cId: request.correlationId });
+		}
+		if (changes.length) {
+			this._onDidChangeFile.fire(changes);
+		}
+	}
+}
+
+function isProviderError(error: unknown): boolean {
+	return error instanceof Error && error.name.endsWith('(FileSystemError)');
+}

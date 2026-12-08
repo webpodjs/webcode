@@ -1,0 +1,43 @@
+When the page gives the workbench a pod (options.webcode), the remote services it needs at startup
+come from the page instead of the remote server, so that the workbench does not wait for the server:
+
+- vscode-remote files are the pod's files (pod.fs), through WebPodFileSystemProvider, in place of
+  RemoteFileSystemProviderClient. The workspace and remote settings are read before any workbench
+  contribution runs, so the provider is registered here.
+- The remote agent is WebCodeRemoteAgentService: its environment (paths, OS) is known in the page
+  before the server answers, and is the server's once it has.
+
+diff --git a/src/vs/workbench/browser/web.main.ts b/src/vs/workbench/browser/web.main.ts
+index 1e6622c0483594bf0206e8dfe328f2895d5af7c6..49fd5b3829727100ac8323d515cf01c69c228874 100644
+--- a/src/vs/workbench/browser/web.main.ts
++++ b/src/vs/workbench/browser/web.main.ts
+@@ -12,6 +12,9 @@ import { Disposable, DisposableStore, toDisposable } from '../../base/common/lif
+ import { BrowserWorkbenchEnvironmentService, IBrowserWorkbenchEnvironmentService } from '../services/environment/browser/environmentService.js';
+ import { Workbench } from './workbench.js';
+ import { RemoteFileSystemProviderClient } from '../services/remote/common/remoteFileSystemProviderClient.js';
++import { getWebCodeOptions, webPodAuthority } from '../services/webcode/common/webcodeOptions.js';
++import { WebPodFileSystemProvider } from '../services/webcode/common/webPodFileSystemProvider.js';
++import { WebCodeRemoteAgentService } from '../services/webcode/browser/webcodeRemoteAgentService.js';
+ import { IWorkbenchEnvironmentService } from '../services/environment/common/environmentService.js';
+ import { IProductService } from '../../platform/product/common/productService.js';
+ import product from '../../platform/product/common/product.js';
+@@ -368,9 +371,17 @@ export class BrowserMain extends Disposable {
+ 		const remoteSocketFactoryService = new RemoteSocketFactoryService();
+ 		remoteSocketFactoryService.register(RemoteConnectionType.WebSocket, new BrowserSocketFactory(this.configuration.webSocketFactory));
+ 		serviceCollection.set(IRemoteSocketFactoryService, remoteSocketFactoryService);
+-		const remoteAgentService = this._register(new RemoteAgentService(remoteSocketFactoryService, userDataProfileService, environmentService, productService, remoteAuthorityResolverService, signService, logService));
++		const webcode = getWebCodeOptions(this.configuration);
++		const remoteAgentService = this._register(webcode
++			? new WebCodeRemoteAgentService(webcode, remoteSocketFactoryService, userDataProfileService, environmentService, productService, remoteAuthorityResolverService, signService, logService)
++			: new RemoteAgentService(remoteSocketFactoryService, userDataProfileService, environmentService, productService, remoteAuthorityResolverService, signService, logService));
+ 		serviceCollection.set(IRemoteAgentService, remoteAgentService);
+-		this._register(RemoteFileSystemProviderClient.register(remoteAgentService, fileService, logService));
++		if (webcode) {
++			// The pod's files are read from the page, without waiting for the remote server
++			this._register(fileService.registerProvider(Schemas.vscodeRemote, this._register(new WebPodFileSystemProvider(webcode.pod, webPodAuthority(webcode.podId)))));
++		} else {
++			this._register(RemoteFileSystemProviderClient.register(remoteAgentService, fileService, logService));
++		}
+ 
+ 		// Default Account
+ 		const defaultAccountService = this._register(new DefaultAccountService(productService));

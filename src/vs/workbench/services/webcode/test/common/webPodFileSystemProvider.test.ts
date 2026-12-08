@@ -1,0 +1,170 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) WebCode contributors. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+import assert from 'assert';
+import { CancellationToken } from '../../../../../base/common/cancellation.js';
+import { consumeStream } from '../../../../../base/common/stream.js';
+import { URI } from '../../../../../base/common/uri.js';
+import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
+import { FileChangeType, FilePermission, FileSystemProviderErrorCode, FileType, IFileChange, toFileSystemProviderErrorCode } from '../../../../../platform/files/common/files.js';
+import { FileService } from '../../../../../platform/files/common/fileService.js';
+import { NullLogService } from '../../../../../platform/log/common/log.js';
+import { WebPodFileSystemProvider } from '../../common/webPodFileSystemProvider.js';
+import { FakeWebPod } from './fakeWebPod.js';
+
+suite('WebPodFileSystemProvider', () => {
+
+	const store = ensureNoDisposablesAreLeakedInTestSuite();
+	const authority = 'webpod+test';
+	let pod: FakeWebPod;
+	let provider: WebPodFileSystemProvider;
+
+	const uri = (path: string) => URI.from({ scheme: 'vscode-remote', authority, path });
+
+	async function errorCode(promise: Promise<unknown>): Promise<FileSystemProviderErrorCode> {
+		try {
+			await promise;
+		} catch (error) {
+			return toFileSystemProviderErrorCode(error);
+		}
+		assert.fail('expected an error');
+	}
+
+	setup(() => {
+		pod = new FakeWebPod();
+		pod.fs.addDir('/workspace');
+		pod.fs.addDir('/workspace/src');
+		pod.fs.addFile('/workspace/src/a.ts', 'hello world');
+		pod.fs.addFile('/workspace/run.sh', '#!/bin/sh', 0o755);
+		pod.fs.addSymlink('/workspace/link', 'src');
+		pod.fs.addSymlink('/workspace/dangling', 'nowhere');
+		provider = store.add(new WebPodFileSystemProvider(Promise.resolve(pod), authority));
+	});
+
+	test('stat: files, folders and symbolic links', async () => {
+		const file = await provider.stat(uri('/workspace/src/a.ts'));
+		assert.strictEqual(file.type, FileType.File);
+		assert.strictEqual(file.size, 11);
+		assert.strictEqual(file.permissions, undefined);
+		assert.strictEqual((await provider.stat(uri('/workspace/run.sh'))).permissions, FilePermission.Executable);
+		assert.strictEqual((await provider.stat(uri('/workspace/src'))).type, FileType.Directory);
+		assert.strictEqual((await provider.stat(uri('/workspace/link'))).type, FileType.SymbolicLink | FileType.Directory);
+		assert.strictEqual((await provider.stat(uri('/workspace/dangling'))).type, FileType.SymbolicLink | FileType.Unknown);
+		assert.strictEqual(await errorCode(provider.stat(uri('/workspace/missing'))), FileSystemProviderErrorCode.FileNotFound);
+	});
+
+	test('readdir: entry types, links resolved', async () => {
+		assert.deepStrictEqual(await provider.readdir(uri('/workspace')), [
+			['dangling', FileType.SymbolicLink | FileType.Unknown],
+			['link', FileType.SymbolicLink | FileType.Directory],
+			['run.sh', FileType.File],
+			['src', FileType.Directory],
+		]);
+		assert.strictEqual(await errorCode(provider.readdir(uri('/workspace/src/a.ts'))), FileSystemProviderErrorCode.FileNotADirectory);
+	});
+
+	test('readFile and readFileStream with a range', async () => {
+		assert.strictEqual(new TextDecoder().decode(await provider.readFile(uri('/workspace/src/a.ts'))), 'hello world');
+		const stream = provider.readFileStream(uri('/workspace/src/a.ts'), { position: 3, length: 6 }, CancellationToken.None);
+		const bytes = await consumeStream(stream, chunks => {
+			const all = new Uint8Array(chunks.reduce((n, c) => n + c.byteLength, 0));
+			let offset = 0;
+			chunks.forEach(c => { all.set(c, offset); offset += c.byteLength; });
+			return all;
+		});
+		assert.strictEqual(new TextDecoder().decode(bytes), 'lo wor');
+	});
+
+	test('readFileStream of a missing file ends with the error', async () => {
+		const stream = provider.readFileStream(uri('/workspace/missing'), {}, CancellationToken.None);
+		assert.strictEqual(await errorCode(consumeStream(stream, chunks => chunks)), FileSystemProviderErrorCode.FileNotFound);
+	});
+
+	test('writeFile: create and overwrite', async () => {
+		const data = new TextEncoder().encode('new');
+		await provider.writeFile(uri('/workspace/b.ts'), data, { create: true, overwrite: false, unlock: false, atomic: false });
+		assert.strictEqual(new TextDecoder().decode(await pod.fs.readFile('/workspace/b.ts')), 'new');
+		assert.strictEqual(await errorCode(provider.writeFile(uri('/workspace/b.ts'), data, { create: true, overwrite: false, unlock: false, atomic: false })), FileSystemProviderErrorCode.FileExists);
+		assert.strictEqual(await errorCode(provider.writeFile(uri('/workspace/c.ts'), data, { create: false, overwrite: true, unlock: false, atomic: false })), FileSystemProviderErrorCode.FileNotFound);
+		await provider.writeFile(uri('/workspace/b.ts'), new TextEncoder().encode('newer'), { create: false, overwrite: true, unlock: false, atomic: false });
+		assert.strictEqual(new TextDecoder().decode(await pod.fs.readFile('/workspace/b.ts')), 'newer');
+	});
+
+	test('mkdir, delete and rename', async () => {
+		await provider.mkdir(uri('/workspace/out'));
+		assert.strictEqual(await errorCode(provider.mkdir(uri('/workspace/out'))), FileSystemProviderErrorCode.FileExists);
+		await provider.rename(uri('/workspace/src'), uri('/workspace/lib'), { overwrite: false });
+		assert.strictEqual((await provider.stat(uri('/workspace/lib/a.ts'))).type, FileType.File);
+		assert.strictEqual(await errorCode(provider.rename(uri('/workspace/lib'), uri('/workspace/out'), { overwrite: false })), FileSystemProviderErrorCode.FileExists);
+		await provider.rename(uri('/workspace/lib'), uri('/workspace/out'), { overwrite: true });
+		assert.strictEqual((await provider.stat(uri('/workspace/out/a.ts'))).type, FileType.File);
+		assert.strictEqual(await errorCode(provider.delete(uri('/workspace/out'), { recursive: false, useTrash: false, atomic: false })), FileSystemProviderErrorCode.Unknown);
+		await provider.delete(uri('/workspace/out'), { recursive: true, useTrash: false, atomic: false });
+		assert.strictEqual(await errorCode(provider.stat(uri('/workspace/out'))), FileSystemProviderErrorCode.FileNotFound);
+	});
+
+	test('a pod that did not start makes the files unavailable', async () => {
+		const failed = Promise.reject(Object.assign(new Error('DISPOSED: gone'), { code: 'DISPOSED' }));
+		failed.catch(() => { });
+		const broken = store.add(new WebPodFileSystemProvider(failed, authority));
+		assert.strictEqual(await errorCode(broken.stat(uri('/workspace'))), FileSystemProviderErrorCode.Unavailable);
+	});
+
+	test('watch: event types, excludes, non-recursive and correlation', async () => {
+		const changes: IFileChange[] = [];
+		store.add(provider.onDidChangeFile(e => changes.push(...e)));
+		const recursive = provider.watch(uri('/workspace'), { recursive: true, excludes: ['**/node_modules/**'], correlationId: 7 });
+		const flat = provider.watch(uri('/workspace/src'), { recursive: false, excludes: [], includes: [] });
+		await new Promise(r => setTimeout(r, 0));
+		assert.strictEqual(pod.fs.watcherCount, 2);
+
+		await pod.fs.writeFile('/workspace/src/a.ts', 'changed');
+		await pod.fs.mkdir('/workspace/node_modules');
+		await pod.fs.writeFile('/workspace/node_modules/x.js', '');
+		await pod.fs.rm('/workspace/run.sh');
+		pod.fs.emit('overflow', '/workspace/src');
+
+		assert.deepStrictEqual(changes.map(c => [c.type, c.resource.path, c.cId]), [
+			[FileChangeType.UPDATED, '/workspace/src/a.ts', 7],
+			[FileChangeType.UPDATED, '/workspace/src/a.ts', undefined],
+			[FileChangeType.DELETED, '/workspace/run.sh', 7],
+			[FileChangeType.UPDATED, '/workspace/src', 7],
+			[FileChangeType.UPDATED, '/workspace/src', undefined],
+		]);
+		assert.strictEqual(changes[0].resource.authority, authority);
+
+		recursive.dispose();
+		flat.dispose();
+		assert.strictEqual(pod.fs.watcherCount, 0);
+	});
+
+	test('watch includes', async () => {
+		const changes: IFileChange[] = [];
+		store.add(provider.onDidChangeFile(e => changes.push(...e)));
+		const watch = provider.watch(uri('/workspace'), { recursive: true, excludes: [], includes: ['**/*.ts'] });
+		await new Promise(r => setTimeout(r, 0));
+		await pod.fs.writeFile('/workspace/src/a.ts', 'changed');
+		await pod.fs.writeFile('/workspace/notes.md', '');
+		assert.deepStrictEqual(changes.map(c => c.resource.path), ['/workspace/src/a.ts']);
+		watch.dispose();
+	});
+
+	test('the file service reports the changes of a watched folder', async () => {
+		const fileService = store.add(new FileService(new NullLogService()));
+		store.add(fileService.registerProvider('vscode-remote', provider));
+		const added: string[] = [];
+		store.add(fileService.onDidFilesChange(e => added.push(...e.rawAdded.map(r => r.path))));
+		store.add(fileService.watch(uri('/workspace'), { recursive: true, excludes: ['.git/objects/**', '*/.git/objects/**'] }));
+		await new Promise(r => setTimeout(r, 10));
+		await pod.fs.writeFile('/workspace/new.txt', 'x');
+		assert.deepStrictEqual(added, ['/workspace/new.txt']);
+	});
+
+	test('watch disposed before the pod answers starts nothing', async () => {
+		provider.watch(uri('/workspace'), { recursive: true, excludes: [] }).dispose();
+		await new Promise(r => setTimeout(r, 0));
+		assert.strictEqual(pod.fs.watcherCount, 0);
+	});
+});

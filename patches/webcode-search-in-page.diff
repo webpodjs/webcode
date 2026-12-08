@@ -1,0 +1,19 @@
+The remote Node extension host registers ripgrep as the text and file search of vscode-remote
+folders. A pod's folders (authority webpod+<id>) are searched by the workbench itself, from the
+page (contrib/webcode), so the extension host leaves them to it: otherwise its registration,
+which comes later, would replace the workbench's.
+
+diff --git a/src/vs/workbench/api/node/extHostSearch.ts b/src/vs/workbench/api/node/extHostSearch.ts
+index 879d589c7abd943d95de18d3ef26db32098774c0..b4bc221a3a3268a9e3f12ddb1c6fa04b5d44f104 100644
+--- a/src/vs/workbench/api/node/extHostSearch.ts
++++ b/src/vs/workbench/api/node/extHostSearch.ts
+@@ -49,7 +49,8 @@ export class NativeExtHostSearch extends ExtHostSearch implements IDisposable {
+ 		this.handleConfigurationChanged = this.handleConfigurationChanged.bind(this);
+ 		const outputChannel = new OutputChannel('RipgrepSearchUD', this._logService);
+ 		this._disposables.add(this.registerTextSearchProvider(Schemas.vscodeUserData, new RipgrepSearchProvider(outputChannel, this.getNumThreadsCached)));
+-		if (initData.remote.isRemote && initData.remote.authority) {
++		// A WebPod pod's folders are searched by the workbench, in the page
++		if (initData.remote.isRemote && initData.remote.authority && !initData.remote.authority.startsWith('webpod+')) {
+ 			this._registerEHSearchProviders();
+ 		}
+ 
