@@ -73,6 +73,22 @@ async function main(): Promise<void> {
 		configurationDefaults: {
 			// The build has no Copilot: hide the chat and inline suggestions it would provide.
 			"chat.disableAIFeatures": true,
+			// Without chat, nothing reads its customization files: do not look for them (agents, skills, hooks,
+			// instructions in ~/.copilot, ~/.claude, ~/.agents and the workspace). In the pod's home each look
+			// is a request to the guest, at the moment the pod comes up and the server starts.
+			"chat.promptFilesLocations": false,
+			"chat.instructionsFilesLocations": false,
+			"chat.modeFilesLocations": false,
+			"chat.agentFilesLocations": false,
+			"chat.agentSkillsLocations": false,
+			"chat.hookFilesLocations": false,
+			"chat.useAgentsMdFile": false,
+			"chat.useNestedAgentsMdFiles": false,
+			"chat.useClaudeMdFile": false,
+			"chat.useAgentSkills": false,
+			"chat.useHooks": false,
+			"chat.useClaudeHooks": false,
+			"github.copilot.chat.codeGeneration.useInstructionFiles": false,
 			...extensions.configurationDefaults,
 		},
 		// Read by the workbench's IWebCodeService (src/vs/workbench/services/webcode).
