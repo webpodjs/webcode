@@ -6,6 +6,8 @@
 /** A file of a zip archive. */
 export interface IZipEntry {
 	readonly path: string;
+	/** Unix permission bits, when the archive has them (made on Unix); undefined otherwise. */
+	readonly mode: number | undefined;
 	read(): Promise<Uint8Array>;
 }
 
@@ -33,6 +35,7 @@ export function readZip(data: Uint8Array): IZipEntry[] {
 		if (view.getUint32(p, true) !== 0x02014b50) {
 			throw new Error('Corrupt zip archive: bad central directory');
 		}
+		const madeBy = view.getUint16(p + 4, true) >> 8;
 		const flags = view.getUint16(p + 8, true);
 		const method = view.getUint16(p + 10, true);
 		const compressedSize = view.getUint32(p + 20, true);
@@ -40,6 +43,7 @@ export function readZip(data: Uint8Array): IZipEntry[] {
 		const nameLength = view.getUint16(p + 28, true);
 		const extraLength = view.getUint16(p + 30, true);
 		const commentLength = view.getUint16(p + 32, true);
+		const external = view.getUint32(p + 38, true);
 		const offset = view.getUint32(p + 42, true);
 		const path = decoder.decode(data.subarray(p + 46, p + 46 + nameLength));
 		p += 46 + nameLength + extraLength + commentLength;
@@ -52,8 +56,11 @@ export function readZip(data: Uint8Array): IZipEntry[] {
 		if (method !== 0 && method !== 8) {
 			throw new Error(`Unsupported compression method ${method}: ${path}`);
 		}
+		// Unix (3) and macOS (19) archives keep the file's mode in the high half of the external attributes.
+		const unixMode = (madeBy === 3 || madeBy === 19) ? (external >>> 16) & 0o7777 : 0;
 		entries.push({
 			path,
+			mode: unixMode || undefined,
 			read: async () => {
 				if (view.getUint32(offset, true) !== 0x04034b50) {
 					throw new Error(`Corrupt zip archive: bad local header of ${path}`);

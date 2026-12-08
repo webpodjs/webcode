@@ -16,13 +16,14 @@ import { PodExtensions } from '../../browser/podExtensions.js';
 import { WebCodeRemoteExtensionsScannerService } from '../../browser/webcodeRemoteExtensionsScanner.js';
 import { readZip } from '../../common/zip.js';
 
-/** A zip archive of `files`, deflated. */
-async function zip(files: Record<string, string>): Promise<Uint8Array> {
+/** A zip archive of `files` (text, or text and a Unix mode), deflated. */
+async function zip(files: Record<string, string | [string, number]>): Promise<Uint8Array> {
 	const encoder = new TextEncoder();
 	const local: Uint8Array[] = [];
 	const central: Uint8Array[] = [];
 	let offset = 0;
-	for (const [path, text] of Object.entries(files)) {
+	for (const [path, value] of Object.entries(files)) {
+		const [text, mode] = typeof value === 'string' ? [value, undefined] : value;
 		const name = encoder.encode(path);
 		const content = encoder.encode(text);
 		const deflated = new Uint8Array(await new Response(new Blob([content]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
@@ -35,6 +36,10 @@ async function zip(files: Record<string, string>): Promise<Uint8Array> {
 		local.push(new Uint8Array(header.buffer), name, deflated);
 		const entry = new DataView(new ArrayBuffer(46));
 		entry.setUint32(0, 0x02014b50, true);
+		if (mode !== undefined) {
+			entry.setUint16(4, 3 << 8, true); // made on Unix
+			entry.setUint32(38, (0o100000 | mode) << 16 >>> 0, true);
+		}
 		entry.setUint16(10, 8, true);
 		entry.setUint32(20, deflated.length, true);
 		entry.setUint32(24, content.length, true);
@@ -76,11 +81,13 @@ suite('WebCode pod extensions', () => {
 		disposables.add(fileService.registerProvider(Schemas.vscodeRemote, disposables.add(new InMemoryFileSystemProvider())));
 		globalThis.fetch = (async () => builtin ? new Response(JSON.stringify(builtin)) : new Response('', { status: 404 })) as typeof fetch;
 		const uriIdentityService = disposables.add(new UriIdentityService(fileService));
-		const pod = new PodExtensions({ pod: Promise.resolve({} as never), podId: 'p1', workspaceRoot: '/workspace' }, { builtinExtensionsUrl: 'https://app.example/webcode-server/builtin-extensions.json' }, commit, fileService, { defaultProfile: { extensionsResource: URI.parse('vscode-userdata:/User/extensions.json') } } as never, uriIdentityService, logService);
+		const modes = new Map<string, number | undefined>();
+		const fakePod = { fs: { writeFile: async (path: string, data: Uint8Array, opts?: { mode?: number }) => { modes.set(path, opts?.mode); await fileService.writeFile(remote(path), VSBuffer.wrap(data)); } } };
+		const pod = new PodExtensions({ pod: Promise.resolve(fakePod as never), podId: 'p1', workspaceRoot: '/workspace' }, { builtinExtensionsUrl: 'https://app.example/webcode-server/builtin-extensions.json' }, commit, fileService, { defaultProfile: { extensionsResource: URI.parse('vscode-userdata:/User/extensions.json') } } as never, uriIdentityService, logService);
 		disposables.add({ dispose: () => pod.dispose() });
 		const scanner = new WebCodeRemoteExtensionsScannerService({ _serviceBrand: undefined, extensions: pod }, undefined as never, undefined as never, undefined as never, undefined as never, undefined as never, undefined as never, logService);
 		const write = (path: string, value: unknown) => fileService.writeFile(remote(path), VSBuffer.fromString(typeof value === 'string' ? value : JSON.stringify(value)));
-		return { pod, scanner, write, fileService };
+		return { pod, scanner, write, fileService, modes };
 	}
 
 	test('lists the server\'s built-in extensions and the installed ones, localized; no browser entry for built-ins', async () => {
@@ -130,18 +137,19 @@ suite('WebCode pod extensions', () => {
 	});
 
 	test('readZip: deflated entries, directories left out', async () => {
-		const entries = readZip(await zip({ 'extension/package.json': '{"a":1}', 'extension/dist/x.js': 'x'.repeat(5000), 'extension.vsixmanifest': '<x/>' }));
-		assert.deepStrictEqual(entries.map(e => e.path), ['extension/package.json', 'extension/dist/x.js', 'extension.vsixmanifest']);
+		const entries = readZip(await zip({ 'extension/package.json': '{"a":1}', 'extension/dist/x.js': 'x'.repeat(5000), 'extension.vsixmanifest': '<x/>', 'extension/bin/s': ['', 0o755] }));
+		assert.deepStrictEqual(entries.map(e => [e.path, e.mode]), [['extension/package.json', undefined], ['extension/dist/x.js', undefined], ['extension.vsixmanifest', undefined], ['extension/bin/s', 0o755]]);
 		assert.strictEqual(new TextDecoder().decode(await entries[1].read()), 'x'.repeat(5000));
 		assert.throws(() => readZip(new Uint8Array(30)), /Not a zip/);
 	});
 
 	test('install writes the server\'s format, replaces another version, uninstall removes it', async () => {
-		const { pod, scanner, fileService } = setup(undefined);
+		const { pod, scanner, fileService, modes } = setup(undefined);
 		const vsix = (version: string) => zip({
 			'extension/package.json': JSON.stringify({ publisher: 'Pub', name: 'web', version, engines: { vscode: '*' }, browser: './web.js', displayName: '%n%' }),
 			'extension/package.nls.json': JSON.stringify({ n: 'Web ' + version }),
-			'extension/web.js': 'exports.activate = () => {};',
+			'extension/web.js': ['exports.activate = () => {};', 0o644],
+			'extension/bin/server': ['#!/bin/sh\n', 0o755],
 			'extension/../evil.js': 'no',
 		});
 		await pod.install(await vsix('1.0.0'), { id: 'uuid-1', targetPlatform: 'universal' as never });
@@ -149,6 +157,10 @@ suite('WebCode pod extensions', () => {
 		assert.strictEqual(first.location.path, ext + '/pub.web-1.1.0-alpine-x64');
 		assert.strictEqual(first.manifest.displayName, 'Web 1.1.0');
 		assert.ok(await fileService.exists(remote(ext + '/pub.web-1.1.0-alpine-x64/web.js')));
+		assert.ok(await fileService.exists(remote(ext + '/pub.web-1.1.0-alpine-x64/bin/server')));
+		// Executables keep their mode (written through the pod), other files go through the file service.
+		assert.deepStrictEqual([...modes.values()], [0o755, 0o755]);
+		assert.ok([...modes.keys()].every(p => p.endsWith('/bin/server')));
 		assert.strictEqual(await fileService.exists(remote(ext + '/pub.web-1.0.0')), false);
 		assert.strictEqual(await fileService.exists(remote(ext + '/evil.js')), false);
 		const stored = JSON.parse((await fileService.readFile(remote(ext + '/extensions.json'))).value.toString());
