@@ -4,6 +4,7 @@
 // workbench without a pod.
 import type { Pod } from "@webpodjs/sdk";
 import { bootPod } from "virtual:webpod";
+import { createRemoteResourceProvider } from "./remoteResources";
 import { contributeRemoteServicesBootOptions } from "./remoteServices";
 import { contributeBootOptions, createWebSocketFactory } from "./server";
 import type { ConstructionOptions, WorkbenchModule } from "./workbench";
@@ -15,7 +16,10 @@ const params = new URL(location.href).searchParams;
 const podParam = params.get("pod");
 const podId = podParam && podParam !== "off" ? podParam : "default";
 
-// The pod first: it boots while the workbench loads.
+// The service worker for the pod's extension resources, first: a first visit waits for it to take the page.
+const remoteResourceProvider = podParam !== "off" ? createRemoteResourceProvider() : undefined;
+
+// The pod: it boots while the workbench loads.
 let pod: Promise<Pod> | undefined;
 if (podParam !== "off") {
 	pod = bootPod(contributeRemoteServicesBootOptions(contributeBootOptions({ image: "node-fast", id: podId, hostExec: { node: true } })));
@@ -49,6 +53,7 @@ async function main(): Promise<void> {
 	const options: ConstructionOptions = {
 		remoteAuthority,
 		webSocketFactory,
+		remoteResourceProvider: remoteAuthority ? await remoteResourceProvider : undefined,
 		workspaceProvider: {
 			workspace: remoteAuthority
 				? { folderUri: workbench.URI.from({ scheme: "vscode-remote", authority: remoteAuthority, path: WORKSPACE_ROOT }) }

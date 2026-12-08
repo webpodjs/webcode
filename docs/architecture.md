@@ -41,6 +41,10 @@ With a pod (`options.webcode`), the workbench serves what a remote server would 
 
 `contrib/webcode/browser/webcodeRemoteServices.ts` registers search, terminals and ports at startup.
 
+### Remote resources
+
+What the workbench loads by URL from the pod (icons, fonts and themes of the pod's extensions) goes through the construction option `remoteResourceProvider`: the page's service worker (`web/public/webcode-sw.js`, scope: the page's folder) takes requests for `<base>/_remote-resource?<uri>` and hands them to the page (`web/src/remoteResources.ts`), where the workbench reads the file through the pod's file system and answers; the worker sends it with `Cross-Origin-Resource-Policy: cross-origin` and `Access-Control-Allow-Origin: *`. Other requests are not touched. On a first visit the page waits up to 3 s for the worker to take it (registered before anything else, while the workbench loads). The extension host's own code is not loaded this way: it reads the pod's files through the main thread. Previews stay on their own origins (the SDK's default relay); a preview served from the page's origin would need the SDK's preview worker combined into this one.
+
 ### Remote environment
 
 `WebCodeRemoteAgentService` gives the workbench the remote environment before the server runs: `createWebCodeRemoteEnvironment` makes the one the server would answer from the folders the page starts it with (`options.webcode.remoteEnvironment`):
