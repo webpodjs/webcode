@@ -28,10 +28,11 @@ format (`extensions.json`, one folder an extension), so that the server and its 
 extensions, and the server need not be running:
 
 - `PodExtensionManagementService` (`src/vs/workbench/services/webcode/browser/`) is the remote extension management
-  server: it downloads the VSIX from the gallery (through `/_gallery`), unpacks it in the page (the platform's
-  `DecompressionStream`), writes it through the file service (the pod's file system) into a temporary folder renamed
-  into place, and lists it in `extensions.json` (upstream's profile scanner). Uninstalling removes the entry and the
-  folder.
+  server: it downloads the VSIX from the gallery (through `/_gallery`), writes it into the pod and unpacks it there
+  with a host node process (one write and one process, instead of a round trip to the pod a file), into a temporary
+  folder renamed into place, and lists it in `extensions.json` (upstream's profile scanner). Without host processes,
+  it unpacks the VSIX in the page (the platform's `DecompressionStream`) and writes it file by file through the file
+  service. Executables keep their mode either way. Uninstalling removes the entry and the folder.
 - `WebCodeRemoteExtensionsScannerService` lists the remote extensions for the window from the same folder, and the
   server's built-in extensions from `builtin-extensions.json` (made with the server's package, checked against the
   workbench's commit). The window waits for that list before it is restored, so it must not wait for the server.

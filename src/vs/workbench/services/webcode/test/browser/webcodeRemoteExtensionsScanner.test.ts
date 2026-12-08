@@ -82,7 +82,7 @@ suite('WebCode pod extensions', () => {
 		globalThis.fetch = (async () => builtin ? new Response(JSON.stringify(builtin)) : new Response('', { status: 404 })) as typeof fetch;
 		const uriIdentityService = disposables.add(new UriIdentityService(fileService));
 		const modes = new Map<string, number | undefined>();
-		const fakePod = { fs: { writeFile: async (path: string, data: Uint8Array, opts?: { mode?: number }) => { modes.set(path, opts?.mode); await fileService.writeFile(remote(path), VSBuffer.wrap(data)); } } };
+		const fakePod = { fs: { writeFile: async (path: string, data: Uint8Array, opts?: { mode?: number }) => { modes.set(path, opts?.mode); await fileService.writeFile(remote(path), VSBuffer.wrap(data)); }, rm: (path: string) => fileService.del(remote(path)) } };
 		const pod = new PodExtensions({ pod: Promise.resolve(fakePod as never), podId: 'p1', workspaceRoot: '/workspace' }, { builtinExtensionsUrl: 'https://app.example/webcode-server/builtin-extensions.json' }, commit, fileService, { defaultProfile: { extensionsResource: URI.parse('vscode-userdata:/User/extensions.json') } } as never, uriIdentityService, logService);
 		disposables.add({ dispose: () => pod.dispose() });
 		const scanner = new WebCodeRemoteExtensionsScannerService({ _serviceBrand: undefined, extensions: pod }, undefined as never, undefined as never, undefined as never, undefined as never, undefined as never, undefined as never, logService);
@@ -158,9 +158,11 @@ suite('WebCode pod extensions', () => {
 		assert.strictEqual(first.manifest.displayName, 'Web 1.1.0');
 		assert.ok(await fileService.exists(remote(ext + '/pub.web-1.1.0-alpine-x64/web.js')));
 		assert.ok(await fileService.exists(remote(ext + '/pub.web-1.1.0-alpine-x64/bin/server')));
-		// Executables keep their mode (written through the pod), other files go through the file service.
-		assert.deepStrictEqual([...modes.values()], [0o755, 0o755]);
-		assert.ok([...modes.keys()].every(p => p.endsWith('/bin/server')));
+		// Without a host process to unpack (this fake pod), the page unpacks: executables keep their mode (written
+		// through the pod), other files go through the file service; the archive itself was written first.
+		const written = [...modes].filter(([p]) => !p.endsWith('.vsix'));
+		assert.deepStrictEqual(written.map(([, mode]) => mode), [0o755, 0o755]);
+		assert.ok(written.every(([p]) => p.endsWith('/bin/server')));
 		assert.strictEqual(await fileService.exists(remote(ext + '/pub.web-1.0.0')), false);
 		assert.strictEqual(await fileService.exists(remote(ext + '/evil.js')), false);
 		const stored = JSON.parse((await fileService.readFile(remote(ext + '/extensions.json'))).value.toString());
