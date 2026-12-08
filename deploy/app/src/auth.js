@@ -4,6 +4,9 @@
 // built-in one is Microsoft's) with GITHUB_CLIENT_ID. The device code flow needs no client secret.
 // Runtime-neutral (standard fetch/Request/Response): the Cloudflare Worker and the Node dev server both use it.
 
+/** WebCode's GitHub OAuth app (device flow enabled): the dev server's default; wrangler.toml sets the Worker's. */
+export const WEBCODE_GITHUB_CLIENT_ID = "Ov23limKQr0p5Njf9He6";
+
 const GITHUB = "https://github.com";
 const ROUTES = {
   "/login/device/code": new Set(["client_id", "scope"]),

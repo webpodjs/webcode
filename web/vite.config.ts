@@ -4,7 +4,7 @@ import type { Connect, Plugin } from "vite";
 import { defineConfig } from "vite";
 import webpod from "@webpodjs/vite-plugin";
 import { vscodeSources } from "./vscode-sources.ts";
-import { handleGitHubAuth } from "../deploy/app/src/auth.js";
+import { WEBCODE_GITHUB_CLIENT_ID, handleGitHubAuth } from "../deploy/app/src/auth.js";
 import { handleGallery } from "../deploy/app/src/gallery.js";
 import { handleGitProxy, hostsOf, listOf } from "../deploy/app/src/git-proxy.js";
 import { handleImage } from "../deploy/cdn/src/image.js";
@@ -111,7 +111,7 @@ function webcodeServer(): Plugin {
  * either loopback name), and the
  * image proxy under /_img, as the frames' origin serves it (deploy/cdn/src/image.js): under the dev server the
  * frames are on names under localhost of the same server; GitHub's device code flow under /_auth/github
- * (deploy/app/src/auth.js), with WebCode's OAuth app's client id in WEBCODE_GITHUB_CLIENT_ID.
+ * (deploy/app/src/auth.js), with WebCode's OAuth app (WEBCODE_GITHUB_CLIENT_ID overrides its client id).
  */
 function proxies(): Plugin {
   let gitOrigins: string[] = [];
@@ -137,7 +137,7 @@ function proxies(): Plugin {
           : isGit
             ? await handleGitProxy(request, { hosts: hostsOf(process.env.WEBCODE_GIT_PROXY_HOSTS), origins: gitOrigins })
             : isAuth
-              ? await handleGitHubAuth(request, { clientId: process.env.WEBCODE_GITHUB_CLIENT_ID })
+              ? await handleGitHubAuth(request, { clientId: process.env.WEBCODE_GITHUB_CLIENT_ID ?? WEBCODE_GITHUB_CLIENT_ID })
               : await handleImage(request)) ?? new Response("not found\n", { status: 404 });
         res.statusCode = response.status;
         response.headers.forEach((v, k) => res.setHeader(k, v));

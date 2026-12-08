@@ -45,8 +45,8 @@ directory); the other two are webpod's, shared with every webpod app.
   of WebCode's OAuth app (with the device flow enabled), no client secret and no redirect back to the page.
   github.com's endpoints send no CORS headers, so the app's Worker proxies the two of them under `/_auth/github`
   (`app/src/auth.js`: those two paths, the device grant only, WebCode's client id in place of the one the
-  extension sends). Set `GITHUB_CLIENT_ID` (`wrangler.toml`, or `WEBCODE_GITHUB_CLIENT_ID` for the dev server);
-  without it the proxy answers 503.
+  extension sends). `GITHUB_CLIENT_ID` in `wrangler.toml` is WebCode's app (the dev server uses the same one;
+  `WEBCODE_GITHUB_CLIENT_ID` overrides it); empty, the proxy answers 503.
 
 ## Build and check locally
 

@@ -24,4 +24,4 @@ GIT_PROXY_HOSTS = "github.com,gitlab.com,bitbucket.org"
 GIT_PROXY_ORIGINS = ""
 # The client id of WebCode's GitHub OAuth app (device flow enabled) for GitHub sign-in (/_auth/github). Empty:
 # sign-in through GitHub is off (the proxy answers 503). The device code flow needs no client secret.
-GITHUB_CLIENT_ID = ""
+GITHUB_CLIENT_ID = "Ov23limKQr0p5Njf9He6"
