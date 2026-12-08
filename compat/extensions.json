@@ -651,9 +651,10 @@
       "location": "host",
       "reason": "Node only",
       "checkedVersion": "1.140.1",
-      "status": "reviewed",
+      "status": "tested",
       "knownIssues": [
-        "Programs started with --inspect run in the guest: host mode has no inspector yet"
+        "The program being debugged runs in the guest (emulated): host mode has no inspector. Node launch configurations attach through an inspector port, which the built-in webcode-js-debug extension sets; child processes are not debugged",
+        "No JavaScript Debug Terminal, auto attach or browser debugging (docs/debugging.md)"
       ]
     },
     {

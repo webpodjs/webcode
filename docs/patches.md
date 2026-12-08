@@ -4,7 +4,7 @@
 
 Rules:
 
-- Prefer the workbench's embedding API (`IWorkbenchConstructionOptions`, given by the page in `web/src/main.ts`) and new files in the overlay (`src/`) to patches. A patch is for what neither can do.
+- Prefer the workbench's embedding API (`IWorkbenchConstructionOptions`, given by the page in `web/src/main.ts`) and new files in the overlay (`src/`, `extensions/`) to patches. A patch is for what neither can do.
 - One topic per patch, as small as it can be: every patch is rebased onto each new VS Code release.
 - The description says what the patch changes and why, so that whoever rebases it can tell whether it is still needed.
 - A patch does not add overlay files (`export` refuses).
@@ -25,3 +25,4 @@ Rules:
 | `web-extension-host-loopback` | the web worker extension host's frame may load the workbench's scripts from `http://127.0.0.1` as from `http://localhost` (dev and preview servers) |
 | `github-device-code-proxy` | GitHub's device code flow is offered in the web worker extension host when the embedder proxies GitHub's endpoints (`codeExchangeProxyEndpoints`), and posts to the proxy |
 | `webcode-port-candidates` | the remote extension host does not look for port candidates in `/proc` for `webpod+` authorities |
+| `debuggers-before-extension-host` | the debuggers that extensions contribute are available (F5, Start Debugging) before their extension host has registered its debug adapters: the remote one starts on demand |

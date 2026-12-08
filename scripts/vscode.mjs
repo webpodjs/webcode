@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // Manages the VS Code OSS checkout in lib/vscode: the pinned upstream commit, the patch queue in
-// patches/ (one commit per patch on top of the upstream commit) and the source overlay in src/.
+// patches/ (one commit per patch on top of the upstream commit) and the overlay: src/ and extensions/,
+// copied over lib/vscode/src and lib/vscode/extensions.
 //
 //   node scripts/vscode.mjs setup          clone the pinned commit into lib/vscode
-//   node scripts/vscode.mjs apply          reset lib/vscode to upstream, apply patches/series, copy src/
-//   node scripts/vscode.mjs sync           copy src/ into lib/vscode/src again (after editing src/)
+//   node scripts/vscode.mjs apply          reset lib/vscode to upstream, apply patches/series, copy the overlay
+//   node scripts/vscode.mjs sync           copy the overlay into lib/vscode again (after editing it)
 //   node scripts/vscode.mjs export         write the patch commits in lib/vscode back to patches/
 //   node scripts/vscode.mjs rebase <tag>   move the patch commits onto another upstream tag
 //   node scripts/vscode.mjs rebase --continue   after resolving a conflict in lib/vscode
@@ -18,7 +19,8 @@ const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const VSCODE = join(ROOT, "lib", "vscode");
 const PATCHES = join(ROOT, "patches");
 const SERIES = join(PATCHES, "series");
-const OVERLAY = join(ROOT, "src");
+// WebCode's files at their place in VS Code's tree: workbench sources, and built-in extensions of its own.
+const OVERLAY = ["src", "extensions"];
 const UPSTREAM_FILE = join(ROOT, "upstream.json");
 // The upstream commit the patch commits sit on.
 const BASE_REF = "refs/webcode/base";
@@ -100,7 +102,6 @@ function parsePatch(name) {
 }
 
 function copyOverlay() {
-  if (!existsSync(OVERLAY)) return 0;
   let n = 0;
   const walk = (dir) => {
     for (const entry of readdirSync(dir)) {
@@ -109,8 +110,11 @@ function copyOverlay() {
       else n++;
     }
   };
-  walk(OVERLAY);
-  cpSync(OVERLAY, join(VSCODE, "src"), { recursive: true });
+  for (const dir of OVERLAY) {
+    if (!existsSync(join(ROOT, dir))) continue;
+    walk(join(ROOT, dir));
+    cpSync(join(ROOT, dir), join(VSCODE, dir), { recursive: true });
+  }
   return n;
 }
 
@@ -143,12 +147,12 @@ function apply() {
     log("applied " + name);
   }
   const n = copyOverlay();
-  log("copied " + n + " overlay files from src/");
+  log("copied " + n + " overlay files");
 }
 
 function sync() {
   requireCheckout();
-  log("copied " + copyOverlay() + " overlay files from src/");
+  log("copied " + copyOverlay() + " overlay files");
 }
 
 function patchCommits() {
@@ -170,8 +174,8 @@ function exportPatches() {
     const added = diff.match(/^\+\+\+ b\/(.*)$/gm) || [];
     for (const line of added) {
       const file = line.slice(6);
-      if (file.startsWith("src/") && existsSync(join(ROOT, file))) {
-        throw new Error(name + " changes " + file + ", which is an overlay file: edit it in src/ instead");
+      if (OVERLAY.some((dir) => file.startsWith(dir + "/")) && existsSync(join(ROOT, file))) {
+        throw new Error(name + " changes " + file + ", which is an overlay file: edit it in this repository instead");
       }
     }
     writeFileSync(join(PATCHES, name), (body ? body + "\n\n" : "") + diff);
