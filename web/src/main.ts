@@ -1,7 +1,7 @@
 // The WebCode page: boots the pod and the web workbench in parallel.
 //
 // Query parameters: ?pod=<id> picks the pod (default "default"); ?pod=off opens the plain web
-// workbench without a pod.
+// workbench without a pod; ?folder=<path>, ?workspace=<path> or ?ew=true what it opens (workspace.ts).
 import type { Pod } from "@webpodjs/sdk";
 import { bootPod } from "virtual:webpod";
 import { createRemoteResourceProvider } from "./remoteResources";
@@ -11,6 +11,8 @@ import { authOptions } from "./auth";
 import { extensionOptions } from "./extensions";
 import { contributeToolsBootOptions } from "./tools";
 import { contributeNetworkBootOptions } from "./network";
+import { holdPod } from "./tabs";
+import { createWorkspaceProvider } from "./workspace";
 import type { ConstructionOptions, WorkbenchModule } from "./workbench";
 
 const VSCODE = new URL("vscode/", document.baseURI).href;
@@ -19,6 +21,9 @@ const WORKSPACE_ROOT = "/workspace";
 const params = new URL(location.href).searchParams;
 const podParam = params.get("pod");
 const podId = podParam && podParam !== "off" ? podParam : "default";
+
+// One tab per pod: wait until this tab has the pod before anything boots it.
+const tab = podParam !== "off" ? await holdPod(podId) : undefined;
 
 // The service worker for the pod's extension resources, first: a first visit waits for it to take the page.
 const remoteResourceProvider = podParam !== "off" ? createRemoteResourceProvider() : undefined;
@@ -32,6 +37,8 @@ if (podParam !== "off") {
 	pod = contributeBootOptions({ image: "node-fast", id: podId, hostExec: { node: true }, ...onLog }).then((o) => bootPod(contributeNetworkBootOptions(contributeToolsBootOptions(contributeRemoteServicesBootOptions(o)))));
 	// For tests and the console under vite dev.
 	if (import.meta.env.DEV) (globalThis as { webcodePod?: Promise<Pod> }).webcodePod = pod;
+	const booting = pod;
+	tab?.onTakeover(async () => (await booting).dispose());
 	pod.then(
 		(p) => console.info("[webcode] pod " + podId + " ready", p),
 		(e) => console.error("[webcode] pod " + podId + " failed to boot", e),
@@ -60,6 +67,11 @@ async function main(): Promise<void> {
 	const webSocketFactory = pod && createWebSocketFactory(pod);
 	const remoteAuthority = webSocketFactory ? "webpod+" + podId : undefined;
 	const extensions = extensionOptions();
+	const workspaceProvider = remoteAuthority
+		? createWorkspaceProvider(params, remoteAuthority, WORKSPACE_ROOT, workbench.URI)
+		: { workspace: undefined, trusted: true, open: async () => false };
+	// Terminals start in the folder the workbench opened.
+	const opened = workspaceProvider.workspace && "folderUri" in workspaceProvider.workspace ? (workspaceProvider.workspace.folderUri as { path: string }).path : WORKSPACE_ROOT;
 	const options: ConstructionOptions = {
 		...authOptions(workbench),
 		webviewEndpoint: extensions.webviewEndpoint,
@@ -67,13 +79,7 @@ async function main(): Promise<void> {
 		remoteAuthority,
 		webSocketFactory,
 		remoteResourceProvider: remoteAuthority ? await remoteResourceProvider : undefined,
-		workspaceProvider: {
-			workspace: remoteAuthority
-				? { folderUri: workbench.URI.from({ scheme: "vscode-remote", authority: remoteAuthority, path: WORKSPACE_ROOT }) }
-				: undefined,
-			trusted: true,
-			open: async () => false,
-		},
+		workspaceProvider,
 		productConfiguration: { ...sources?.product, ...extensions.productConfiguration },
 		configurationDefaults: {
 			// The build has no Copilot: hide the chat and inline suggestions it would provide.
@@ -97,7 +103,7 @@ async function main(): Promise<void> {
 			...extensions.configurationDefaults,
 		},
 		// Read by the workbench's IWebCodeService (src/vs/workbench/services/webcode).
-		webcode: pod ? { pod, podId, workspaceRoot: WORKSPACE_ROOT, remoteEnvironment: { appRoot: SERVER_APP_ROOT } } : undefined,
+		webcode: pod ? { pod, podId, workspaceRoot: opened, remoteEnvironment: { appRoot: SERVER_APP_ROOT } } : undefined,
 	};
 	workbench.create(document.body, options);
 }

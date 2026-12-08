@@ -43,5 +43,9 @@ export interface ConstructionOptions {
 
 export interface WorkbenchModule {
 	create(domElement: HTMLElement, options: ConstructionOptions): { readonly commands: unknown };
-	URI: { from(components: UriComponents): unknown; revive(components: UriComponents): unknown; parse(value: string): unknown };
+	URI: {
+		from(components: UriComponents): { readonly scheme: string; readonly authority: string; readonly path: string };
+		revive(components: unknown): { readonly scheme: string; readonly authority: string; readonly path: string };
+		parse(value: string): { readonly scheme: string; readonly authority: string; readonly path: string };
+	};
 }
