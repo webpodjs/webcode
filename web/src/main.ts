@@ -23,7 +23,7 @@ const remoteResourceProvider = podParam !== "off" ? createRemoteResourceProvider
 let pod: Promise<Pod> | undefined;
 if (podParam !== "off") {
 	// The server's read-only tree is a boot option: its download comes first (from the Cache API after the first load).
-	pod = contributeBootOptions(contributeRemoteServicesBootOptions({ image: "node-fast", id: podId, hostExec: { node: true } })).then(bootPod);
+	pod = contributeBootOptions({ image: "node-fast", id: podId, hostExec: { node: true } }).then((o) => bootPod(contributeRemoteServicesBootOptions(o)));
 	// For tests and the console under vite dev.
 	if (import.meta.env.DEV) (globalThis as { webcodePod?: Promise<Pod> }).webcodePod = pod;
 	pod.then(

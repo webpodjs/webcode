@@ -36,11 +36,11 @@ The workbench does not depend on the WebPod SDK: it receives the pod from the pa
 | `@vscode/spdlog`, `@vscode/native-watchdog` and `kerberos` replaced by JS (`server/stubs/`) | native addons without a WebAssembly build. The logger appends to its file; the watchdog polls its parent with `kill(pid, 0)`; Kerberos proxy authentication is not available |
 | ripgrep replaced by its WASI build (`@webpodjs/tool-ripgrep`), where `@vscode/ripgrep` or `@vscode/ripgrep-universal` has it | host mode runs a WASI module as a WebAssembly process; the native one would run in the guest |
 | `@parcel/watcher` and `@vscode/sqlite3` under the paths of the packages host mode has bindings for (`@parcel/watcher-linux-x64-musl`, node-sqlite3's `build/Release/node_sqlite3.node`) | VS Code builds its own copies of them, at paths host mode does not take for them |
-| the extension host connects to the server over a named pipe (an edit of `out/server-main.js`: `_canSendSocket` false) | the server hands a socket to the extension host over IPC on Linux, and host processes' IPC cannot pass handles |
+| checked: the extension host connects to the server over a named pipe (patch `server-extension-host-named-pipe`; `pack.mjs` fails on a server built without it) | the server hands a socket to the extension host over IPC on Linux, and host processes' IPC cannot pass handles (WebPod 0.3.3) |
 | left out: `node`, the native addons that remain (`node-pty`, `@vscode/deviceid`), `vsda`, Copilot's native packages, source maps | |
 | left out (`--web`, the build passes `lib/vscode-web`): the built-in extensions the web workbench has too with a browser entry, except TypeScript's (its Node tsserver runs tsserver plugins) and what a Node-only built-in extension depends on (`git-base`: an extension's dependencies run in its extension host) | they run in the web worker extension host; about a third of the package |
 
-The edits of the bundles are exact matches: a release where one does not match fails the pack instead of shipping a server that does not run.
+The stand-ins replace whole files of the packages, which fail the pack when they are not there.
 
 ### Running it
 
