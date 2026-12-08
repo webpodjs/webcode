@@ -6,7 +6,11 @@
 // End-to-end smoke test of a build (dist/): serves it with vite preview, opens it in a browser and checks
 // the editor end to end, recording when each part of the startup is ready.
 //
-//   node test/e2e/smoke.mjs [--browser chromium|webkit] [--out smoke-results.json] [--no-serve] [--url <page>]
+//   node test/e2e/smoke.mjs [--browser chromium|webkit] [--out smoke-results.json] [--no-serve] [--url <page>] [--ca <pem>...]
+//
+// --ca: a CA certificate (PEM) Chromium trusts, by its public key (--ignore-certificate-errors-spki-list), as a TLS
+// intercepting proxy's: unlike ignoreHTTPSErrors, the responses then go into the HTTP cache, and the timings are
+// not those of a page that downloads its scripts again.
 //
 // Two loads of the page: cold (empty browser profile) and warm (the same profile, a reload). Between them
 // the test installs a probe extension with a Node entry only into the pod and adds files to the workspace.
@@ -14,6 +18,7 @@
 // host is not started before a Node extension needs it and starts when one does, a terminal runs a command,
 // search finds a file's text. Timings are milliseconds from the navigation's start, in the page.
 import { spawn } from "node:child_process";
+import { createHash, X509Certificate } from "node:crypto";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -28,6 +33,7 @@ const { values: opt } = parseArgs({
     serve: { type: "boolean", default: true },
     url: { type: "string", default: "http://127.0.0.1:8080/" },
     timeout: { type: "string", default: "180" },
+    ca: { type: "string", multiple: true, default: [] },
   },
   allowNegative: true,
 });
@@ -153,7 +159,10 @@ async function main() {
     });
   }
   const type = opt.browser === "webkit" ? webkit : chromium;
-  const browser = await type.launch();
+  // Every certificate of each PEM file, by the SHA-256 of its public key.
+  const spki = opt.ca.flatMap((file) => (readFileSync(file, "utf8").match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g) ?? [])
+    .map((pem) => createHash("sha256").update(new X509Certificate(pem).publicKey.export({ type: "spki", format: "der" })).digest("base64")));
+  const browser = await type.launch(spki.length && opt.browser !== "webkit" ? { args: ["--ignore-certificate-errors-spki-list=" + spki.join(",")] } : {});
   const context = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   await context.addInitScript(MARKER);
   const page = await context.newPage();
