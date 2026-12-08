@@ -51,7 +51,8 @@ const MARKER = () => {
     console[level] = function (...args) {
       const text = args.map((a) => (typeof a === "string" ? a : String(a))).join(" ");
       for (const [re, name] of rules) if (re.test(text)) mark(name);
-      if (level === "error" && marks.log.length < 50) marks.log.push(text.slice(0, 300));
+      // Errors, and WebCode's own messages, for the results.
+      if ((level === "error" || /\[webcode\]/.test(text)) && marks.log.length < 200) marks.log.push(Math.round(performance.now()) + " " + text.replace(/%c/g, "").slice(0, 300));
       return original.apply(this, args);
     };
   }
@@ -139,11 +140,13 @@ async function checkSearch(page) {
 async function main() {
   let server;
   if (opt.serve) {
-    server = spawn("npx", ["vite", "preview", "--host", "127.0.0.1", "--port", "8080", "--strictPort", "--outDir", join(ROOT, "dist", "web")], {
+    // vite itself (not through npx, whose kill would leave it running).
+    server = spawn(process.execPath, [join(ROOT, "web", "node_modules", "vite", "bin", "vite.js"), "preview", "--host", "127.0.0.1", "--port", "8080", "--strictPort", "--outDir", join(ROOT, "dist", "web")], {
       cwd: join(ROOT, "web"),
       env: { ...process.env, WEBCODE_EXEC_OUT_DIR: join(ROOT, "dist", "exec"), WEBCODE_SERVER_PACK: join(ROOT, "dist", "server-pack") },
       stdio: ["ignore", "pipe", "inherit"],
     });
+    process.on("exit", () => server.kill());
     await new Promise((resolve, reject) => {
       server.stdout.on("data", (d) => { process.stderr.write(d); if (/Local:/.test(d)) resolve(); });
       server.on("exit", (code) => reject(new Error("vite preview exited " + code)));
@@ -156,6 +159,7 @@ async function main() {
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message.slice(0, 300)));
+  if (process.env.SMOKE_VERBOSE) page.on("console", (m) => console.error("[page] " + m.text().replace(/%c/g, "").replace(/\s+/g, " ").slice(0, 300)));
   const url = opt.url + "?pod=" + POD + "&e2e";
   const result = { browser: opt.browser, version: browser.version(), checks: {}, errors };
   try {
