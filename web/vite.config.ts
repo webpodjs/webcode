@@ -3,7 +3,7 @@ import { extname, join, resolve, sep } from "node:path";
 import type { Connect, Plugin } from "vite";
 import { defineConfig } from "vite";
 import webpod from "@webpodjs/vite-plugin";
-import { vscodeSources } from "./vscode-sources";
+import { vscodeSources } from "./vscode-sources.ts";
 
 const WEBPOD = resolve(import.meta.dirname, ".webpod");
 const ROOT = resolve(import.meta.dirname, "..");

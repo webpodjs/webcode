@@ -19,6 +19,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The checkout, its node_modules and the builds take most of a runner's disk.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
       - name: System packages
         run: sudo apt-get update && sudo apt-get install -y libkrb5-dev libx11-dev libxkbfile-dev libsecret-1-dev
 
@@ -66,11 +72,16 @@ jobs:
       - name: Server
         run: node scripts/build.mjs server
 
-      - name: Page
+      - name: Page dependencies
+        run: npm ci --prefix web
+
+      - name: Page typecheck
+        run: npm run typecheck --prefix web
+
+      - name: Page and dist
         run: |
-          npm ci --prefix web
-          npm run typecheck --prefix web
-          node scripts/build.mjs embedder dist
+          set -o pipefail
+          node scripts/build.mjs embedder dist 2>&1 | tee build.log || { echo "::error title=Page and dist::$(tail -c 2000 build.log | tr '\n' ' ')"; df -h /; exit 1; }
 
       - name: Pack
         run: tar -C dist -czf webcode-dist.tar.gz web exec server manifest.json
