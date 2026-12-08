@@ -51,7 +51,7 @@ node /opt/webcode-server/out/server-main.js --host 127.0.0.1 --port 8000 --witho
   --accept-server-license-terms --server-data-dir /root/.webcode --force-disable-user-env
 ```
 
-`/root/.webcode` is in the pod's home, which the pod keeps (settings, logs, `extensions/` with its `extensions.json`). `--force-disable-user-env` and `VSCODE_CLI=1` in its environment (the terminal host does not take the option): the login shell whose environment the server would read runs in the guest, slowly; the pod's environment is the one to use. No connection token: only the page that owns the pod reaches its ports.
+`/root/.webcode` is in the pod's home, which the pod keeps (settings, logs, `extensions/` with its `extensions.json`). `--force-disable-user-env` and `VSCODE_CLI=1` in its environment (the terminal host does not take the option): the login shell whose environment the server would read runs in the guest, slowly; the pod's environment is the one to use. No connection token: only the page that owns the pod reaches its ports. The server makes a log folder per start (`/root/.webcode/data/logs/<start time>`) and removes none: once it listens, the page removes all but the last three, in a host process of its own.
 
 ### The connection
 

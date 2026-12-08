@@ -129,6 +129,18 @@ async function startServer(pod: Pod, manifest: ServerManifest): Promise<void> {
 	log(manifest.version + " (" + manifest.commit.slice(0, 8) + ") listening on " + PORT + " after " + Math.round(performance.now() - t0) + " ms");
 }
 
+/** The server's log folders kept: it makes one per start (<data dir>/data/logs/<start time>), and removes none. */
+const KEEP_LOGS = 3;
+
+/** Removes the server's log folders but the last KEEP_LOGS, in a host process of its own. */
+async function pruneServerLogs(pod: Pod): Promise<void> {
+	const script = "const fs = require('fs'), path = require('path'), [dir, keep] = process.argv.slice(1);" +
+		"let names; try { names = fs.readdirSync(dir).filter((n) => /^\\d{8}T\\d{6}$/.test(n)).sort(); } catch { process.exit(0); }" +
+		"for (const n of names.slice(0, -Number(keep))) fs.rmSync(path.join(dir, n), { recursive: true, force: true });";
+	const r = await pod.exec("node", ["-e", script, SERVER_DATA_DIR + "/data/logs", String(KEEP_LOGS)], { cwd: "/workspace" });
+	if (r.code !== 0) console.warn("[webcode] server: removing old logs:", r.stderr.trim());
+}
+
 /**
  * The workbench's connection to the server, through the pod. The server starts once the pod is up; the workbench's
  * connections wait for it.
@@ -136,6 +148,8 @@ async function startServer(pod: Pod, manifest: ServerManifest): Promise<void> {
 export function createWebSocketFactory(pod: Promise<Pod>): WebSocketFactory | undefined {
 	const server = pod.then(async (p) => {
 		await startServer(p, await serverManifest()!);
+		// After it started (its folder of this start exists), off the way of the connection.
+		void pruneServerLogs(p).catch((e) => console.warn("[webcode] server: removing old logs:", e));
 		return p;
 	});
 	server.catch((e) => console.error("[webcode] server:", e));
