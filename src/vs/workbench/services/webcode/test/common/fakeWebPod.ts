@@ -4,7 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { posix } from '../../../../../base/common/path.js';
-import { IWebPod, IWebPodDirEntry, IWebPodFs, IWebPodFsEvent, IWebPodProcess, IWebPodSpawnOptions, IWebPodStat, WebPodFileType, WebPodSignal } from '../../common/webcodeOptions.js';
+import { IWebPod, IWebPodListen, IWebPodDirEntry, IWebPodFs, IWebPodFsEvent, IWebPodProcess, IWebPodSpawnOptions, IWebPodStat, WebPodFileType, WebPodSignal } from '../../common/webcodeOptions.js';
 
 class FakeWebPodError extends Error {
 	constructor(readonly code: string, message: string) {
@@ -228,14 +228,28 @@ export class FakeWebPod implements IWebPod {
 	readonly fs = new FakeWebPodFs();
 	readonly spawns: IFakeSpawn[] = [];
 	readonly exposed: number[] = [];
+	readonly unexposed: number[] = [];
+	readonly listeners = { listen: new Set<(e: IWebPodListen) => void>(), close: new Set<(e: IWebPodListen) => void>() };
 	onSpawn: (spawn: IFakeSpawn) => void = s => s.exit(0);
 
 	readonly net = {
 		expose: async (port: number) => {
 			this.exposed.push(port);
 			return `https://preview-${port}.example/`;
-		}
+		},
+		unexpose: (port: number) => {
+			this.unexposed.push(port);
+		},
+		on: (event: 'listen' | 'close', listener: (e: IWebPodListen) => void) => {
+			this.listeners[event].add(listener);
+			return () => { this.listeners[event].delete(listener); };
+		},
 	};
+
+	/** A process of the pod starts or stops listening. */
+	emitListen(event: 'listen' | 'close', e: IWebPodListen): void {
+		this.listeners[event].forEach(l => l(e));
+	}
 
 	spawn(command: string, args: string[] = [], options: IWebPodSpawnOptions = {}): IWebPodProcess {
 		let stdout!: ReadableStreamDefaultController<Uint8Array>;

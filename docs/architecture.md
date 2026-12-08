@@ -79,7 +79,7 @@ With a pod (`options.webcode`), the workbench serves what a remote server would 
 | Remote environment | `services/webcode/browser/webcodeRemoteAgentService.ts`, `services/webcode/common/webcodeRemoteEnvironment.ts` | See below. |
 | Text and file search | `contrib/webcode/common/webPodSearch.ts`, `ripgrep.ts` | ripgrep in the pod (`options.webcode.ripgrep`, default `node /root/.webpod/bin/rg`: WebPod's ripgrep tool through host node, so that the WebAssembly runs on the host). Text search uses ripgrep's `--json` output and the arguments of the extension host's ripgrep engine; file search lists the folder with `rg --files` once per quick open session and filters it as the pattern changes. Both run through VS Code's `TextSearchManager` and `FileSearchManager`. The remote extension host does not register its own (patch `webcode-search-in-page`). |
 | Terminals | `contrib/webcode/common/webPodTerminalBackend.ts` | `pod.spawn(shell, { pty })` in the guest (default `/bin/sh -l`, `options.webcode.shell`); node, npm and npx in it run on the host through the image's node shim. Profiles: the configured ones plus the pod's shell. Terminals live as long as the page (no reconnection). The server's terminal backend stands aside (patch `webcode-terminal-backend`). |
-| Forwarded ports | `contrib/webcode/common/webPodTunnel.ts` | A forwarded port is the pod's preview of it (`pod.net.expose`), unless the page passes its own `tunnelProvider`. |
+| Forwarded ports | `contrib/webcode/common/webPodTunnel.ts`, `webPodPorts.ts` | A forwarded port is the pod's preview of it (`pod.net.expose`, withdrawn with `pod.net.unexpose` when the port stops being forwarded), unless the page passes its own `tunnelProvider`. Servers are found in terminal output; with the pod's listen events (`pod.net.on('listen' \| 'close')`, WebPod 0.3.4) the listening ports are the forwarding candidates and `remote.autoForwardPortsSource` defaults to `hybrid` (a forwarded port goes when its server stops), else to `output`. The remote extension host does not look for ports in `/proc` (patch `webcode-port-candidates`). |
 
 `contrib/webcode/browser/webcodeRemoteServices.ts` registers search, terminals and ports at startup.
 
@@ -108,6 +108,6 @@ The contract with the server:
 
 - Files under `/root` (the home share: the remote settings, `~/.webcode`) go through the guest agent: slower than `/workspace` (the FS Worker), and only once the guest is up.
 
-- Port candidates: WebPod has no event for a port starting to listen, so automatic forwarding uses terminal output (`remote.autoForwardPortsSource: output`).
+- Ports of guest processes are in the pod's listen events only with agents that watch them; once every image has one, `remote.autoForwardPortsSource` can default to `process`, which also finds servers that print no URL.
 - Shell integration is not injected into the pod's shells.
 

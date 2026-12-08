@@ -24,3 +24,4 @@ Rules:
 | `webcode-lint` | WebCode's own files are linted without upstream's (Microsoft) header rule; their folders are listed in `i18n.resources.json` |
 | `web-extension-host-loopback` | the web worker extension host's frame may load the workbench's scripts from `http://127.0.0.1` as from `http://localhost` (dev and preview servers) |
 | `github-device-code-proxy` | GitHub's device code flow is offered in the web worker extension host when the embedder proxies GitHub's endpoints (`codeExchangeProxyEndpoints`), and posts to the proxy |
+| `webcode-port-candidates` | the remote extension host does not look for port candidates in `/proc` for `webpod+` authorities |

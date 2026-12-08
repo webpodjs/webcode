@@ -32,8 +32,7 @@ export class WebPodTunnelProvider implements ITunnelProvider {
 				localAddress: url,
 				privacy: TunnelPrivacyId.Private,
 				protocol: TunnelProtocol.Https,
-				// A preview stays served while the pod runs; nothing to close.
-				dispose: async () => { },
+				dispose: async () => pod.net.unexpose?.(port),
 			};
 		} catch (error) {
 			return error instanceof Error ? error.message : String(error);

@@ -11,6 +11,8 @@ import { FakeWebPod } from '../../../../services/webcode/test/common/fakeWebPod.
 import { IWebCodeOptions } from '../../../../services/webcode/common/webcodeOptions.js';
 import { WebPodTerminalBackend } from '../../common/webPodTerminalBackend.js';
 import { WebPodTunnelProvider } from '../../common/webPodTunnel.js';
+import { watchPodPorts } from '../../common/webPodPorts.js';
+import { CandidatePort } from '../../../../services/remote/common/tunnelModel.js';
 
 const tick = () => new Promise(r => setTimeout(r, 0));
 
@@ -123,7 +125,7 @@ suite('WebPod terminals', () => {
 
 suite('WebPod ports', () => {
 
-	ensureNoDisposablesAreLeakedInTestSuite();
+	const store = ensureNoDisposablesAreLeakedInTestSuite();
 
 	test('a local port is forwarded as its preview', async () => {
 		const pod = new FakeWebPod();
@@ -135,5 +137,30 @@ suite('WebPod ports', () => {
 		assert.strictEqual(tunnel.privacy, TunnelPrivacyId.Private);
 		assert.strictEqual(await provider.forwardPort({ remoteAddress: { host: 'example.com', port: 80 } }), undefined);
 		assert.deepStrictEqual(pod.exposed, [5173]);
+		await tunnel.dispose();
+		assert.deepStrictEqual(pod.unexposed, [5173]);
+	});
+
+	test('listening ports are the candidates', () => {
+		const pod = new FakeWebPod();
+		const reports: CandidatePort[][] = [];
+		const watch = store.add(watchPodPorts(pod, c => reports.push(c))!);
+		pod.emitListen('listen', { port: 5173, address: '::', runner: 'host', pid: 32770, command: 'node vite' });
+		pod.emitListen('listen', { port: 8000, address: '0.0.0.0', runner: 'guest', pid: null });
+		pod.emitListen('close', { port: 5173, address: '::', runner: 'host', pid: 32770 });
+		pod.emitListen('close', { port: 9999, address: '::', runner: 'host', pid: 1 });
+		assert.deepStrictEqual(reports, [
+			[{ host: '::', port: 5173, detail: 'node vite', pid: 32770 }],
+			[{ host: '::', port: 5173, detail: 'node vite', pid: 32770 }, { host: '0.0.0.0', port: 8000, detail: undefined, pid: undefined }],
+			[{ host: '0.0.0.0', port: 8000, detail: undefined, pid: undefined }],
+		]);
+		watch.dispose();
+		assert.strictEqual(pod.listeners.listen.size + pod.listeners.close.size, 0);
+	});
+
+	test('a pod without listen events has no candidates', () => {
+		const pod = new FakeWebPod();
+		(pod.net as { on?: unknown }).on = undefined;
+		assert.strictEqual(watchPodPorts(pod, () => { }), undefined);
 	});
 });

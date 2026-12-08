@@ -1,0 +1,34 @@
+The remote extension host looks for listening ports in /proc and sends them to the workbench as
+port forwarding candidates, replacing the candidates it has. A pod's ports come from the pod
+itself (pod.net listen events, contrib/webcode), so for a webpod+ authority the extension host
+does not look: its list (empty or the host processes' only) would replace the pod's.
+
+diff --git a/src/vs/workbench/api/browser/mainThreadTunnelService.ts b/src/vs/workbench/api/browser/mainThreadTunnelService.ts
+index 54e452dcd42608987ae697417430df8556ba1f65..8489f1d6caaf9b54be742f906c5f3a45042e6aa8 100644
+--- a/src/vs/workbench/api/browser/mainThreadTunnelService.ts
++++ b/src/vs/workbench/api/browser/mainThreadTunnelService.ts
+@@ -26,6 +26,8 @@ export class MainThreadTunnelService extends Disposable implements MainThreadTun
+ 	private readonly _proxy: ExtHostTunnelServiceShape;
+ 	private elevateionRetry: boolean = false;
+ 	private portsAttributesProviders: Map<number, PortAttributesSelector> = new Map();
++	// A pod's ports are found by the workbench, from the pod's listen events
++	private readonly podAuthority: boolean;
+ 
+ 	constructor(
+ 		extHostContext: IExtHostContext,
+@@ -38,13 +40,14 @@ export class MainThreadTunnelService extends Disposable implements MainThreadTun
+ 		@IContextKeyService private readonly contextKeyService: IContextKeyService
+ 	) {
+ 		super();
++		this.podAuthority = !!extHostContext.remoteAuthority?.startsWith('webpod+');
+ 		this._proxy = extHostContext.getProxy(ExtHostContext.ExtHostTunnelService);
+ 		this._register(tunnelService.onTunnelOpened(() => this._proxy.$onDidTunnelsChange()));
+ 		this._register(tunnelService.onTunnelClosed(() => this._proxy.$onDidTunnelsChange()));
+ 	}
+ 
+ 	private processFindingEnabled(): boolean {
+-		return (!!this.configurationService.getValue(PORT_AUTO_FORWARD_SETTING) || this.tunnelService.hasTunnelProvider)
++		return !this.podAuthority && (!!this.configurationService.getValue(PORT_AUTO_FORWARD_SETTING) || this.tunnelService.hasTunnelProvider)
+ 			&& (this.configurationService.getValue(PORT_AUTO_SOURCE_SETTING) !== PORT_AUTO_SOURCE_SETTING_OUTPUT);
+ 	}
+ 
