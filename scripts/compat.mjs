@@ -46,6 +46,12 @@ export function extensionKind(list) {
   return kinds;
 }
 
+/** The table's wpmTools that compat/tools.json (the tools the page registers in the pod) does not have. */
+export function missingTools(list, tools) {
+  const commands = new Set(tools.tools.flatMap((t) => t.commands));
+  return list.flatMap((e) => (e.wpmTools ?? []).filter((t) => !commands.has(t)).map((t) => `${e.id}: ${t}`));
+}
+
 export function configurationDefaults(list) {
   const out = {};
   for (const e of list) {
@@ -68,6 +74,8 @@ const END = "<!-- compat:end -->";
 
 function main() {
   const list = entries(JSON.parse(readFileSync(join(root, "compat/extensions.json"), "utf8")));
+  const missing = missingTools(list, JSON.parse(readFileSync(join(root, "compat/tools.json"), "utf8")));
+  if (missing.length) throw new Error(`compat/extensions.json: wpmTools that compat/tools.json does not register: ${missing.join(", ")}`);
   const outputs = [];
 
   const productPath = join(root, "product/product.json");

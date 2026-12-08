@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { configurationDefaults, entries, extensionKind, markdown } from "./compat.mjs";
+import { configurationDefaults, entries, extensionKind, markdown, missingTools } from "./compat.mjs";
 import { isEsm, relevant, zipNames } from "./compat-scan.mjs";
 
 const e = (id, entryPoints, location, extra = {}) => ({ id, entryPoints, location, reason: "r", ...extra });
@@ -23,6 +23,13 @@ test("entries: validated and sorted", () => {
 test("configurationDefaults: merged, conflicts rejected", () => {
   assert.deepEqual(configurationDefaults([e("a.b", [], "web", { settings: { x: 1 } }), e("c.d", [], "web", { settings: { y: 2, x: 1 } })]), { x: 1, y: 2 });
   assert.throws(() => configurationDefaults([e("a.b", [], "web", { settings: { x: 1 } }), e("c.d", [], "web", { settings: { x: 2 } })]), /differently/);
+});
+
+test("missingTools: the wpmTools compat/tools.json has no command for", () => {
+  const tools = { tools: [{ name: "@webpodjs/tool-git", commands: ["git"] }] };
+  assert.deepEqual(missingTools([e("a.b", ["main"], "host", { wpmTools: ["git"] }), e("c.d", ["main"], "host", { wpmTools: ["git", "rg"] })], tools), ["c.d: rg"]);
+  const table = JSON.parse(readFileSync(new URL("../compat/extensions.json", import.meta.url), "utf8"));
+  assert.deepEqual(missingTools(entries(table), JSON.parse(readFileSync(new URL("../compat/tools.json", import.meta.url), "utf8"))), []);
 });
 
 test("markdown: one row an entry, pipes escaped", () => {

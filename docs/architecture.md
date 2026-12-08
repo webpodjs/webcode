@@ -34,6 +34,7 @@ The workbench does not depend on the WebPod SDK: it receives the pod from the pa
 | What | Why |
 |---|---|
 | `@vscode/spdlog`, `@vscode/native-watchdog` and `kerberos` replaced by JS (`server/stubs/`) | native addons without a WebAssembly build. The logger appends to its file; the watchdog polls its parent with `kill(pid, 0)`; Kerberos proxy authentication is not available |
+| the git extension's `askpass.sh`, `ssh-askpass.sh` and `git-editor.sh` replaced by node scripts (`server/stubs/git-askpass.js`, `git-editor.js`) | git starts them; host mode runs a node script as a host process, a shell script in the guest, whose processes cannot reach the extension host's IPC socket ([git.md](git.md), "Credentials") |
 | ripgrep replaced by its WASI build (`@webpodjs/tool-ripgrep`), where `@vscode/ripgrep` or `@vscode/ripgrep-universal` has it | host mode runs a WASI module as a WebAssembly process; the native one would run in the guest |
 | `@parcel/watcher` and `@vscode/sqlite3` under the paths of the packages host mode has bindings for (`@parcel/watcher-linux-x64-musl`, node-sqlite3's `build/Release/node_sqlite3.node`) | VS Code builds its own copies of them, at paths host mode does not take for them |
 | checked: the extension host connects to the server over a named pipe (patch `server-extension-host-named-pipe`; `pack.mjs` fails on a server built without it) | the server hands a socket to the extension host over IPC on Linux, and host processes' IPC cannot pass handles (WebPod 0.3.3) |
