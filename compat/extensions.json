@@ -342,13 +342,10 @@
         "browser",
         "main"
       ],
-      "location": "web",
-      "reason": "Its Node entry point is an ES module, which the Node extension host loads with a webpod release after 0.3.3 (ESM loader hooks); WebCode pins 0.3.3, so the web build runs until the upgrade, then the extension moves to the Node extension host",
+      "location": "host",
+      "reason": "Reads .prettierrc files and loads Prettier plugins in the Node extension host (its Node entry point is an ES module: webpod 0.3.4 on)",
       "checkedVersion": "12.4.0",
-      "status": "tested",
-      "knownIssues": [
-        "The web build formats with the bundled Prettier only: it does not read .prettierrc files or load Prettier plugins"
-      ]
+      "status": "tested"
     },
     {
       "id": "ms-toolsai.vscode-jupyter-cell-tags",
