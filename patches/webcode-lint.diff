@@ -1,0 +1,43 @@
+Lints WebCode's own files (the webcode folders that the overlay adds) without upstream's header rule: they carry
+WebCode's copyright header, not Microsoft's. Lists their folders in i18n.resources.json, for their localized strings.
+
+diff --git a/build/lib/i18n.resources.json b/build/lib/i18n.resources.json
+index 9f7ca9764d0334a51f0d66251c979cd06e934ef2..01882dc0d1a9418c6071abd6c6ab129e0e7ec47f 100644
+--- a/build/lib/i18n.resources.json
++++ b/build/lib/i18n.resources.json
+@@ -526,6 +526,14 @@
+ 			"name": "vs/workbench/services/workspaces",
+ 			"project": "vscode-workbench"
+ 		},
++		{
++			"name": "vs/workbench/services/webcode",
++			"project": "vscode-workbench"
++		},
++		{
++			"name": "vs/workbench/contrib/webcode",
++			"project": "vscode-workbench"
++		},
+ 		{
+ 			"name": "vs/workbench/services/decorations",
+ 			"project": "vscode-workbench"
+diff --git a/eslint.config.js b/eslint.config.js
+index 7a856258ae2caa535c8cb7c5481e6bd89027558c..6edeea1865b992e53d98f4e64f5a3cb274a2e63d 100644
+--- a/eslint.config.js
++++ b/eslint.config.js
+@@ -118,6 +118,16 @@ export default [
+ 			]
+ 		},
+ 	},
++	// WebCode's own files (the overlay's webcode folders) carry WebCode's copyright header, not Microsoft's.
++	{
++		files: [
++			'src/vs/**/webcode/**/*.ts',
++			'src/vs/workbench/services/extensions/worker/webWorkerExtensionHostServiceWorker.js',
++		],
++		rules: {
++			'header/header': 'off',
++		},
++	},
+ 	{
+ 		files: [
+ 			'src/vs/workbench/**/*.ts',

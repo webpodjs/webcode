@@ -22,10 +22,27 @@ deployed, the frames' origin is `https:`.
 
 ## Where extensions are installed
 
-Every extension from the gallery is installed in the pod, in `~/.webcode/extensions` (the remote extension
-management server), whichever extension host runs it. Extensions that run in the web worker extension host load
-their files from the pod through the browser-side remote resource provider, so they do not wait for the Node side.
+Every extension from the gallery is installed in the pod, in `~/.webcode/extensions`, whichever extension host runs
+it (patch `web-extensions-in-remote`: web extensions too). The page manages that folder itself, in the server's
+format (`extensions.json`, one folder an extension), so that the server and its extension host see the same
+extensions, and the server need not be running:
+
+- `PodExtensionManagementService` (`src/vs/workbench/services/webcode/browser/`) is the remote extension management
+  server: it downloads the VSIX from the gallery (through `/_gallery`), unpacks it in the page (the platform's
+  `DecompressionStream`), writes it through the file service (the pod's file system) into a temporary folder renamed
+  into place, and lists it in `extensions.json` (upstream's profile scanner). Uninstalling removes the entry and the
+  folder.
+- `WebCodeRemoteExtensionsScannerService` lists the remote extensions for the window from the same folder, and the
+  server's built-in extensions from `builtin-extensions.json` (made with the server's package, checked against the
+  workbench's commit). The window waits for that list before it is restored, so it must not wait for the server.
+  The server's built-in extensions live in its host processes' read-only tree, which the page cannot read: they run
+  in the Node extension host only (the web build brings the web ones).
+- Extensions that run in the web worker extension host read their files from the pod through a service worker of the
+  extension host's frame (patch `web-extension-host-remote-resources`): the frame is on another origin than the
+  window, and its requests would not reach the window's service worker.
+
 The pod is Alpine Linux on x64: extensions are installed for the target platform `alpine-x64` (or `universal`).
+Without a pod (`?pod=off`), extensions are installed in the browser, as upstream.
 
 ## Where extensions run
 
@@ -83,7 +100,7 @@ Linux x64, WebAssembly) and suggests entries; `status` tells a suggestion (`scan
 | `eamodio.gitlens` | browser, main | host | The web build only supports virtual (GitHub) repositories; the Node build works with the pod's repositories through git |  | wpm: git |
 | `EditorConfig.EditorConfig` | main | host | Node only |  |  |
 | `EricSia.pythonsnippets3` | none | web | Declarative (no code) |  |  |
-| `esbenp.prettier-vscode` | browser, main | web | Its Node entry point is an ES module, which the Node extension host loads with a webpod release after 0.3.3 (ESM loader hooks); WebCode pins 0.3.3, so the web build runs until the upgrade, then the extension moves to the Node extension host | The web build formats with the bundled Prettier only: it does not read .prettierrc files or load Prettier plugins |  |
+| `esbenp.prettier-vscode` | browser, main | web | Its Node entry point is an ES module, which the Node extension host cannot load yet (no module.register in host mode) | The web build formats with the bundled Prettier only: it does not read .prettierrc files or load Prettier plugins |  |
 | `GitHub.vscode-github-actions` | browser, main | web | Browser entry point | Debug adapters and debuggees that are native run in the guest (emulated) |  |
 | `GitHub.vscode-pull-request-github` | browser, main | web | Browser entry point | Needs GitHub sign-in (the app's sign-in callback) |  |
 | `GitLab.gitlab-workflow` | main | host | Node only | Bundled native binaries run in the guest (emulated): assets/language-server/rg/linux-x64/rg, assets/language-server/vendor/seccomp/x64/apply-seccomp |  |
