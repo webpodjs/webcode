@@ -8,6 +8,14 @@ Open VSX (`deploy/app/src/gallery.js`, also served by the dev server): the workb
 Open VSX's files have no `Cross-Origin-Resource-Policy`, so its icons and README images would otherwise be blocked
 (see `deploy/README.md`). Signature verification is off: it needs a native module.
 
+## Frames
+
+Webviews and the web worker extension host run in frames on another site than the app's (`deploy/README.md`):
+`web/src/extensions.ts` sets their URL (`webEndpointUrlTemplate`, `webviewEndpoint`) from `VITE_WEBCODE_FRAMES`,
+by default `http://{{uuid}}.localhost:<port>/vscode` under the dev server. Open the dev server as
+`http://localhost:8080/`: the extension host frame's Content Security Policy allows scripts from `https:` and
+`http://localhost:*` only, so it cannot load the workbench's worker scripts from `http://127.0.0.1:8080`.
+
 ## Where extensions are installed
 
 Every extension from the gallery is installed in the pod, in `~/.webcode/extensions` (the remote extension

@@ -7,6 +7,7 @@ import { bootPod } from "virtual:webpod";
 import { createRemoteResourceProvider } from "./remoteResources";
 import { contributeRemoteServicesBootOptions } from "./remoteServices";
 import { SERVER_APP_ROOT, contributeBootOptions, createWebSocketFactory } from "./server";
+import { extensionOptions } from "./extensions";
 import type { ConstructionOptions, WorkbenchModule } from "./workbench";
 
 const VSCODE = new URL("vscode/", document.baseURI).href;
@@ -54,6 +55,7 @@ async function main(): Promise<void> {
 	const webSocketFactory = pod && createWebSocketFactory(pod);
 	const remoteAuthority = webSocketFactory ? "webpod+" + podId : undefined;
 	const options: ConstructionOptions = {
+		...extensionOptions(),
 		remoteAuthority,
 		webSocketFactory,
 		remoteResourceProvider: remoteAuthority ? await remoteResourceProvider : undefined,
