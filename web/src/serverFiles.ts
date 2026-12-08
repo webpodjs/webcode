@@ -3,7 +3,7 @@
 // the server runs: grammars, snippets, themes, icons). This reads them from the packed tree: its index
 // (server-tree-index.*.json) says where a file is, its chunks (kept in the Cache API by their hashes, as the page
 // fetched them for the pod) hold it. While the page still has the tree it gave the pod, that is read instead.
-import { SERVER_APP_ROOT, chunkOffsets, decodeChunk, serverManifest, serverTreeBytes, type ServerChunk, type ServerManifest } from "./server";
+import { SERVER_APP_ROOT, chunkOffsets, decodeChunk, isChunk, serverManifest, serverTreeBytes, type ServerChunk, type ServerManifest } from "./server";
 
 const SERVER_URL = new URL("webcode-server/", document.baseURI).href;
 const CACHE = "webcode-server";
@@ -40,7 +40,7 @@ function createTreeFiles(manifestPromise: Promise<ServerManifest>) {
 	const chunk = (info: ServerChunk): Promise<Uint8Array> => {
 		let c = chunks.get(info.url);
 		if (!c) {
-			c = readCached(new URL(info.url, SERVER_URL).href, info.sha256).then((data) => decodeChunk(info, data.buffer as ArrayBuffer));
+			c = readCached(new URL(info.url, SERVER_URL).href, (data) => isChunk(info, data)).then((data) => decodeChunk(info, data.buffer as ArrayBuffer));
 			chunks.set(info.url, c);
 			c.catch(() => chunks.delete(info.url));
 			while (chunks.size > CHUNKS_KEPT) chunks.delete(chunks.keys().next().value!);
@@ -127,7 +127,8 @@ function normalize(path: string): string {
 
 async function loadIndex(manifest: ServerManifest): Promise<Index> {
 	if (!manifest.index) throw new Error("server-tree.json has no index: pack the server again (server/pack.mjs)");
-	const data = await readCached(new URL(manifest.index.url, SERVER_URL).href, manifest.index.sha256);
+	const sha = manifest.index.sha256;
+	const data = await readCached(new URL(manifest.index.url, SERVER_URL).href, async (b) => (await digest(b)) === sha);
 	const list = JSON.parse(new TextDecoder().decode(data)) as [string, number, number, number][];
 	const files = new Map<string, Entry>();
 	const dirs = new Map<string, Map<string, "file" | "dir" | "symlink">>([["", new Map()]]);
@@ -146,16 +147,19 @@ async function loadIndex(manifest: ServerManifest): Promise<Index> {
 	return { files, dirs };
 }
 
-/** A file named by its hash: from the Cache API, else fetched, checked and kept there. */
-async function readCached(url: string, sha256: string): Promise<Uint8Array> {
+async function digest(buf: ArrayBuffer): Promise<string> {
+	return [...new Uint8Array(await crypto.subtle.digest("SHA-256", buf))].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** A file named by its hash: from the Cache API, else fetched, checked (`isIt`) and kept there. */
+async function readCached(url: string, isIt: (data: ArrayBuffer) => Promise<boolean>): Promise<Uint8Array> {
 	const cache = await caches.open(CACHE).catch(() => undefined);
 	const cached = await cache?.match(url);
 	if (cached) return new Uint8Array(await cached.arrayBuffer());
 	const r = await fetch(url);
 	if (!r.ok) throw new Error(url + ": HTTP " + r.status);
 	const buf = await r.arrayBuffer();
-	const digest = [...new Uint8Array(await crypto.subtle.digest("SHA-256", buf))].map((b) => b.toString(16).padStart(2, "0")).join("");
-	if (digest !== sha256) throw new Error(url + ": not the file server-tree.json names");
+	if (!(await isIt(buf))) throw new Error(url + ": not the file server-tree.json names");
 	await cache?.put(url, new Response(buf.slice(0))).catch(() => {});
 	return new Uint8Array(buf);
 }

@@ -9,7 +9,7 @@
 //
 // Writes <out>/server-tree.json ({ commit, version, prefix, size, sha256, chunks, index }) and the chunks
 // (server-tree.<sha256 prefix>.gz, each whole entries, gzipped: chunks[i] = { url, size, sha256 of the file, encoding,
-// offset and rawSize of its bytes in the tree }): the tree is their bytes' concatenation; its index (server-tree-index.<sha256 prefix>.json:
+// offset, rawSize and rawSha256 of its bytes in the tree }): the tree is their bytes' concatenation; its index (server-tree-index.<sha256 prefix>.json:
 // [path below the prefix, mode, offset of the data in the tree, size] per file); and builtin-extensions.json
 // ({ commit, appRoot, extensions: [{ path, packageJSON, packageNLS? }] }).
 import { createHash } from "node:crypto";
@@ -154,14 +154,15 @@ for (const [rel, data, mode] of [...byPath.values()].sort((a, b) => (a[0] < b[0]
 const tree = Buffer.concat(parts, size);
 rmSync(opt.out, { recursive: true, force: true });
 mkdirSync(opt.out, { recursive: true });
-// { url, size, sha256 }: the file as served (gzipped); offset and rawSize: where its bytes go in the tree.
+// { url, size, sha256 }: the file as served (gzipped); offset, rawSize and rawSha256: its bytes in the tree (what a
+// server that sends the file with Content-Encoding hands the page).
 const chunks = [];
 let offset = 0;
 for (const entries of raw.filter((e) => e.length)) {
   const c = Buffer.concat(entries), gz = gzipSync(c, { level: 9 }), sha256 = createHash("sha256").update(gz).digest("hex");
   const name = "server-tree." + sha256.slice(0, 16) + ".gz";
   writeFileSync(join(opt.out, name), gz);
-  chunks.push({ url: name, size: gz.length, sha256, encoding: "gzip", offset, rawSize: c.length });
+  chunks.push({ url: name, size: gz.length, sha256, encoding: "gzip", offset, rawSize: c.length, rawSha256: createHash("sha256").update(c).digest("hex") });
   offset += c.length;
 }
 const indexJson = Buffer.from(JSON.stringify(index));
