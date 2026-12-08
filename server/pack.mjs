@@ -3,7 +3,7 @@
 // processes see at the prefix, with the native addons that have no wasm build replaced by JS stubs and ripgrep by its
 // wasm build (docs/architecture.md, "The server").
 //
-//   node server/pack.mjs [--src dist/server] [--rg <rg.wasm>] [--out dist/server-pack] [--prefix /opt/webcode-server] [--chunk 4]
+//   node server/pack.mjs [--src dist/server] [--web lib/vscode-web] [--rg <rg.wasm>] [--out dist/server-pack] [--prefix /opt/webcode-server] [--chunk 4]
 //
 // --rg: ripgrep's WASI build (bin/rg.wasm of @webpodjs/tool-ripgrep); by default the one server/package.json installs.
 //
@@ -24,6 +24,7 @@ const { values: opt } = parseArgs({
     out: { type: "string", default: join(root, "dist", "server-pack") },
     prefix: { type: "string", default: "/opt/webcode-server" },
     chunk: { type: "string", default: "4" },
+    web: { type: "string" },
   },
 });
 for (const [what, path] of [["--src", join(opt.src, "product.json")], ["--rg", opt.rg]]) {
@@ -72,11 +73,32 @@ const CHECKS = [
   ["out/server-main.js", /this\._canSendSocket=!1/, "the extension host connects over a named pipe (host processes' IPC cannot pass a socket handle): patches/server-extension-host-named-pipe.diff"],
 ];
 
+// Built-in extensions the web workbench has too, with a browser entry, run in the web worker extension host: the
+// server's copies go (--web <the web workbench build>, with its extensions/). Kept: what a Node-only one depends on
+// (extensions of one host only see their dependencies there), and TypeScript's, whose Node tsserver runs plugins.
+const KEEP = new Set(["typescript-language-features"]);
+const dropped = new Set();
+if (opt.web) {
+  const pkg = (dir, name) => { try { return JSON.parse(readFileSync(join(dir, "extensions", name, "package.json"), "utf8")); } catch { return null; } };
+  const server = new Map(readdirSync(join(src, "extensions")).map((n) => [n, pkg(src, n)]).filter(([, p]) => p));
+  const id = (p) => (p.publisher + "." + p.name).toLowerCase();
+  const byId = new Map([...server].map(([n, p]) => [id(p), n]));
+  for (const [name, p] of server) if (p.browser && pkg(opt.web, name)?.browser && !KEEP.has(name)) dropped.add(name);
+  const need = (name) => {
+    for (const dep of server.get(name).extensionDependencies ?? []) {
+      const n = byId.get(dep.toLowerCase());
+      if (n && dropped.delete(n)) need(n);
+    }
+  };
+  for (const name of server.keys()) if (!dropped.has(name)) need(name);
+}
+
 const files = [];
 const walk = (dir) => {
   for (const name of readdirSync(dir).sort()) {
     const abs = join(dir, name), rel = relative(src, abs), st = lstatSync(abs);
     if (SKIP.some((re) => re.test(rel) || re.test(rel + "/"))) continue;
+    if (rel.startsWith("extensions/") && dropped.has(rel.split("/")[1])) continue;
     if (st.isDirectory()) walk(abs);
     else if (st.isSymbolicLink()) files.push([rel, Buffer.from(readlinkSync(abs)), 0o120777]);
     else if (st.isFile()) files.push([rel, REPLACE.get(rel) ?? readFileSync(abs), st.mode & 0o111 ? 0o100755 : 0o100644]);
@@ -105,6 +127,7 @@ const satisfies = (range, version) => {
 const builtins = [];
 for (const name of readdirSync(join(src, "extensions")).sort()) {
   const dir = "extensions/" + name, pj = byPath.get(dir + "/package.json");
+  if (dropped.has(name)) continue;
   if (!pj) continue;
   const packageJSON = JSON.parse(pj[1].toString("utf8")), nls = byPath.get(dir + "/package.nls.json");
   const range = packageJSON.engines?.vscode;
@@ -138,4 +161,5 @@ const manifest = {
 };
 writeFileSync(join(opt.out, "server-tree.json"), JSON.stringify(manifest, null, 2) + "\n");
 writeFileSync(join(opt.out, "builtin-extensions.json"), JSON.stringify({ commit: product.commit, appRoot: prefix, extensions: builtins }) + "\n");
+if (dropped.size) console.log("left to the web workbench: " + [...dropped].sort().join(", "));
 console.log(`${builtins.length} built-in extensions, ${byPath.size} files, ${(tree.length / 1048576).toFixed(1)} MiB in ${chunks.length} chunks: ${opt.out}/server-tree.json`);

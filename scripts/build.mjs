@@ -98,7 +98,8 @@ function embedder() {
 function serverPack() {
   const server = join(ROOT, "server");
   if (!existsSync(join(server, "node_modules"))) sh("npm", ["ci"], { cwd: server });
-  sh("node", [join(server, "pack.mjs"), "--src", join(DIST, "server"), "--out", join(DIST, "server-pack")]);
+  // The web workbench's built-in extensions with a browser entry run there: the server's copies stay out.
+  sh("node", [join(server, "pack.mjs"), "--src", join(DIST, "server"), "--web", join(LIB, "vscode-web"), "--out", join(DIST, "server-pack")]);
 }
 
 function dist() {
