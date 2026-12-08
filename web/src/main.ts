@@ -36,8 +36,8 @@ if (podParam !== "off") {
 	// ?podLog: all of WebPod's log (engine, FS and net Workers, host processes) on the console, not only warnings.
 	const onLog = params.has("podLog") ? { onLog: (level: string, text: string) => console.info("[webpod " + level + "] " + text) } : {};
 	pod = contributeBootOptions({ image: "node-fast", id: podId, hostExec: { node: true }, ...onLog }).then((o) => bootPod(contributeNetworkBootOptions(contributeToolsBootOptions(contributeRemoteServicesBootOptions(o)))));
-	// For tests and the console under vite dev.
-	if (import.meta.env.DEV) (globalThis as { webcodePod?: Promise<Pod> }).webcodePod = pod;
+	// For tests (?e2e) and the console under vite dev.
+	if (import.meta.env.DEV || params.has("e2e")) (globalThis as { webcodePod?: Promise<Pod> }).webcodePod = pod;
 	const booting = pod;
 	tab?.onTakeover(async () => (await booting).dispose());
 	pod.then(
