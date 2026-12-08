@@ -1,3 +1,7 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) WebCode contributors.
+ *  Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
 // The wpm tools of the pod (compat/tools.json): registered at boot, so that their commands are on PATH for the
 // extension host and the terminals; each package is downloaded the first time one of its commands runs.
 import table from "../../compat/tools.json";

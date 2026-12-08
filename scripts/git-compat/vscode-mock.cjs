@@ -1,3 +1,7 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) WebCode contributors.
+ *  Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
 // The few vscode APIs extensions/git/src/git.ts and util.ts use at run time.
 class Disposable { constructor(f) { this.f = f; } dispose() { this.f?.(); } static from(...ds) { return new Disposable(() => ds.forEach((d) => d?.dispose?.())); } }
 class EventEmitter { constructor() { this.l = []; this.event = (fn) => { this.l.push(fn); return new Disposable(() => (this.l = this.l.filter((x) => x !== fn))); }; } fire(e) { for (const f of this.l) f(e); } dispose() { this.l = []; } }

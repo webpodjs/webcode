@@ -1,3 +1,7 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) WebCode contributors.
+ *  Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
 // VS Code's git extension (its Git and Repository classes, extensions/git/src/git.ts, bundled with a stand-in for the
 // vscode module) against a git: what the Source Control view, the diff editors, the timeline, blame and the branch,
 // stash, merge, rebase and remote commands run. Prints each operation's result (what the extension parses out of git's

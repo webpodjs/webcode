@@ -1,4 +1,8 @@
 #!/usr/bin/env node
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) WebCode contributors.
+ *  Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
 // In place of the git extension's askpass.sh and ssh-askpass.sh (server/pack.mjs): the same work as a node script,
 // which host mode runs as a host process. The shell scripts run in the guest (backquotes, mktemp, cat), where node
 // cannot reach the extension host's IPC socket, a unix socket between host processes: git got no credentials. It runs

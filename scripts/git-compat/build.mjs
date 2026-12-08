@@ -1,4 +1,8 @@
 #!/usr/bin/env node
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) WebCode contributors.
+ *  Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
 // Builds the git check (docs/git.md, "Checking git"): VS Code's git extension's Git and Repository classes
 // (lib/vscode/extensions/git/src/git.ts, with a stand-in for the vscode module) and scm.cjs, which runs what the
 // Source Control view, the diff editors, blame, branches, stashes and remotes run, into <out>; with --tool, the wpm git
@@ -16,8 +20,9 @@ import { parseArgs } from "node:util";
 const here = dirname(fileURLToPath(import.meta.url)), root = join(here, "..", "..");
 const { values: opt } = parseArgs({ options: { out: { type: "string", default: join(root, "dist", "git-compat") }, tool: { type: "boolean" } } });
 const vscode = join(root, "lib", "vscode"), ext = join(vscode, "extensions", "git");
-const esbuildMain = join(vscode, "node_modules", "esbuild", "lib", "main.js");
-for (const p of [join(ext, "src", "git.ts"), join(ext, "node_modules"), esbuildMain]) {
+// esbuild: the extensions' own (they are bundled with it), else the build's.
+const esbuildMain = ["extensions", "build", "."].map((d) => join(vscode, d, "node_modules", "esbuild", "lib", "main.js")).find((p) => existsSync(p));
+for (const p of [join(ext, "src", "git.ts"), join(ext, "node_modules"), esbuildMain ?? join(vscode, "extensions", "node_modules", "esbuild")]) {
   if (!existsSync(p)) { console.error("build.mjs: no " + p + " (node scripts/build.mjs prepare install)"); process.exit(2); }
 }
 const { build } = await import(pathToFileURL(esbuildMain).href);
