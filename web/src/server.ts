@@ -1,15 +1,16 @@
 // The Node side of the editor: the VS Code server (REH) and its extension host as WebPod host processes.
 //
 // The server's files are a read-only tree for host processes (server/pack.mjs: server-tree.json and its chunks),
-// mounted at its prefix (/opt/webcode-server) next to npm's tree, the image's: the page fetches both (the chunks
-// kept in the Cache API by their hashes) and gives them to the pod at boot (hostExec.tree). Once the pod is up the
-// page starts the server, listening on a port of the pod, and the workbench connects to it through the pod
-// (pod-socket.ts).
+// mounted at its prefix (/opt/webcode-server) over npm's tree. The page fetches its chunks (kept in the Cache API by
+// their hashes) while the pod boots, and adds the tree to the pod's host processes once both are there
+// (pod.hostExec.addTree). It then starts the server, listening on a port of the pod; the workbench connects to it
+// through the pod (pod-socket.ts). The pod is handed out once its host processes can run (waitFor "host"): the
+// server does not wait for the guest.
 import type { Pod } from "@webpodjs/sdk";
 import { createPodWebSocketFactory } from "./pod-socket";
 import type { WebSocketFactory } from "./workbench";
 
-/** Where the page serves the packed server (server-tree.json, its chunks) and npm's tree (npm-tree.bin). */
+/** Where the page serves the packed server (server-tree.json, its chunks). */
 const SERVER_URL = new URL("webcode-server/", document.baseURI).href;
 /** The server's port in the pod. */
 const PORT = 8000;
@@ -44,21 +45,17 @@ async function fetchBytes(url: string): Promise<ArrayBuffer> {
 	return r.arrayBuffer();
 }
 
-/** npm's tree then the server's: one buffer, as hostExec.tree takes it (the tree's format is a list of entries). */
-async function loadTrees(): Promise<{ manifest: ServerManifest; tree: ArrayBuffer }> {
+/** The server's tree: its chunks' concatenation. */
+async function loadServerTree(): Promise<{ manifest: ServerManifest; tree: ArrayBuffer }> {
+	const t0 = performance.now();
 	const manifestUrl = new URL("server-tree.json", SERVER_URL).href;
-	const [manifest, npm] = await Promise.all([
-		fetch(manifestUrl, { cache: "no-cache" }).then((r) => {
-			if (!r.ok) throw new Error(manifestUrl + ": HTTP " + r.status + " (node server/pack.mjs)");
-			return r.json() as Promise<ServerManifest>;
-		}),
-		fetchBytes(new URL("npm-tree.bin", SERVER_URL).href),
-	]);
+	const r = await fetch(manifestUrl, { cache: "no-cache" });
+	if (!r.ok) throw new Error(manifestUrl + ": HTTP " + r.status + " (node server/pack.mjs)");
+	const manifest = (await r.json()) as ServerManifest;
 	if (manifest.prefix !== SERVER_APP_ROOT) throw new Error("the server is packed at " + manifest.prefix + ", the page expects " + SERVER_APP_ROOT);
 	const cache = await caches.open(CACHE).catch(() => undefined);
-	const out = new Uint8Array(npm.byteLength + manifest.size);
-	out.set(new Uint8Array(npm));
-	let offset = npm.byteLength;
+	const out = new Uint8Array(manifest.size);
+	let offset = 0;
 	const urls = new Set<string>();
 	await Promise.all(manifest.chunks.map((c) => {
 		const at = offset, url = new URL(c.url, manifestUrl).href;
@@ -76,22 +73,26 @@ async function loadTrees(): Promise<{ manifest: ServerManifest; tree: ArrayBuffe
 	}));
 	// Chunks of other builds go.
 	for (const k of (await cache?.keys()) ?? []) if (!urls.has(k.url)) void cache!.delete(k);
+	performance.mark("webcode/serverTree");
+	log("tree of " + manifest.files + " files fetched in " + Math.round(performance.now() - t0) + " ms");
 	return { manifest, tree: out.buffer };
 }
 
-let trees: Promise<{ manifest: ServerManifest; tree: ArrayBuffer }> | undefined;
+/** The server's tree, fetched from the page's start, in parallel with the pod's boot. */
+const serverTree = loadServerTree();
+serverTree.catch(() => {});
 
 /** The packed server's manifest, once the page has it. */
-export function serverManifest(): Promise<ServerManifest> | undefined {
-	return trees?.then((t) => t.manifest);
+export function serverManifest(): Promise<ServerManifest> {
+	return serverTree.then((t) => t.manifest);
 }
 
-/** Adds the server's read-only tree (after npm's) to the pod's boot options. */
-export async function contributeBootOptions(options: Record<string, unknown>): Promise<Record<string, unknown>> {
-	trees = loadTrees();
-	const { tree } = await trees;
-	const hostExec = (options.hostExec ?? {}) as Record<string, unknown>;
-	return { ...options, hostExec: { ...hostExec, tree } };
+/**
+ * The server's boot options: the pod is handed out once its host processes can run (the server is one), and it
+ * resumes its boot snapshot at each boot (what WebCode keeps is in /workspace, $HOME and /tmp).
+ */
+export function contributeBootOptions(options: Record<string, unknown>): Record<string, unknown> {
+	return { ...options, waitFor: "host", bootSnapshotResume: "always" };
 }
 
 /** Starts the server as a host process: resolves once it listens. */
@@ -150,7 +151,11 @@ async function pruneServerLogs(pod: Pod): Promise<void> {
  */
 export function createWebSocketFactory(pod: Promise<Pod>): WebSocketFactory | undefined {
 	const server = pod.then(async (p) => {
-		await startServer(p, await serverManifest()!);
+		const { manifest, tree } = await serverTree;
+		const t0 = performance.now();
+		await p.hostExec.addTree(tree, { roots: [SERVER_APP_ROOT] });
+		log("tree added in " + Math.round(performance.now() - t0) + " ms");
+		await startServer(p, manifest);
 		// After it started (its folder of this start exists), off the way of the connection.
 		void pruneServerLogs(p).catch((e) => console.warn("[webcode] server: removing old logs:", e));
 		return p;
