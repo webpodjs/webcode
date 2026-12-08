@@ -70,6 +70,15 @@ function prepare() {
   cpSync(join(ROOT, "product", "resources"), join(VSCODE, "resources"), { recursive: true });
 }
 
+/** npm ci in dir, again whenever its package-lock.json (or Node's version) changed since the last one. */
+function npmCi(dir) {
+  const hash = createHash("sha256").update(readFileSync(join(dir, "package-lock.json"))).update(process.version).digest("hex");
+  const stamp = join(dir, "node_modules", ".webcode-install");
+  if (existsSync(stamp) && readFileSync(stamp, "utf8") === hash) return;
+  sh("npm", ["ci"], { cwd: dir });
+  writeFileSync(stamp, hash);
+}
+
 function install() {
   const lock = readFileSync(join(VSCODE, "pnpm-lock.yaml"));
   const hash = createHash("sha256").update(lock).update(process.version).digest("hex");
@@ -91,7 +100,7 @@ function builtCommit() {
 
 function embedder() {
   const web = join(ROOT, "web");
-  if (!existsSync(join(web, "node_modules"))) sh("npm", ["ci"], { cwd: web });
+  npmCi(web);
   rmSync(join(DIST, "web"), { recursive: true, force: true });
   rmSync(join(DIST, "exec"), { recursive: true, force: true });
   sh("npm", ["run", "build", "--", "--outDir", join(DIST, "web"), "--emptyOutDir"], {
@@ -104,7 +113,7 @@ function embedder() {
 
 function serverPack() {
   const server = join(ROOT, "server");
-  if (!existsSync(join(server, "node_modules"))) sh("npm", ["ci"], { cwd: server });
+  npmCi(server);
   // The web workbench's built-in extensions with a browser entry run there: the server's copies stay out.
   sh("node", [join(server, "pack.mjs"), "--src", join(DIST, "server"), "--web", join(LIB, "vscode-web"), "--out", join(DIST, "server-pack")]);
 }
