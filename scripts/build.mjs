@@ -2,7 +2,7 @@
 // Builds WebCode: the web workbench (vscode-web) and the server (vscode-reh) from one checkout and
 // one commit, then the embedder page.
 //
-//   node scripts/build.mjs [steps...] [--no-apply] [--no-min]
+//   node scripts/build.mjs [steps...] [--no-apply] [--no-min] [--no-precompress]
 //
 // Steps, in order (default: all):
 //   prepare  apply the patches and the overlay (scripts/vscode.mjs apply), stamp product.json
@@ -12,7 +12,7 @@
 //   dist     dist/server (the server without its node binary) and dist/manifest.json
 //   server-pack  server/pack.mjs     -> dist/server-pack, the server for WebPod's host processes
 //   embedder vite build of web/   -> dist/web, with lib/vscode-web under dist/web/vscode/<commit> and
-//            dist/server-pack under dist/web/webcode-server
+//            dist/server-pack under dist/web/webcode-server; then .br and .gz copies (scripts/precompress.mjs)
 //
 // Environment: WEBCODE_SERVER_TARGET (default linux-x64), BUILD_SOURCEVERSION (default: this
 // repository's HEAD; the workbench and the server must be built with the same one).
@@ -99,6 +99,7 @@ function embedder() {
     // The workbench's path has the commit it was built with (dist/manifest.json's, the server's: the same build).
     env: { WEBCODE_VSCODE_WEB: join(LIB, "vscode-web"), WEBCODE_EXEC_OUT_DIR: join(DIST, "exec"), WEBCODE_COMMIT: builtCommit() },
   });
+  if (!flags.has("--no-precompress")) sh("node", [join(ROOT, "scripts", "precompress.mjs"), join(DIST, "web")]);
 }
 
 function serverPack() {

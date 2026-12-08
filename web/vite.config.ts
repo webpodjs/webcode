@@ -58,6 +58,16 @@ function serveDir(prefix: string, dir: string): Connect.NextHandleFunction {
     // and import the extension host's worker scripts (CORS requests).
     res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
     res.setHeader("Access-Control-Allow-Origin", "*");
+    // A build's precompressed copy (scripts/precompress.mjs) when the request takes its encoding.
+    res.setHeader("Vary", "Accept-Encoding");
+    const accepted = String(req.headers["accept-encoding"] ?? "").split(",").map((e) => e.trim().split(";")[0]);
+    for (const [encoding, suffix] of [["br", ".br"], ["gzip", ".gz"]]) {
+      if (accepted.includes(encoding) && existsSync(file + suffix)) {
+        res.setHeader("Content-Encoding", encoding);
+        res.end(readFileSync(file + suffix));
+        return;
+      }
+    }
     res.end(readFileSync(file));
   };
 }
