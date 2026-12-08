@@ -11,7 +11,7 @@
 //   server   gulp vscode-reh-<target>-min -> lib/vscode-reh-<target>
 //   dist     dist/server (the server without its node binary) and dist/manifest.json
 //   server-pack  server/pack.mjs     -> dist/server-pack, the server for WebPod's host processes
-//   embedder vite build of web/   -> dist/web, with lib/vscode-web under dist/web/vscode and
+//   embedder vite build of web/   -> dist/web, with lib/vscode-web under dist/web/vscode/<commit> and
 //            dist/server-pack under dist/web/webcode-server
 //
 // Environment: WEBCODE_SERVER_TARGET (default linux-x64), BUILD_SOURCEVERSION (default: this
@@ -84,6 +84,11 @@ function install() {
 
 const gulp = (task) => sh("pnpm", ["run", "gulp", task], { cwd: VSCODE, env: { BUILD_SOURCEVERSION: commit(), VSCODE_QUALITY: "stable" } });
 
+function builtCommit() {
+  const manifest = join(DIST, "manifest.json");
+  return existsSync(manifest) ? JSON.parse(readFileSync(manifest, "utf8")).commit : commit();
+}
+
 function embedder() {
   const web = join(ROOT, "web");
   if (!existsSync(join(web, "node_modules"))) sh("npm", ["ci"], { cwd: web });
@@ -91,7 +96,8 @@ function embedder() {
   rmSync(join(DIST, "exec"), { recursive: true, force: true });
   sh("npm", ["run", "build", "--", "--outDir", join(DIST, "web"), "--emptyOutDir"], {
     cwd: web,
-    env: { WEBCODE_VSCODE_WEB: join(LIB, "vscode-web"), WEBCODE_EXEC_OUT_DIR: join(DIST, "exec") },
+    // The workbench's path has the commit it was built with (dist/manifest.json's, the server's: the same build).
+    env: { WEBCODE_VSCODE_WEB: join(LIB, "vscode-web"), WEBCODE_EXEC_OUT_DIR: join(DIST, "exec"), WEBCODE_COMMIT: builtCommit() },
   });
 }
 
@@ -109,7 +115,7 @@ function dist() {
   // The server runs on WebPod's node: its own node binary stays out.
   cpSync(server, join(DIST, "server"), { recursive: true, filter: (src) => src !== join(server, "node") });
   const upstream = JSON.parse(readFileSync(join(ROOT, "upstream.json"), "utf8"));
-  const manifest = { version: product.version, commit: product.commit, upstream, serverTarget };
+  const manifest = { version: product.version, commit: product.commit, quality: product.quality, upstream, serverTarget };
   writeFileSync(join(DIST, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
   console.error("dist: " + JSON.stringify(manifest));
 }

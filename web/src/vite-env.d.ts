@@ -1,5 +1,8 @@
 /// <reference types="vite/client" />
 
+/** Where the workbench is, relative to the page: vscode/<commit>/ in a build (vite.config.ts), else vscode/. */
+declare const __WEBCODE_VSCODE_PATH__: string;
+
 interface ImportMetaEnv {
 	/** The webview and extension host frames' base URL (src/extensions.ts). */
 	readonly VITE_WEBCODE_FRAMES?: string;

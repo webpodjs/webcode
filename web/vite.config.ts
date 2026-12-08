@@ -13,6 +13,9 @@ const WEBPOD = resolve(import.meta.dirname, ".webpod");
 const ROOT = resolve(import.meta.dirname, "..");
 // The web workbench build (lib/vscode-web), served and shipped under /vscode/.
 const VSCODE_WEB = resolve(process.env.WEBCODE_VSCODE_WEB ?? join(ROOT, "lib", "vscode-web"));
+// A build's workbench goes under vscode/<commit>/ (WEBCODE_COMMIT, from scripts/build.mjs), so that its files can be
+// cached for good (deploy/app/_headers); without it, and under the dev server, under vscode/.
+const VSCODE_PATH = process.env.WEBCODE_COMMIT ? "vscode/" + process.env.WEBCODE_COMMIT + "/" : "vscode/";
 // The packed server (server/pack.mjs), served and shipped under /webcode-server/ with npm's tree.
 const SERVER_PACK = resolve(process.env.WEBCODE_SERVER_PACK ?? join(ROOT, "dist", "server-pack"));
 
@@ -33,6 +36,16 @@ const MIME: Record<string, string> = {
   ".txt": "text/plain",
 };
 
+/**
+ * Cache-Control of a build's files, as deployed (deploy/app/_headers): what a path names never changes when the path
+ * has a commit or a content hash in it; the rest is revalidated.
+ */
+export function cacheControl(path: string): string {
+  return /^\/vscode\/[0-9a-f]{40}\/|^\/assets\/|^\/webcode-server\/server-tree\.[0-9a-f]+\.bin$/.test(path)
+    ? "public, max-age=31536000, immutable"
+    : "no-cache";
+}
+
 function serveDir(prefix: string, dir: string): Connect.NextHandleFunction {
   return (req, res, next) => {
     const url = (req.url ?? "").split("?")[0];
@@ -49,11 +62,15 @@ function serveDir(prefix: string, dir: string): Connect.NextHandleFunction {
   };
 }
 
-/** lib/vscode-web under /vscode/: served by vite dev and vite preview, copied into the build. */
+/** lib/vscode-web under /vscode/: served by vite dev and vite preview, copied into the build (under VSCODE_PATH). */
 function vscodeWeb(): Plugin {
   let outDir = "dist";
   return {
     name: "webcode:vscode-web",
+    transformIndexHtml: {
+      order: "pre",
+      handler: (html, ctx) => (ctx.server ? html : html.replaceAll('"/vscode/', '"/' + VSCODE_PATH)),
+    },
     configResolved(config) {
       outDir = resolve(config.root, config.build.outDir);
       if (!existsSync(join(VSCODE_WEB, "out"))) {
@@ -67,7 +84,7 @@ function vscodeWeb(): Plugin {
       server.middlewares.use(serveDir("/vscode/", join(outDir, "vscode")));
     },
     closeBundle() {
-      cpSync(VSCODE_WEB, join(outDir, "vscode"), { recursive: true });
+      cpSync(VSCODE_WEB, join(outDir, VSCODE_PATH), { recursive: true });
     },
   };
 }
@@ -160,11 +177,26 @@ function proxies(): Plugin {
   };
 }
 
-export default defineConfig({
+/** vite preview sends a build's files with the Cache-Control they have when deployed. */
+function cacheHeaders(): Plugin {
+  return {
+    name: "webcode:cache-headers",
+    configurePreviewServer(server) {
+      server.middlewares.use((req, res, next) => {
+        res.setHeader("Cache-Control", cacheControl((req.url ?? "/").split("?")[0]));
+        next();
+      });
+    },
+  };
+}
+
+export default defineConfig(({ command }) => ({
   server: { port: 8080 },
   preview: { port: 8080 },
   build: { target: "es2022" },
+  define: { __WEBCODE_VSCODE_PATH__: JSON.stringify(command === "build" ? VSCODE_PATH : "vscode/") },
   plugins: [
+    cacheHeaders(),
     // First: its middleware sends the isolation headers, for vscodeWeb's files too.
     webpod({
       engine: join(WEBPOD, "engine"),
@@ -177,4 +209,4 @@ export default defineConfig({
     webcodeServer(),
     proxies(),
   ],
-});
+}));

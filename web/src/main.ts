@@ -15,7 +15,7 @@ import { holdPod } from "./tabs";
 import { createWorkspaceProvider } from "./workspace";
 import type { ConstructionOptions, WorkbenchModule } from "./workbench";
 
-const VSCODE = new URL("vscode/", document.baseURI).href;
+const VSCODE = new URL(__WEBCODE_VSCODE_PATH__, document.baseURI).href;
 const WORKSPACE_ROOT = "/workspace";
 
 const params = new URL(location.href).searchParams;
