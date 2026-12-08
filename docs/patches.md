@@ -20,3 +20,4 @@ Rules:
 | `web-extension-host-first` | runs every extension that can run in the web worker extension host there, also when it is installed remotely; product.json's `extensionKind` may opt an extension out with `-web` ([extensions.md](extensions.md)) |
 | `web-extension-host-remote-files` | the web worker extension host reads the code of remotely installed extensions through the main thread's file service, not by fetching their browser URIs (its frame is on another origin than the window's service worker) |
 | `webview-image-proxy` | webviews load images of other sites through `/_img` on the frames' origin (COEP `require-corp` would block them; Safari has no `credentialless`) |
+| `lazy-remote-extension-host` | starts the pod's remote (Node) extension host only when one of its extensions is activated (`ExtensionHostStartup.LazyOnActivation`) |

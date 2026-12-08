@@ -1,0 +1,185 @@
+Start a pod's remote (Node) extension host only when one of its extensions is activated: by an activation event other than * and onStartupFinished (replayed when it starts for another reason), or by id. A new ExtensionHostStartup, LazyOnActivation, handled by LazyCreateExtensionHostManager; the remote extension host uses it for webpod+ authorities. The host process and its memory are then only spent when a Node extension is needed.
+
+diff --git a/src/vs/workbench/services/extensions/common/abstractExtensionService.ts b/src/vs/workbench/services/extensions/common/abstractExtensionService.ts
+index 30f356d7967f81b24e37abb58dc91d7d39b8cdf5..9f3ad69a054bc81fd73f9e60d999d98a241309c9 100644
+--- a/src/vs/workbench/services/extensions/common/abstractExtensionService.ts
++++ b/src/vs/workbench/services/extensions/common/abstractExtensionService.ts
+@@ -866,7 +866,7 @@ export abstract class AbstractExtensionService extends Disposable implements IEx
+ 
+ 	protected _doCreateExtensionHostManager(extensionHost: IExtensionHost, initialActivationEvents: string[]): IExtensionHostManager {
+ 		const internalExtensionService = this._acquireInternalAPI(extensionHost);
+-		if (extensionHost.startup === ExtensionHostStartup.LazyAutoStart) {
++		if (extensionHost.startup === ExtensionHostStartup.LazyAutoStart || extensionHost.startup === ExtensionHostStartup.LazyOnActivation) {
+ 			return this._instantiationService.createInstance(LazyCreateExtensionHostManager, extensionHost, initialActivationEvents, internalExtensionService);
+ 		}
+ 		return this._instantiationService.createInstance(ExtensionHostManager, extensionHost, initialActivationEvents, internalExtensionService);
+diff --git a/src/vs/workbench/services/extensions/common/extensions.ts b/src/vs/workbench/services/extensions/common/extensions.ts
+index cd1f98379b99de4d66bb2e28b3e534515cc4807b..086722f3a4afb512a2b5e536e4e99157a45107bb 100644
+--- a/src/vs/workbench/services/extensions/common/extensions.ts
++++ b/src/vs/workbench/services/extensions/common/extensions.ts
+@@ -111,6 +111,12 @@ export const enum ExtensionHostStartup {
+ 	 * The extension host should be launched lazily and only when it has extensions it needs to host. It doesn't require a `$startExtensionHost` call.
+ 	 */
+ 	LazyAutoStart = 3,
++	/**
++	 * The extension host should be launched lazily and only when one of its extensions is to be activated: by an
++	 * activation event other than `*` and `onStartupFinished` (those wait until it starts for another reason), or
++	 * by id. It doesn't require a `$startExtensionHost` call.
++	 */
++	LazyOnActivation = 4,
+ }
+ 
+ export interface IExtensionInspectInfo {
+diff --git a/src/vs/workbench/services/extensions/common/lazyCreateExtensionHostManager.ts b/src/vs/workbench/services/extensions/common/lazyCreateExtensionHostManager.ts
+index 8662618b1b94b5208f3895de8f4b364f3acd0069..b1beddbab1fb81415d0fb3c27d08a889110ab8ee 100644
+--- a/src/vs/workbench/services/extensions/common/lazyCreateExtensionHostManager.ts
++++ b/src/vs/workbench/services/extensions/common/lazyCreateExtensionHostManager.ts
+@@ -17,7 +17,7 @@ import { IExtensionHostManager } from './extensionHostManagers.js';
+ import { IExtensionDescriptionDelta } from './extensionHostProtocol.js';
+ import { IResolveAuthorityResult } from './extensionHostProxy.js';
+ import { ExtensionRunningLocation } from './extensionRunningLocation.js';
+-import { ActivationKind, ExtensionActivationReason, ExtensionHostStartup, IExtensionHost, IExtensionInspectInfo, IInternalExtensionService } from './extensions.js';
++import { ActivationKind, ExtensionActivationReason, ExtensionHostExtensions, ExtensionHostStartup, IExtensionHost, IExtensionInspectInfo, IInternalExtensionService } from './extensions.js';
+ import { ResponsiveState } from './rpcProtocol.js';
+ 
+ /**
+@@ -32,6 +32,9 @@ export class LazyCreateExtensionHostManager extends Disposable implements IExten
+ 	private readonly _extensionHost: IExtensionHost;
+ 	private _startCalled: Barrier;
+ 	private _actual: ExtensionHostManager | null;
++	/** LazyOnActivation: its extensions while it has not started, and the activation events it was asked for meanwhile. */
++	private _pendingExtensions: ExtensionHostExtensions | null = null;
++	private readonly _pendingActivationEvents = new Set<string>();
+ 
+ 	public get pid(): number | null {
+ 		if (this._actual) {
+@@ -75,7 +78,10 @@ export class LazyCreateExtensionHostManager extends Disposable implements IExten
+ 
+ 	private _createActual(reason: string): ExtensionHostManager {
+ 		this._logService.info(`Creating lazy extension host (${this.friendyName}). Reason: ${reason}`);
+-		this._actual = this._register(this._instantiationService.createInstance(ExtensionHostManager, this._extensionHost, this._initialActivationEvents, this._internalExtensionService));
++		const initialActivationEvents = [...new Set([...this._initialActivationEvents, ...this._pendingActivationEvents])];
++		this._pendingExtensions = null;
++		this._pendingActivationEvents.clear();
++		this._actual = this._register(this._instantiationService.createInstance(ExtensionHostManager, this._extensionHost, initialActivationEvents, this._internalExtensionService));
+ 		this._register(this._actual.onDidChangeResponsiveState((e) => this._onDidChangeResponsiveState.fire(e)));
+ 		return this._actual;
+ 	}
+@@ -114,6 +120,10 @@ export class LazyCreateExtensionHostManager extends Disposable implements IExten
+ 		if (this._actual) {
+ 			return this._actual.deltaExtensions(extensionsDelta);
+ 		}
++		if (this._pendingExtensions) {
++			this._pendingExtensions.delta(extensionsDelta);
++			return;
++		}
+ 		if (extensionsDelta.myToAdd.length > 0) {
+ 			const actual = this._createActual(`contains ${extensionsDelta.myToAdd.length} new extension(s) (installed or enabled): ${extensionsDelta.myToAdd.map(extId => extId.value)}`);
+ 			await actual.ready();
+@@ -122,26 +132,53 @@ export class LazyCreateExtensionHostManager extends Disposable implements IExten
+ 	}
+ 
+ 	public containsExtension(extensionId: ExtensionIdentifier): boolean {
+-		return this._extensionHost.extensions?.containsExtension(extensionId) ?? false;
++		return this._extensionHost.extensions?.containsExtension(extensionId) ?? this._pendingExtensions?.containsExtension(extensionId) ?? false;
+ 	}
+ 
+ 	public async activate(extension: ExtensionIdentifier, reason: ExtensionActivationReason): Promise<boolean> {
+ 		await this._startCalled.wait();
++		if (!this._actual && this._pendingExtensions?.containsExtension(extension)) {
++			await this._getOrCreateActualAndStart(`activation of ${extension.value}`);
++		}
+ 		if (this._actual) {
+ 			return this._actual.activate(extension, reason);
+ 		}
+ 		return false;
+ 	}
+ 
++	private get _isLazyOnActivation(): boolean {
++		return this._extensionHost.startup === ExtensionHostStartup.LazyOnActivation;
++	}
++
++	/** LazyOnActivation, not started: whether this activation event starts it (else it is replayed when it starts). */
++	private _startsOnActivationEvent(activationEvent: string): boolean {
++		if (!this._pendingExtensions?.containsActivationEvent(activationEvent)) {
++			return false;
++		}
++		if (activationEvent === '*' || activationEvent === 'onStartupFinished') {
++			this._pendingActivationEvents.add(activationEvent);
++			return false;
++		}
++		return true;
++	}
++
+ 	public async activateByEvent(activationEvent: string, activationKind: ActivationKind): Promise<void> {
+ 		if (activationKind === ActivationKind.Immediate) {
+ 			// this is an immediate request, so we cannot wait for start to be called
+ 			if (this._actual) {
+ 				return this._actual.activateByEvent(activationEvent, activationKind);
+ 			}
++			if (this._startsOnActivationEvent(activationEvent)) {
++				// started without waiting for it; the event is replayed on start
++				this._pendingActivationEvents.add(activationEvent);
++				void this._getOrCreateActualAndStart(`activation event ${activationEvent}`);
++			}
+ 			return;
+ 		}
+ 		await this._startCalled.wait();
++		if (!this._actual && this._startsOnActivationEvent(activationEvent)) {
++			await this._getOrCreateActualAndStart(`activation event ${activationEvent}`);
++		}
+ 		if (this._actual) {
+ 			return this._actual.activateByEvent(activationEvent, activationKind);
+ 		}
+@@ -186,6 +223,12 @@ export class LazyCreateExtensionHostManager extends Disposable implements IExten
+ 	}
+ 
+ 	public async start(extensionRegistryVersionId: number, allExtensions: IExtensionDescription[], myExtensions: ExtensionIdentifier[]): Promise<void> {
++		if (this._isLazyOnActivation) {
++			// launched by the first activation of one of its extensions
++			this._pendingExtensions = new ExtensionHostExtensions(extensionRegistryVersionId, allExtensions, myExtensions);
++			this._startCalled.open();
++			return;
++		}
+ 		if (myExtensions.length > 0) {
+ 			// there are actual extensions, so let's launch the extension host (auto-start)
+ 			const actual = this._createActual(`contains ${myExtensions.length} extension(s): ${myExtensions.map(extId => extId.value)}.`);
+diff --git a/src/vs/workbench/services/extensions/common/remoteExtensionHost.ts b/src/vs/workbench/services/extensions/common/remoteExtensionHost.ts
+index 13181208d43d2f007ed9331aef311a960594b3f4..ef5d55d21c1a8c73db7e547cf57ff11bc5450fec 100644
+--- a/src/vs/workbench/services/extensions/common/remoteExtensionHost.ts
++++ b/src/vs/workbench/services/extensions/common/remoteExtensionHost.ts
+@@ -28,6 +28,7 @@ import { parseExtensionDevOptions } from './extensionDevOptions.js';
+ import { IExtensionHostInitData, MessageType, UIKind, createMessageOfType, isMessageOfType } from './extensionHostProtocol.js';
+ import { RemoteRunningLocation } from './extensionRunningLocation.js';
+ import { ExtensionHostExtensions, ExtensionHostStartup, IExtensionHost } from './extensions.js';
++import { parseWebPodAuthority } from '../../webcode/common/webcodeOptions.js';
+ 
+ export interface IRemoteExtensionHostInitData {
+ 	readonly os: platform.OperatingSystem;
+@@ -50,7 +51,7 @@ export class RemoteExtensionHost extends Disposable implements IExtensionHost {
+ 	public readonly pid = null;
+ 	public readonly remoteAuthority: string;
+ 	public remoteOS: platform.OperatingSystem | undefined;
+-	public readonly startup = ExtensionHostStartup.EagerAutoStart;
++	public readonly startup: ExtensionHostStartup.EagerAutoStart | ExtensionHostStartup.LazyOnActivation;
+ 	public extensions: ExtensionHostExtensions | null = null;
+ 
+ 	private _onExit: Emitter<[number, string | null]> = this._register(new Emitter<[number, string | null]>());
+@@ -79,6 +80,8 @@ export class RemoteExtensionHost extends Disposable implements IExtensionHost {
+ 		@IDefaultLogLevelsService private readonly _defaultLogLevelsService: IDefaultLogLevelsService,
+ 	) {
+ 		super();
++		// WebCode: a pod's Node extension host starts when one of its extensions is activated.
++		this.startup = parseWebPodAuthority(this._initDataProvider.remoteAuthority) !== undefined ? ExtensionHostStartup.LazyOnActivation : ExtensionHostStartup.EagerAutoStart;
+ 		this.remoteAuthority = this._initDataProvider.remoteAuthority;
+ 		this._protocol = null;
+ 		this._hasLostConnection = false;
+@@ -261,7 +264,7 @@ export class RemoteExtensionHost extends Disposable implements IExtensionHost {
+ 			logLevel: this._logService.getLevel(),
+ 			loggers: [...this._loggerService.getRegisteredLoggers()],
+ 			logsLocation: remoteInitData.extensionHostLogsPath,
+-			autoStart: (this.startup === ExtensionHostStartup.EagerAutoStart),
++			autoStart: (this.startup === ExtensionHostStartup.EagerAutoStart || this.startup === ExtensionHostStartup.LazyOnActivation),
+ 			uiKind: platform.isWeb ? UIKind.Web : UIKind.Desktop
+ 		};
+ 	}

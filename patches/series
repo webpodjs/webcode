@@ -7,3 +7,4 @@ server-extension-host-named-pipe.diff
 web-extension-host-first.diff
 web-extension-host-remote-files.diff
 webview-image-proxy.diff
+lazy-remote-extension-host.diff
