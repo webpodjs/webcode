@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { configurationDefaults, entries, extensionKind, markdown, missingTools } from "./compat.mjs";
+import { apiProposals, configurationDefaults, entries, extensionKind, markdown, missingTools } from "./compat.mjs";
 import { isEsm, relevant, zipNames } from "./compat-scan.mjs";
 
 const e = (id, entryPoints, location, extra = {}) => ({ id, entryPoints, location, reason: "r", ...extra });
@@ -57,4 +57,10 @@ test("scan: ES modules, files for other platforms, zip listing", () => {
   const eocd = Buffer.alloc(22); eocd.writeUInt32LE(0x06054b50, 0); eocd.writeUInt16LE(1, 10); eocd.writeUInt32LE(46 + name.length, 12); eocd.writeUInt32LE(cdOffset, 16);
   const zip = Buffer.concat([local, name, data, central, name, eocd]);
   assert.deepEqual(zipNames(zip).names.map((n) => n.name), ["extension/a.txt"]);
+});
+
+test("apiProposals: per extension, sorted; versions refused", () => {
+  const list = entries({ extensions: [e("a.b", ["main"], "host", { apiProposals: ["z", "a"] }), e("c.d", [], "web")] });
+  assert.deepEqual(apiProposals(list), { "a.b": ["a", "z"] });
+  assert.throws(() => entries({ extensions: [e("a.b", ["main"], "host", { apiProposals: ["x@2"] })] }), /without versions/);
 });

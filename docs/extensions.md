@@ -63,6 +63,16 @@ host, other programs in the guest (emulated, slow). The Node extension host itse
 Exceptions are set in product.json's `extensionKind` (`["workspace", "-web"]`: the Node extension host only),
 generated from the table below. A user can override them with the `remote.extensionKind` setting.
 
+## Proposed APIs
+
+Some extensions use VS Code's proposed APIs (`enabledApiProposals` in their package.json). A built VS Code enables
+them only for the extensions its product.json lists (`extensionEnabledApiProposals`, as Microsoft's and VSCodium's
+builds do); otherwise the extension logs "CANNOT USE these API proposals" and loses those features or fails to
+activate. WebCode lists the proposals of the table's extensions (`apiProposals`, generated into product.json),
+only those that exist in its VS Code release: `node scripts/compat.mjs` fails on a proposal the checkout
+(`lib/vscode`) does not have, which happens when a release finalizes or drops one. Proposed APIs are not stable:
+they change between releases, and an extension that uses them may break on a VS Code update until it is updated.
+
 ## Compatibility table
 
 `compat/extensions.json` is the source (schema: `compat/schema.json`); `node scripts/compat.mjs` writes
@@ -94,7 +104,7 @@ written by hand, from the report.
 | `astro-build.astro-vscode` | main | host | Node only; the language server is JavaScript | The TypeScript plugin needs the Node TypeScript server |  |
 | `bmewburn.vscode-intelephense-client` | main | host | Node only |  |  |
 | `bradlc.vscode-tailwindcss` | main | host | Node only; the language server is JavaScript |  |  |
-| `charliermarsh.ruff` | main | host | Node only | The bundled ruff is a native binary: it runs in the guest (emulated) unless pointed at a WebAssembly ruff; Its bundled ruff lost its executable mode when installed (fixed in WebCode's installer, to retest) | ruff.path set to a WebAssembly ruff launcher |
+| `charliermarsh.ruff` | main | host | Node only | The bundled ruff is a native binary: it runs in the guest (emulated) unless pointed at a WebAssembly ruff | ruff.path set to a WebAssembly ruff launcher |
 | `Codeium.windsurfPyright` | main | host | Node only |  |  |
 | `Continue.continue` | main | host | Node only | Bundled native binaries run in the guest (emulated): bin/napi-v3/linux/x64/libonnxruntime.so.1.14.0, out/node_modules/@vscode/ripgrep/bin/rg; Native Node modules have no host-mode build: bin/napi-v3/linux/x64/onnxruntime_binding.node, out/build/Release/node_sqlite3.node, out/crypt32-x64-DGNGT7PC.node |  |
 | `cweijan.vscode-office` | browser, main | web | Browser entry point |  |  |
@@ -112,7 +122,7 @@ written by hand, from the report.
 | `EricSia.pythonsnippets3` | none | web | Declarative (no code) |  |  |
 | `esbenp.prettier-vscode` | browser, main | host | Reads .prettierrc files and loads Prettier plugins in the Node extension host (its Node entry point is an ES module: webpod 0.3.4 on) |  |  |
 | `GitHub.vscode-github-actions` | browser, main | web | Browser entry point | Debug adapters and debuggees that are native run in the guest (emulated) |  |
-| `GitHub.vscode-pull-request-github` | browser, main | web | Browser entry point | Needs GitHub sign-in (the app's sign-in callback); Uses many proposed APIs and proposed menus, which WebCode does not enable yet |  |
+| `GitHub.vscode-pull-request-github` | browser, main | web | Browser entry point | Needs GitHub sign-in (the app's sign-in callback) |  |
 | `GitLab.gitlab-workflow` | main | host | Node only | Bundled native binaries run in the guest (emulated): assets/language-server/rg/linux-x64/rg, assets/language-server/vendor/seccomp/x64/apply-seccomp |  |
 | `golang.Go` | main | host | Node only | gopls and the go toolchain are native: they run in the guest (emulated), when installed; Its webviews cannot load their files from the pod yet (/vscode-resource requests); Activation failed (to investigate with the go toolchain installed) |  |
 | `Google.gemini-cli-vscode-ide-companion` | main | host | Node only |  |  |
@@ -127,7 +137,7 @@ written by hand, from the report.
 | `magicstack.MagicPython` | none | web | Declarative (no code) | Installing fails: Cannot read properties of null (reading 'replace') (to investigate) |  |
 | `mechatroner.rainbow-csv` | browser, main | web | Browser entry point |  |  |
 | `MermaidChart.vscode-mermaid-chart` | main | host | Node only |  |  |
-| `meta.pyrefly` | main | host | Node only | Uses the proposed API editorHoverVerbosityLevel, which WebCode does not enable yet; Its bundled server lost its executable mode when installed (fixed in WebCode's installer, to retest) |  |
+| `meta.pyrefly` | main | host | Node only | Its bundled server (bin/pyrefly) is a native binary: it runs in the guest (emulated) |  |
 | `ms-azuretools.vscode-containers` | main | host | Node only | Debug adapters and debuggees that are native run in the guest (emulated) |  |
 | `ms-azuretools.vscode-docker` | none | web | Declarative (no code) |  |  |
 | `MS-CEINTL.vscode-language-pack-ja` | none | web | Declarative (no code) |  |  |
@@ -136,10 +146,10 @@ written by hand, from the report.
 | `ms-python.black-formatter` | main | host | Node only |  |  |
 | `ms-python.debugpy` | main | host | Node only | Debug adapters and debuggees that are native run in the guest (emulated); Installing takes over 3 minutes: thousands of files written one by one to the pod's home |  |
 | `ms-python.python` | browser, main | host | The web build only offers basic language features | Python interpreters run in the guest (emulated); The environment locator (python-env-tools) is a native binary that runs in the guest; Installing takes over 3 minutes: thousands of files written one by one to the pod's home, each a round trip to the guest | astral-sh.ty or a WebAssembly build of ty for type checking; charliermarsh.ruff with a WebAssembly ruff |
-| `ms-python.vscode-python-envs` | main | host | Node only | Uses proposed APIs (terminalShellEnv, terminalDataWriteEvent, taskExecutionTerminal), which WebCode does not enable yet |  |
-| `ms-toolsai.jupyter` | browser, main | web | Browser entry point | The web build connects to remote Jupyter servers only; local kernels need Python and ZeroMQ (native) in the guest; Uses many proposed APIs (notebookKernelSource, notebookMessaging...), which WebCode does not enable yet |  |
+| `ms-python.vscode-python-envs` | main | host | Node only |  |  |
+| `ms-toolsai.jupyter` | browser, main | web | Browser entry point | The web build connects to remote Jupyter servers only; local kernels need Python and ZeroMQ (native) in the guest |  |
 | `ms-toolsai.jupyter-keymap` | none | web | Declarative (no code) |  |  |
-| `ms-toolsai.jupyter-renderers` | browser, main | web | Browser entry point | Uses the proposed API contribNotebookStaticPreloads, which WebCode does not enable yet |  |
+| `ms-toolsai.jupyter-renderers` | browser, main | web | Browser entry point |  |  |
 | `ms-toolsai.vscode-jupyter-cell-tags` | browser, main | web | Browser entry point |  |  |
 | `ms-toolsai.vscode-jupyter-slideshow` | browser, main | web | Browser entry point |  |  |
 | `ms-vscode.cmake-tools` | main | host | Node only | Debug adapters and debuggees that are native run in the guest (emulated) |  |
