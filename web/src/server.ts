@@ -132,7 +132,10 @@ async function startServer(pod: Pod, manifest: ServerManifest): Promise<void> {
 /** The server's log folders kept: it makes one per start (<data dir>/data/logs/<start time>), and removes none. */
 const KEEP_LOGS = 3;
 
-/** Removes the server's log folders but the last KEEP_LOGS, in a host process of its own. */
+/**
+ * Removes the server's log folders of earlier starts but the last KEEP_LOGS (the folder of this start comes later, with
+ * its first log), in a host process of its own.
+ */
 async function pruneServerLogs(pod: Pod): Promise<void> {
 	const script = "const fs = require('fs'), path = require('path'), [dir, keep] = process.argv.slice(1);" +
 		"let names; try { names = fs.readdirSync(dir).filter((n) => /^\\d{8}T\\d{6}$/.test(n)).sort(); } catch { process.exit(0); }" +
