@@ -84,6 +84,8 @@ async function main(): Promise<void> {
 		configurationDefaults: {
 			// The build has no Copilot: hide the chat and inline suggestions it would provide.
 			"chat.disableAIFeatures": true,
+			// The secondary side bar is chat's: without it, an empty column (a third of an iPad's width).
+			"workbench.secondarySideBar.defaultVisibility": "hidden",
 			// Without chat, nothing reads its customization files: do not look for them (agents, skills, hooks,
 			// instructions in ~/.copilot, ~/.claude, ~/.agents and the workspace). In the pod's home each look
 			// is a request to the guest, at the moment the pod comes up and the server starts.

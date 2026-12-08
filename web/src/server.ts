@@ -86,12 +86,27 @@ export function serverManifest(): Promise<ServerManifest> | undefined {
 	return trees?.then((t) => t.manifest);
 }
 
-/** Adds the server's read-only tree (after npm's) to the pod's boot options. */
+/**
+ * Phones and tablets, and devices with at most 4 GB of memory (WebPod's own test for its smaller defaults there): see
+ * contributeBootOptions.
+ */
+export function constrainedDevice(nav: Navigator & { deviceMemory?: number; userAgentData?: { mobile?: boolean } } = navigator): boolean {
+	if (typeof nav.deviceMemory === "number" && nav.deviceMemory <= 4) return true;
+	if (nav.userAgentData?.mobile === true) return true;
+	// iPadOS says it is a Mac: touch tells them apart.
+	return /iPhone|iPad|iPod|Android|Mobile/.test(nav.userAgent) || (/Macintosh/.test(nav.userAgent) && nav.maxTouchPoints > 1);
+}
+
+/**
+ * Adds the server's read-only tree (after npm's) to the pod's boot options. On constrained devices no host Worker is
+ * booted ahead (hostExec.pool 0): each idle one holds a booted node, and on an iPhone the page's process is already
+ * close to what the system lets a tab have; a process then starts a little later.
+ */
 export async function contributeBootOptions(options: Record<string, unknown>): Promise<Record<string, unknown>> {
 	trees = loadTrees();
 	const { tree } = await trees;
 	const hostExec = (options.hostExec ?? {}) as Record<string, unknown>;
-	return { ...options, hostExec: { ...hostExec, tree } };
+	return { ...options, hostExec: { ...(constrainedDevice() ? { pool: 0, poolBurst: 0 } : {}), ...hostExec, tree } };
 }
 
 /** Starts the server as a host process: resolves once it listens. */
