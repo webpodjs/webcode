@@ -5,7 +5,8 @@
 // Opening a project from the page's URL: ?repo=<git repository> (?ref=) clones it into the pod's workspace, ?template=<name>
 // creates a project from a template; the workbench opens its folder (the workbench's side does the work:
 // src/vs/workbench/contrib/webcode/browser/webcodeOpenFromUrl.ts). Both are one-shot: the page's URL becomes the
-// folder's (?folder=), so a reload opens the folder as it is.
+// folder's (?folder=), so a reload opens the folder as it is. Such folders, and the ones in them, open under Workspace
+// Trust whenever they are opened: in Restricted Mode until the user trusts them (the workbench keeps that answer).
 
 /** What the workbench does: `options.webcode.openFromUrl`. */
 export type OpenFromUrl =
@@ -68,4 +69,29 @@ export function urlWithFolder(current: URL, folder: string): string {
 	for (const key of ["repo", "ref", "template", "name"]) url.searchParams.delete(key);
 	url.searchParams.set("folder", folder);
 	return url.href;
+}
+
+/** The folders of each pod that came from a URL (localStorage: pod id to folders). */
+const FROM_URL = "webcode.openedFromUrl";
+
+function foldersFromUrl(): Record<string, string[]> {
+	try {
+		return JSON.parse(localStorage.getItem(FROM_URL) ?? "{}") ?? {};
+	} catch {
+		return {};
+	}
+}
+
+/** Remembers that the folder `dir` of the pod `podId` came from a URL. */
+export function rememberFromUrl(podId: string, dir: string): void {
+	const all = foldersFromUrl();
+	if (!(all[podId] ?? []).includes(dir)) {
+		all[podId] = [...(all[podId] ?? []), dir];
+		localStorage.setItem(FROM_URL, JSON.stringify(all));
+	}
+}
+
+/** Whether the folder `folder` of the pod `podId` came from a URL, or is in one that did. */
+export function isFromUrl(podId: string, folder: string): boolean {
+	return (foldersFromUrl()[podId] ?? []).some((dir) => folder === dir || folder.startsWith(dir + "/"));
 }

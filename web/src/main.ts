@@ -15,7 +15,7 @@ import { contributeToolsBootOptions } from "./tools";
 import { contributeNetworkBootOptions } from "./network";
 import { holdPod } from "./tabs";
 import { createWorkspaceProvider } from "./workspace";
-import { openFromUrl, urlWithFolder } from "./openFromUrl";
+import { isFromUrl, openFromUrl, rememberFromUrl, urlWithFolder } from "./openFromUrl";
 import type { ConstructionOptions, WorkbenchModule } from "./workbench";
 
 const VSCODE = new URL(__WEBCODE_VSCODE_PATH__, document.baseURI).href;
@@ -32,6 +32,7 @@ const tab = podParam !== "off" ? await holdPod(podId) : undefined;
 // reload opens it as it is (the workbench clones or creates it: openFromUrl.ts).
 const project = podParam !== "off" ? openFromUrl(params, WORKSPACE_ROOT) : undefined;
 if (project) {
+	rememberFromUrl(podId, project.dir);
 	history.replaceState(history.state, "", urlWithFolder(new URL(location.href), project.folder));
 	params.set("folder", project.folder);
 }
@@ -84,6 +85,9 @@ async function main(): Promise<void> {
 	// Terminals start in the folder the workbench opened.
 	const opened = workspaceProvider.workspace && "folderUri" in workspaceProvider.workspace ? (workspaceProvider.workspace.folderUri as { path: string }).path : WORKSPACE_ROOT;
 	const serverFiles = pod ? serverTreeFiles() : undefined;
+	// A folder that came from a URL (openFromUrl.ts) is under Workspace Trust: Restricted Mode, without the startup
+	// prompt (its files may not be there yet), until the user trusts it. Other folders as before: trusted.
+	const trustRequired = remoteAuthority !== undefined && isFromUrl(podId, opened);
 	// The project's folder exists before the workbench reads it (the workbench's pod is this one): it is filled in later.
 	const workbenchPod = pod && project ? pod.then(async (p) => { await p.fs.mkdir(project.folder, { recursive: true }).catch(() => {}); return p; }) : pod;
 	if (import.meta.env.DEV) (globalThis as { webcodeServerFiles?: unknown }).webcodeServerFiles = serverFiles;
@@ -95,6 +99,7 @@ async function main(): Promise<void> {
 		webSocketFactory,
 		remoteResourceProvider: remoteAuthority ? await remoteResourceProvider : undefined,
 		workspaceProvider,
+		enableWorkspaceTrust: trustRequired,
 		productConfiguration: { ...sources?.product, ...extensions.productConfiguration },
 		configurationDefaults: {
 			// The build has no Copilot: hide the chat and inline suggestions it would provide.
@@ -117,6 +122,7 @@ async function main(): Promise<void> {
 			"chat.useHooks": false,
 			"chat.useClaudeHooks": false,
 			"github.copilot.chat.codeGeneration.useInstructionFiles": false,
+			...(trustRequired ? { "security.workspace.trust.startupPrompt": "never" } : {}),
 			...extensions.configurationDefaults,
 		},
 		// Read by the workbench's IWebCodeService (src/vs/workbench/services/webcode).

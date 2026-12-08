@@ -12,6 +12,7 @@ import { ILogService } from '../../../../platform/log/common/log.js';
 import { INotificationService, Severity } from '../../../../platform/notification/common/notification.js';
 import { IProgress, IProgressService, IProgressStep, ProgressLocation } from '../../../../platform/progress/common/progress.js';
 import { Registry } from '../../../../platform/registry/common/platform.js';
+import { IWorkspaceTrustManagementService, IWorkspaceTrustRequestService } from '../../../../platform/workspace/common/workspaceTrust.js';
 import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
 import { IAuthenticationService } from '../../../services/authentication/common/authentication.js';
 import { IBrowserWorkbenchEnvironmentService } from '../../../services/environment/browser/environmentService.js';
@@ -136,6 +137,8 @@ class WebCodeOpenFromUrlContribution extends Disposable implements IWorkbenchCon
 		@ITerminalService private readonly terminalService: ITerminalService,
 		@IConfigurationService private readonly configurationService: IConfigurationService,
 		@ILogService private readonly logService: ILogService,
+		@IWorkspaceTrustManagementService private readonly workspaceTrustManagementService: IWorkspaceTrustManagementService,
+		@IWorkspaceTrustRequestService private readonly workspaceTrustRequestService: IWorkspaceTrustRequestService,
 	) {
 		super();
 		const options = getWebCodeOptions(environmentService.options);
@@ -313,7 +316,11 @@ class WebCodeOpenFromUrlContribution extends Disposable implements IWorkbenchCon
 		return true;
 	}
 
-	/** Offers to install the project's dependencies, and to run its dev script, in a terminal of its folder. */
+	/**
+	 * Offers to install the project's dependencies, and to run its dev script, in a terminal of its folder. Installing
+	 * runs the project's install scripts, and its dev script is its code: in a folder under Workspace Trust (the page
+	 * turns it on for folders from a URL), only once the user trusts it.
+	 */
 	private async offerToStart(pod: IWebPod, project: IWebCodeOpenFromUrl, authority: string): Promise<void> {
 		const manifest = await pod.fs.readFile(project.folder + '/package.json').then(b => JSON.parse(new TextDecoder().decode(b)) as { scripts?: Record<string, string> }, () => undefined);
 		const setting = this.configurationService.getValue<string>(INSTALL) ?? 'prompt';
@@ -324,16 +331,22 @@ class WebCodeOpenFromUrlContribution extends Disposable implements IWorkbenchCon
 		const install = files.has('pnpm-lock.yaml') ? 'pnpm install' : files.has('yarn.lock') ? 'yarn install' : 'npm install';
 		const dev = manifest.scripts?.dev ? (install.startsWith('npm') ? 'npm run dev' : install.split(' ')[0] + ' dev') : undefined;
 		const name = project.folder.split('/').pop();
+		await this.workspaceTrustManagementService.workspaceTrustInitialized;
+		const trust = async () => this.workspaceTrustManagementService.isWorkspaceTrusted()
+			|| !!await this.workspaceTrustRequestService.requestWorkspaceTrust({ message: localize('webcode.start.trust', "Installing {0}'s dependencies runs its install scripts, and its dev script is its own code. Trust its authors to run them.", name) });
 		let terminal: ITerminalInstance | undefined;
 		// One terminal: a command sent while the one before runs waits for it, as typed ahead.
 		const send = async (commands: string[]) => {
+			if (!await trust()) {
+				return;
+			}
 			if (!terminal || terminal.isDisposed) {
 				terminal = await this.terminalService.createTerminal({ cwd: URI.from({ scheme: 'vscode-remote', authority, path: project.folder }) });
 			}
 			await this.terminalService.revealTerminal(terminal);
 			await terminal.sendText(commands.join(' && '), true);
 		};
-		if (setting === 'auto') {
+		if (setting === 'auto' && this.workspaceTrustManagementService.isWorkspaceTrusted()) {
 			await send([install]);
 			if (dev) {
 				this.notificationService.prompt(Severity.Info, localize('webcode.start.devPrompt', "{0}'s dependencies are being installed. Run {1} once they are?", name, dev), [

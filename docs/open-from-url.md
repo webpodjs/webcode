@@ -16,7 +16,7 @@
 
 ## What happens
 
-1. The page (`web/src/openFromUrl.ts`) replaces `?repo=`, `?ref=`, `?template=` and `?name=` with `?folder=<the project's folder>` (`history.replaceState`): a reload, a bookmark or the recently opened list open the folder as it is, without cloning again. It makes the folder in the pod before the workbench reads it, so the workbench opens it from the start and its files come in as they are written.
+1. The page (`web/src/openFromUrl.ts`) replaces `?repo=`, `?ref=`, `?template=` and `?name=` with `?folder=<the project's folder>` (`history.replaceState`): a reload, a bookmark or the recently opened list open the folder as it is, without cloning again. It makes the folder in the pod before the workbench reads it, so the workbench opens it from the start (in Restricted Mode: "Workspace Trust" below) and its files come in as they are written.
 2. The workbench (`src/vs/workbench/contrib/webcode/browser/webcodeOpenFromUrl.ts`) clones the repository with WebPod's WebAssembly git ([git.md](git.md)), `GIT_TERMINAL_PROMPT=0`, in a notification with git's progress:
    - the default branch, a branch or a tag: `git clone --depth 1 --progress [--branch <ref>] -- <url> <folder>`;
    - a folder of the repository: git clones into empty folders only, and the page has made the one opened: the clone goes next to it (`/workspace/.<name>.clone`) with `--no-checkout`, its `.git` moves into the project's folder, and `git checkout` fills it;
@@ -25,14 +25,21 @@
 
    The notification's Cancel stops git; a clone that fails or is cancelled leaves an empty folder (the workbench removes what git left), and opening the same URL again starts over.
 3. A template: `npx --yes create-vite@9.4.0 <name> --template <template> --no-interactive --no-immediate` in `/workspace`, its version fixed in the workbench's `TEMPLATES` table: `vite-vanilla`, `vite-vue`, `vite-react`, `vite-preact`, `vite-lit`, `vite-svelte`, `vite-solid`, `vite-qwik`, each with a `-ts` variant. npm's registry is reached by the pod's network directly (it sends CORS headers). A folder with files in it already is opened as it is.
-4. Once the folder has its files, if it has a `package.json`: a notification offers to install its dependencies (`npm install`; `pnpm install` with a `pnpm-lock.yaml`, `yarn install` with a `yarn.lock`) and, if it has a `dev` script, to install them and run it, in a terminal of the folder. The dev server's port is forwarded as any other (its preview in the Ports view).
+4. Once the folder has its files, if it has a `package.json`: a notification offers to install its dependencies (`npm install`; `pnpm install` with a `pnpm-lock.yaml`, `yarn install` with a `yarn.lock`) and, if it has a `dev` script, to install them and run it, in a terminal of the folder, once the user trusts the folder. The dev server's port is forwarded as any other (its preview in the Ports view).
 
-Settings: `webcode.openFromUrl.installDependencies`: `prompt` (the default: the notification above), `auto` (install right away, then offer to run the `dev` script in the same terminal, after the install), `never`.
+Settings: `webcode.openFromUrl.installDependencies`: `prompt` (the default: the notification above), `auto` (install right away in a trusted folder, then offer to run the `dev` script in the same terminal, after the install), `never`.
 
 ## Private repositories
 
 When an anonymous clone from GitHub fails for want of credentials (GitHub answers 401 for a private repository, as for one that does not exist), a notification offers to sign in with GitHub; the clone is tried again with the token of the workbench's GitHub sign-in (the `repo` scope; the device code flow) as an `http.<url>.extraHeader` on git's command lines (`-c`, which git's own children, its remote helper, get in `GIT_CONFIG_PARAMETERS`): it is not written into the clone's `.git/config`. Later fetches and pushes ask for credentials through the git extension as usual ([git.md](git.md), "Credentials"). Other hosts: a clone that needs credentials fails with git's message; clone such a repository with Source Control's "Clone Repository", which asks for them.
 
-## What a link can do
+## Workspace Trust
 
-A link with `?repo=` or `?template=` makes a folder in the pod and opens it; nothing of the project runs until the user chooses to (installing its dependencies runs its install scripts; its `dev` script is its code), unless `webcode.openFromUrl.installDependencies` is `auto`. It does not replace or change a folder with files in it. Workspace Trust is off in WebCode (the page does not set `enableWorkspaceTrust`): a repository opened so is trusted as any folder of the pod, its `.vscode/settings.json` included.
+A repository's files can be code that runs as soon as an extension reads them (an ESLint or Prettier configuration in JavaScript), and the pod has the user's other projects and credentials. So the folders that came from a URL are under Workspace Trust whenever they are opened: the page keeps them per pod in localStorage (`webcode.openedFromUrl`) and sets `enableWorkspaceTrust` when the folder it opens is one of them or in one.
+
+- The workbench opens such a folder in Restricted Mode until the user trusts it, from the Restricted Mode banner, the status bar, or the trust prompt that Install shows. The workbench keeps the answer. There is no startup prompt (`security.workspace.trust.startupPrompt`: `never`), since the files may not be there yet.
+- In Restricted Mode, extensions that need trust do not run, nor do tasks or debugging.
+- Install and "Install and run" ask for trust first. `auto` installs right away only in a trusted folder; otherwise it shows the notification, as `prompt` does.
+- Other folders are as before: Workspace Trust is off for them, and they are trusted. That includes a folder that has a cloned repository in it (`/workspace`), and so that repository's files when they are opened from there. Open the project's own folder to have it in Restricted Mode.
+
+A link with `?repo=` or `?template=` makes a folder in the pod and opens it. Nothing of the project runs until the user trusts it and chooses to: installing its dependencies runs its install scripts, and its `dev` script is its own code. The link does not replace or change a folder that already has files in it.
