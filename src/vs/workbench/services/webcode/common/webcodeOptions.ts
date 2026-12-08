@@ -1,3 +1,10 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) WebCode contributors. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+import type { IWebCodeRemoteEnvironmentOptions } from './webcodeRemoteEnvironment.js';
+
 /**
  * The subset of a WebPod `Pod` (from `@webpodjs/sdk`) the workbench uses. The workbench does
  * not depend on the SDK package: the embedder page boots the pod and passes it in. Add the members
@@ -5,6 +12,77 @@
  */
 export interface IWebPod {
 	readonly id: string;
+	readonly fs: IWebPodFs;
+	readonly net: IWebPodNet;
+	spawn(command: string, args?: string[], options?: IWebPodSpawnOptions): IWebPodProcess;
+}
+
+export type WebPodFileType = 'file' | 'dir' | 'symlink' | 'other';
+
+export interface IWebPodStat {
+	readonly type: WebPodFileType;
+	readonly size: number;
+	readonly mode: number;
+	/** Milliseconds since the epoch. */
+	readonly mtime: number;
+}
+
+export interface IWebPodDirEntry {
+	readonly name: string;
+	readonly type: WebPodFileType;
+}
+
+export interface IWebPodFsEvent {
+	/** `overflow`: events were lost below `path`. */
+	readonly type: 'create' | 'modify' | 'delete' | 'overflow';
+	readonly path: string;
+}
+
+/** `pod.fs`: the guest's files, by absolute guest paths. */
+export interface IWebPodFs {
+	readFile(path: string): Promise<Uint8Array>;
+	createReadStream(path: string): ReadableStream<Uint8Array>;
+	writeFile(path: string, data: Uint8Array | string, options?: { mode?: number; durable?: boolean }): Promise<void>;
+	readdir(path: string): Promise<IWebPodDirEntry[]>;
+	mkdir(path: string, options?: { recursive?: boolean; mode?: number }): Promise<void>;
+	rm(path: string, options?: { recursive?: boolean; force?: boolean }): Promise<void>;
+	stat(path: string): Promise<IWebPodStat>;
+	lstat(path: string): Promise<IWebPodStat>;
+	rename(from: string, to: string): Promise<void>;
+	readlink(path: string): Promise<string>;
+	watch(path: string, listener: (events: IWebPodFsEvent[]) => void, options?: { recursive?: boolean }): Promise<{ close(): Promise<void> }>;
+}
+
+export type WebPodSignal = 'SIGHUP' | 'SIGINT' | 'SIGQUIT' | 'SIGKILL' | 'SIGUSR1' | 'SIGUSR2' | 'SIGTERM' | 'SIGCONT' | 'SIGSTOP' | 'SIGTSTP' | 'SIGWINCH';
+
+export interface IWebPodSpawnOptions {
+	cwd?: string;
+	env?: Record<string, string>;
+	pty?: boolean | { cols: number; rows: number };
+	stdin?: Uint8Array | string;
+	outputBuffer?: number;
+}
+
+export interface IWebPodExitStatus {
+	readonly code: number | null;
+	readonly signal: WebPodSignal | null;
+}
+
+export interface IWebPodProcess {
+	readonly pid: Promise<number>;
+	readonly stdin: WritableStream<Uint8Array>;
+	readonly stdout: ReadableStream<Uint8Array>;
+	readonly stderr: ReadableStream<Uint8Array>;
+	readonly exit: Promise<IWebPodExitStatus>;
+	kill(signal?: WebPodSignal): Promise<void>;
+	resize(size: { cols: number; rows: number }): Promise<void>;
+	readonly runner?: 'guest' | 'host';
+}
+
+/** `pod.net`. */
+export interface IWebPodNet {
+	/** A URL that serves the guest's port `port` (a preview, on an origin of its own). */
+	expose(port: number): Promise<string>;
 }
 
 /**
@@ -17,7 +95,25 @@ export interface IWebCodeOptions {
 	readonly podId: string;
 	/** The workspace folder, an absolute path in the pod (for example `/workspace`). */
 	readonly workspaceRoot: string;
+	/** The shell of terminals. Default `/bin/sh -l`. */
+	readonly shell?: { readonly path: string; readonly args?: readonly string[] };
+	/** Environment of terminals, over the image's. */
+	readonly env?: Readonly<Record<string, string>>;
+	/**
+	 * How search starts ripgrep in the pod: `command` with `args` before ripgrep's own. Default
+	 * {@link DEFAULT_RIPGREP_COMMAND}.
+	 */
+	readonly ripgrep?: { readonly command: string; readonly args?: readonly string[] };
+	/** Where the pod's remote server keeps its data; the page starts the server with the same folders. */
+	readonly remoteEnvironment?: IWebCodeRemoteEnvironmentOptions;
 }
+
+/**
+ * ripgrep as WebPod's tool package (`wpm install rg`) through host node: its launcher run by
+ * `node` is a host process that runs ripgrep's WebAssembly on the host. (`pod.spawn('rg')` would
+ * start the launcher in the guest first.) Change it once `pod.spawn` runs tool packages on the host.
+ */
+export const DEFAULT_RIPGREP_COMMAND = { command: 'node', args: ['/root/.webpod/bin/rg'] };
 
 export const WEBPOD_AUTHORITY_PREFIX = 'webpod+';
 
@@ -28,4 +124,10 @@ export function webPodAuthority(podId: string): string {
 /** The pod id of a `webpod+<podId>` authority, or undefined for any other authority. */
 export function parseWebPodAuthority(authority: string | undefined): string | undefined {
 	return authority?.startsWith(WEBPOD_AUTHORITY_PREFIX) ? authority.slice(WEBPOD_AUTHORITY_PREFIX.length) : undefined;
+}
+
+/** `options.webcode` of the workbench's construction options, when the page gave a pod. */
+export function getWebCodeOptions(options: object | undefined): IWebCodeOptions | undefined {
+	const webcode = (options as { webcode?: IWebCodeOptions } | undefined)?.webcode;
+	return webcode?.pod && typeof webcode.podId === 'string' ? webcode : undefined;
 }

@@ -61,6 +61,23 @@ Options: `--no-apply` keeps `lib/vscode` as it is (for work in progress there), 
 
 It needs a build of the bundle once (`node scripts/build.mjs prepare install web`): the web extensions, icons and `product.json` come from there. The page loads about 2 times slower than with the bundle (thousands of modules) and has English messages only.
 
+## Tests
+
+Unit tests of overlay code go next to it in `test/common` (`src/vs/workbench/services/webcode/test/common`, `src/vs/workbench/contrib/webcode/test/common`) and run with VS Code's Node test runner, against a fake pod (`services/webcode/test/common/fakeWebPod.ts`):
+
+```sh
+node scripts/vscode.mjs sync
+cd lib/vscode
+node build/next/index.ts transpile
+node node_modules/mocha/bin/mocha.js test/unit/node/index.ts --delay --ui=tdd --exit \
+  --run src/vs/workbench/services/webcode/test/common/webPodFileSystemProvider.test.ts \
+  --run src/vs/workbench/services/webcode/test/common/webcodeRemoteEnvironment.test.ts \
+  --run src/vs/workbench/contrib/webcode/test/common/webPodSearch.test.ts \
+  --run src/vs/workbench/contrib/webcode/test/common/webPodTerminalAndPorts.test.ts
+```
+
+Type-check with `node_modules/.bin/tsc -p src/tsconfig.json --noEmit` in `lib/vscode`.
+
 ## Moving to another VS Code release
 
 ```sh

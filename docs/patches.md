@@ -13,3 +13,6 @@ Rules:
 |---|---|
 | `webcode-contributions` | imports WebCode's workbench contributions (`vs/workbench/contrib/webcode/browser/webcode.contribution`) into the web workbench |
 | `no-copilot` | leaves the built-in Copilot extension and the Copilot runtime's (native) platform packages out of the server build |
+| `webcode-pod-remote-services` | with a pod, registers the pod's file system for `vscode-remote` and the remote agent whose environment the page knows, in place of the server's |
+| `webcode-search-in-page` | the remote Node extension host does not register ripgrep search for `webpod+` authorities |
+| `webcode-terminal-backend` | the server's terminal backend is not registered when a backend for its authority exists |

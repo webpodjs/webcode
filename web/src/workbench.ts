@@ -18,6 +18,18 @@ export interface WorkspaceProvider {
 /** A socket of the remote connection: what the workbench's ISocketFactory returns. */
 export type WebSocketFactory = { create(url: string, debugLabel: string): unknown };
 
+/** A request of the workbench for a remote resource (IRemoteResourceRequest). */
+export interface RemoteResourceRequest {
+	uri: UriComponents;
+	respondWith(statusCode: number, body: Uint8Array, headers: Record<string, string>): void;
+}
+
+/** IRemoteResourceProvider: where the workbench's remote resource requests arrive. */
+export interface RemoteResourceProvider {
+	readonly path: string;
+	onDidReceiveRequest(listener: (request: RemoteResourceRequest) => void): { dispose(): void };
+}
+
 export interface ConstructionOptions {
 	remoteAuthority?: string;
 	webSocketFactory?: WebSocketFactory;
@@ -25,6 +37,7 @@ export interface ConstructionOptions {
 	webviewEndpoint?: string;
 	configurationDefaults?: Record<string, unknown>;
 	productConfiguration?: Record<string, unknown>;
+	remoteResourceProvider?: RemoteResourceProvider;
 	[key: string]: unknown;
 }
 
