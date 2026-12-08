@@ -9,6 +9,7 @@ import { contributeRemoteServicesBootOptions } from "./remoteServices";
 import { SERVER_APP_ROOT, contributeBootOptions, createWebSocketFactory } from "./server";
 import { authOptions } from "./auth";
 import { extensionOptions } from "./extensions";
+import { serverTreeFiles } from "./serverFiles";
 import { contributeToolsBootOptions } from "./tools";
 import { contributeNetworkBootOptions } from "./network";
 import { holdPod } from "./tabs";
@@ -72,6 +73,8 @@ async function main(): Promise<void> {
 		: { workspace: undefined, trusted: true, open: async () => false };
 	// Terminals start in the folder the workbench opened.
 	const opened = workspaceProvider.workspace && "folderUri" in workspaceProvider.workspace ? (workspaceProvider.workspace.folderUri as { path: string }).path : WORKSPACE_ROOT;
+	const serverFiles = pod ? serverTreeFiles() : undefined;
+	if (import.meta.env.DEV) (globalThis as { webcodeServerFiles?: unknown }).webcodeServerFiles = serverFiles;
 	const options: ConstructionOptions = {
 		...authOptions(workbench),
 		webviewEndpoint: extensions.webviewEndpoint,
@@ -105,7 +108,7 @@ async function main(): Promise<void> {
 			...extensions.configurationDefaults,
 		},
 		// Read by the workbench's IWebCodeService (src/vs/workbench/services/webcode).
-		webcode: pod ? { pod, podId, workspaceRoot: opened, remoteEnvironment: { appRoot: SERVER_APP_ROOT } } : undefined,
+		webcode: pod ? { pod, podId, workspaceRoot: opened, readOnlyTrees: serverFiles ? [serverFiles] : [], remoteEnvironment: { appRoot: SERVER_APP_ROOT } } : undefined,
 	};
 	workbench.create(document.body, options);
 }

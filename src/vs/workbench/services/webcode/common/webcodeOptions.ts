@@ -103,6 +103,21 @@ export interface IWebPodNet {
 }
 
 /**
+ * Files of the pod that `pod.fs` does not see: a read-only tree of host processes (the server's, at its
+ * prefix), which the page reads itself. Paths are absolute; errors carry the errno names of `pod.fs`.
+ */
+export interface IWebCodeReadOnlyTree {
+	/** Where it is mounted, `/opt/webcode-server`: this path and the ones below it are the tree's. */
+	readonly root: string;
+	/** Follows links. */
+	stat(path: string): Promise<IWebPodStat>;
+	lstat(path: string): Promise<IWebPodStat>;
+	readdir(path: string): Promise<IWebPodDirEntry[]>;
+	readFile(path: string): Promise<Uint8Array>;
+	readlink(path: string): Promise<string>;
+}
+
+/**
  * What the embedder page passes to the workbench as `IWorkbenchConstructionOptions.webcode`.
  */
 export interface IWebCodeOptions {
@@ -121,6 +136,8 @@ export interface IWebCodeOptions {
 	 * {@link DEFAULT_RIPGREP_COMMAND}.
 	 */
 	readonly ripgrep?: { readonly command: string; readonly args?: readonly string[] };
+	/** Read-only trees of host processes that the workbench reads from the page (the server's files). */
+	readonly readOnlyTrees?: readonly IWebCodeReadOnlyTree[];
 	/** Where the pod's remote server keeps its data; the page starts the server with the same folders. */
 	readonly remoteEnvironment?: IWebCodeRemoteEnvironmentOptions;
 }

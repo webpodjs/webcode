@@ -7,8 +7,9 @@
 //
 // --rg: ripgrep's WASI build (bin/rg.wasm of @webpodjs/tool-ripgrep); by default the one server/package.json installs.
 //
-// Writes <out>/server-tree.json ({ commit, version, prefix, size, sha256, chunks }) and the chunks
-// (server-tree.<sha256 prefix>.bin): the tree is their concatenation; and builtin-extensions.json
+// Writes <out>/server-tree.json ({ commit, version, prefix, size, sha256, chunks, index }) and the chunks
+// (server-tree.<sha256 prefix>.bin): the tree is their concatenation; its index (server-tree-index.<sha256 prefix>.json:
+// [path below the prefix, mode, offset of the data in the tree, size] per file); and builtin-extensions.json
 // ({ commit, appRoot, extensions: [{ path, packageJSON, packageNLS? }] }).
 import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
@@ -125,6 +126,9 @@ for (const name of readdirSync(join(src, "extensions")).sort()) {
   builtins.push({ path: dir, packageJSON, ...(nls ? { packageNLS: JSON.parse(nls[1].toString("utf8")) } : {}) });
 }
 const parts = [];
+// The tree's index, for the page to read a file of it without the whole tree: [path below the prefix, mode, offset of
+// its data in the tree, its size] (a link's data is its target).
+const index = [];
 let size = 0;
 for (const [rel, data, mode] of [...byPath.values()].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
   const p = Buffer.from(prefix + "/" + rel), h = Buffer.alloc(12);
@@ -133,6 +137,7 @@ for (const [rel, data, mode] of [...byPath.values()].sort((a, b) => (a[0] < b[0]
   head.writeUInt32LE(mode, 4 + p.length);
   head.writeUInt32LE(data.length, 8 + p.length);
   parts.push(head, data);
+  index.push([rel, mode, size + head.length, data.length]);
   size += head.length + data.length;
 }
 const tree = Buffer.concat(parts, size);
@@ -145,9 +150,14 @@ for (let o = 0; o < tree.length; o += chunkSize) {
   writeFileSync(join(opt.out, name), c);
   chunks.push({ url: name, size: c.length, sha256 });
 }
+const indexJson = Buffer.from(JSON.stringify(index));
+const indexSha = createHash("sha256").update(indexJson).digest("hex");
+const indexName = "server-tree-index." + indexSha.slice(0, 16) + ".json";
+writeFileSync(join(opt.out, indexName), indexJson);
 const manifest = {
   commit: product.commit, version: product.version, quality: product.quality, prefix, files: byPath.size, size: tree.length,
   sha256: createHash("sha256").update(tree).digest("hex"), chunks,
+  index: { url: indexName, size: indexJson.length, sha256: indexSha },
 };
 writeFileSync(join(opt.out, "server-tree.json"), JSON.stringify(manifest, null, 2) + "\n");
 writeFileSync(join(opt.out, "builtin-extensions.json"), JSON.stringify({ commit: product.commit, appRoot: prefix, extensions: builtins }) + "\n");

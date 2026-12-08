@@ -12,7 +12,7 @@ import { posix } from '../../../../base/common/path.js';
 import { newWriteableStream, ReadableStreamEvents } from '../../../../base/common/stream.js';
 import { URI } from '../../../../base/common/uri.js';
 import { IFileService, createFileSystemProviderError, FileChangeType, FilePermission, FileSystemProviderCapabilities, FileSystemProviderErrorCode, FileType, IFileChange, IFileDeleteOptions, IFileOverwriteOptions, IFileReadStreamOptions, IFileSystemProviderWithFileReadStreamCapability, IFileSystemProviderWithFileReadWriteCapability, IFileWriteOptions, IStat, IWatchOptions } from '../../../../platform/files/common/files.js';
-import { IWebCodeOptions, IWebPod, IWebPodFsEvent, IWebPodStat, WebPodFileType, webPodAuthority } from './webcodeOptions.js';
+import { IWebCodeOptions, IWebCodeReadOnlyTree, IWebPod, IWebPodDirEntry, IWebPodFs, IWebPodFsEvent, IWebPodStat, WebPodFileType, webPodAuthority } from './webcodeOptions.js';
 
 /** Maps a WebPod error (`WebPodError.code`, an errno name) to the file service's error codes. */
 export function toFileSystemProviderError(error: unknown): Error {
@@ -24,7 +24,8 @@ export function toFileSystemProviderError(error: unknown): Error {
 		case 'ENOTDIR': return createFileSystemProviderError(message, FileSystemProviderErrorCode.FileNotADirectory);
 		case 'EISDIR': return createFileSystemProviderError(message, FileSystemProviderErrorCode.FileIsADirectory);
 		case 'EACCES':
-		case 'EPERM': return createFileSystemProviderError(message, FileSystemProviderErrorCode.NoPermissions);
+		case 'EPERM':
+		case 'EROFS': return createFileSystemProviderError(message, FileSystemProviderErrorCode.NoPermissions);
 		case 'ENOSPC': return createFileSystemProviderError(message, FileSystemProviderErrorCode.FileExceedsStorageQuota);
 		case 'DISPOSED':
 		case 'ENGINE_UNAVAILABLE':
@@ -73,14 +74,23 @@ export class WebPodFileSystemProvider extends Disposable implements IFileSystemP
 	private readonly _onDidWatchError = this._register(new Emitter<string>());
 	readonly onDidWatchError = this._onDidWatchError.event;
 
+	private readonly trees: ReadOnlyTreeFs[];
+
 	constructor(
 		private readonly pod: Promise<IWebPod>,
 		private readonly authority: string,
+		readOnlyTrees: readonly IWebCodeReadOnlyTree[] = [],
 	) {
 		super();
+		this.trees = readOnlyTrees.map(t => new ReadOnlyTreeFs(t));
 	}
 
-	private async fs() {
+	/** The files of `path`: a read-only tree's when it is below one, else the pod's. */
+	private async fs(path: string): Promise<IWebPodFs> {
+		const tree = this.trees.find(t => path === t.root || path.startsWith(t.root + '/'));
+		if (tree) {
+			return tree;
+		}
 		try {
 			return (await this.pod).fs;
 		} catch (error) {
@@ -95,7 +105,7 @@ export class WebPodFileSystemProvider extends Disposable implements IFileSystemP
 	// --- stat
 
 	async stat(resource: URI): Promise<IStat> {
-		const fs = await this.fs();
+		const fs = await this.fs(resource.path);
 		const path = resource.path;
 		try {
 			const lstat = await fs.lstat(path);
@@ -126,7 +136,7 @@ export class WebPodFileSystemProvider extends Disposable implements IFileSystemP
 	}
 
 	async readdir(resource: URI): Promise<[string, FileType][]> {
-		const fs = await this.fs();
+		const fs = await this.fs(resource.path);
 		try {
 			const entries = await fs.readdir(resource.path);
 			return await Promise.all(entries.map(async (entry): Promise<[string, FileType]> => {
@@ -148,7 +158,7 @@ export class WebPodFileSystemProvider extends Disposable implements IFileSystemP
 	// --- read and write
 
 	async readFile(resource: URI): Promise<Uint8Array> {
-		const fs = await this.fs();
+		const fs = await this.fs(resource.path);
 		try {
 			return await fs.readFile(resource.path);
 		} catch (error) {
@@ -168,7 +178,7 @@ export class WebPodFileSystemProvider extends Disposable implements IFileSystemP
 			return all;
 		});
 		(async () => {
-			const fs = await this.fs();
+			const fs = await this.fs(resource.path);
 			const reader = fs.createReadStream(resource.path).getReader();
 			const cancel = token.onCancellationRequested(() => reader.cancel().catch(() => { }));
 			try {
@@ -214,7 +224,7 @@ export class WebPodFileSystemProvider extends Disposable implements IFileSystemP
 	}
 
 	async writeFile(resource: URI, content: Uint8Array, opts: IFileWriteOptions): Promise<void> {
-		const fs = await this.fs();
+		const fs = await this.fs(resource.path);
 		const path = resource.path;
 		try {
 			if (!opts.create || !opts.overwrite) {
@@ -237,7 +247,7 @@ export class WebPodFileSystemProvider extends Disposable implements IFileSystemP
 	}
 
 	private async lstatOrUndefined(path: string): Promise<IWebPodStat | undefined> {
-		const fs = await this.fs();
+		const fs = await this.fs(path);
 		try {
 			return await fs.lstat(path);
 		} catch (error) {
@@ -251,7 +261,7 @@ export class WebPodFileSystemProvider extends Disposable implements IFileSystemP
 	// --- folders and moves
 
 	async mkdir(resource: URI): Promise<void> {
-		const fs = await this.fs();
+		const fs = await this.fs(resource.path);
 		try {
 			await fs.mkdir(resource.path);
 		} catch (error) {
@@ -260,7 +270,7 @@ export class WebPodFileSystemProvider extends Disposable implements IFileSystemP
 	}
 
 	async delete(resource: URI, opts: IFileDeleteOptions): Promise<void> {
-		const fs = await this.fs();
+		const fs = await this.fs(resource.path);
 		try {
 			await fs.rm(resource.path, { recursive: opts.recursive });
 		} catch (error) {
@@ -269,7 +279,10 @@ export class WebPodFileSystemProvider extends Disposable implements IFileSystemP
 	}
 
 	async rename(from: URI, to: URI, opts: IFileOverwriteOptions): Promise<void> {
-		const fs = await this.fs();
+		const fs = await this.fs(from.path);
+		if (fs !== await this.fs(to.path)) {
+			throw createFileSystemProviderError('Cannot move between the pod and a read-only tree', FileSystemProviderErrorCode.NoPermissions);
+		}
 		try {
 			if (from.path !== to.path) {
 				const target = await this.lstatOrUndefined(to.path);
@@ -301,7 +314,7 @@ export class WebPodFileSystemProvider extends Disposable implements IFileSystemP
 		let disposed = false;
 		let watcher: { close(): Promise<void> } | undefined;
 		(async () => {
-			const fs = await this.fs();
+			const fs = await this.fs(request.path);
 			const w = await fs.watch(request.path, events => this.onWatchEvents(request, events), { recursive: request.recursive });
 			if (disposed) {
 				await w.close();
@@ -360,7 +373,7 @@ function isProviderError(error: unknown): boolean {
  */
 export function registerWebPodFileSystemProvider(options: IWebCodeOptions, fileService: IFileService): IDisposable {
 	const disposables = new DisposableStore();
-	const provider = disposables.add(new WebPodFileSystemProvider(options.pod, webPodAuthority(options.podId)));
+	const provider = disposables.add(new WebPodFileSystemProvider(options.pod, webPodAuthority(options.podId), options.readOnlyTrees));
 	const registered = options.pod.then(() => {
 		if (!disposables.isDisposed) {
 			disposables.add(fileService.registerProvider(Schemas.vscodeRemote, provider));
@@ -372,4 +385,46 @@ export function registerWebPodFileSystemProvider(options: IWebCodeOptions, fileS
 		}
 	}));
 	return disposables;
+}
+
+/** A read-only tree as `pod.fs`: what writes gets EROFS, a watch sees no change. */
+class ReadOnlyTreeFs implements IWebPodFs {
+
+	constructor(private readonly tree: IWebCodeReadOnlyTree) { }
+
+	get root(): string {
+		return this.tree.root;
+	}
+
+	private readOnly(path: string): never {
+		throw Object.assign(new Error(`EROFS: ${path} is read-only`), { code: 'EROFS' });
+	}
+
+	readFile(path: string): Promise<Uint8Array> { return this.tree.readFile(path); }
+	readdir(path: string): Promise<IWebPodDirEntry[]> { return this.tree.readdir(path); }
+	stat(path: string): Promise<IWebPodStat> { return this.tree.stat(path); }
+	lstat(path: string): Promise<IWebPodStat> { return this.tree.lstat(path); }
+	readlink(path: string): Promise<string> { return this.tree.readlink(path); }
+
+	createReadStream(path: string): ReadableStream<Uint8Array> {
+		return new ReadableStream<Uint8Array>({
+			start: async controller => {
+				try {
+					controller.enqueue(await this.tree.readFile(path));
+					controller.close();
+				} catch (error) {
+					controller.error(error);
+				}
+			}
+		});
+	}
+
+	async writeFile(path: string): Promise<void> { this.readOnly(path); }
+	async mkdir(path: string): Promise<void> { this.readOnly(path); }
+	async rm(path: string): Promise<void> { this.readOnly(path); }
+	async rename(from: string): Promise<void> { this.readOnly(from); }
+
+	async watch(): Promise<{ close(): Promise<void> }> {
+		return { close: async () => { } };
+	}
 }
