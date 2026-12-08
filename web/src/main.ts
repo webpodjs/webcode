@@ -1,0 +1,69 @@
+// The WebCode page: boots the pod and the web workbench in parallel.
+//
+// Query parameters: ?pod=<id> picks the pod (default "default"); ?pod=off opens the plain web
+// workbench without a pod.
+import type { Pod } from "@webpodjs/sdk";
+import { bootPod } from "virtual:webpod";
+import { contributeBootOptions, createWebSocketFactory } from "./server";
+import type { ConstructionOptions, WorkbenchModule } from "./workbench";
+
+const VSCODE = new URL("vscode/", document.baseURI).href;
+const WORKSPACE_ROOT = "/workspace";
+
+const params = new URL(location.href).searchParams;
+const podParam = params.get("pod");
+const podId = podParam && podParam !== "off" ? podParam : "default";
+
+// The pod first: it boots while the workbench loads.
+let pod: Promise<Pod> | undefined;
+if (podParam !== "off") {
+	pod = bootPod(contributeBootOptions({ image: "node-fast", id: podId, hostExec: { node: true } }));
+	pod.then(
+		(p) => console.info("[webcode] pod " + podId + " ready", p),
+		(e) => console.error("[webcode] pod " + podId + " failed to boot", e),
+	);
+}
+
+function loadCss(href: string): void {
+	const link = document.createElement("link");
+	link.rel = "stylesheet";
+	link.href = href;
+	document.head.appendChild(link);
+}
+
+// Source mode (vscode-sources.ts): the workbench from VS Code's transpiled sources, which load
+// their own CSS and have no message bundle.
+const sources = (globalThis as { __WEBCODE_SOURCES__?: { product: Record<string, unknown> } }).__WEBCODE_SOURCES__;
+
+async function main(): Promise<void> {
+	(globalThis as { _VSCODE_FILE_ROOT?: string })._VSCODE_FILE_ROOT = VSCODE + "out/";
+	if (!sources) {
+		loadCss(VSCODE + "out/vs/workbench/workbench.web.main.internal.css");
+		await import(/* @vite-ignore */ VSCODE + "out/nls.messages.js");
+	}
+	const workbench: WorkbenchModule = await import(/* @vite-ignore */ VSCODE + "out/vs/workbench/workbench.web.main.internal.js");
+
+	const webSocketFactory = pod && createWebSocketFactory(pod);
+	const remoteAuthority = webSocketFactory ? "webpod+" + podId : undefined;
+	const options: ConstructionOptions = {
+		remoteAuthority,
+		webSocketFactory,
+		workspaceProvider: {
+			workspace: remoteAuthority
+				? { folderUri: workbench.URI.from({ scheme: "vscode-remote", authority: remoteAuthority, path: WORKSPACE_ROOT }) }
+				: undefined,
+			trusted: true,
+			open: async () => false,
+		},
+		productConfiguration: sources?.product,
+		configurationDefaults: {
+			// The build has no Copilot: hide the chat and inline suggestions it would provide.
+			"chat.disableAIFeatures": true,
+		},
+		// Read by the workbench's IWebCodeService (src/vs/workbench/services/webcode).
+		webcode: pod ? { pod, podId, workspaceRoot: WORKSPACE_ROOT } : undefined,
+	};
+	workbench.create(document.body, options);
+}
+
+main().catch((e) => console.error("[webcode] the workbench failed to load", e));

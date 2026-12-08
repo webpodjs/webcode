@@ -1,0 +1,8 @@
+node_modules/
+/lib/
+/dist/
+/web/.webpod/
+/web/dist/
+/web/dist-exec/
+*.log
+.DS_Store

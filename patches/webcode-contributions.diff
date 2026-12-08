@@ -1,0 +1,14 @@
+Import WebCode's workbench contributions (src/vs/workbench/contrib/webcode in the overlay) into the web workbench.
+
+diff --git a/src/vs/workbench/workbench.web.main.ts b/src/vs/workbench/workbench.web.main.ts
+index 6002f2d6086c882f59c2c744790fc40fab6aae7b..7e1836d5a9de2bbc8331864ae1926b259303c084 100644
+--- a/src/vs/workbench/workbench.web.main.ts
++++ b/src/vs/workbench/workbench.web.main.ts
+@@ -191,4 +191,7 @@ import './contrib/processExplorer/browser/processExplorer.web.contribution.js';
+ // Browser View
+ import './contrib/browserView/browser/browserView.contribution.js';
+ 
++// WebCode
++import './contrib/webcode/browser/webcode.contribution.js';
++
+ //#endregion

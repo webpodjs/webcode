@@ -1,0 +1,71 @@
+# Development
+
+## Prerequisites
+
+- Node.js: the version in `lib/vscode/.nvmrc` once the checkout exists (24.22.3 for VS Code 1.149). `scripts/` and `web/` run on Node 22.15 or later too.
+- pnpm: the version of `packageManager` in `lib/vscode/package.json` (12.16.0 for VS Code 1.149), for example with `corepack enable` or `npm install -g pnpm@12.16.0`.
+- git, python3, a C/C++ toolchain and make, for VS Code's native modules.
+- Linux: `libkrb5-dev libx11-dev libxkbfile-dev libsecret-1-dev` (Debian and Ubuntu package names).
+- About 15 GB of disk and 8 GB of memory for a full build.
+
+VS Code's install downloads release binaries from GitHub (ripgrep and others) through GitHub's API: set `GITHUB_TOKEN` if its anonymous rate limit stops it, or put the asset `@vscode/ripgrep`'s install asks for (`ripgrep-<version>-<target>.tar.gz` from microsoft/ripgrep-prebuilt's releases) into `$TMPDIR/vscode-ripgrep-cache-<package version>/` beforehand.
+
+## The checkout
+
+`scripts/vscode.mjs` manages `lib/vscode`, a scratch git repository holding the upstream commit and, on top of it, one commit per patch:
+
+| Command | What it does |
+|---|---|
+| `setup` | clone the commit in `upstream.json` into `lib/vscode` (shallow) |
+| `apply` | reset `lib/vscode` to the upstream commit, apply `patches/series` (a commit each) and copy `src/` over `lib/vscode/src` |
+| `sync` | copy `src/` again, after editing it |
+| `export` | write the patch commits back to `patches/` and `patches/series` |
+| `rebase <tag>` | move the patch commits onto another upstream tag; after a conflict, resolve it in `lib/vscode` and run `rebase --continue` |
+| `status` | the upstream commit and the patch commits |
+
+`apply` discards uncommitted changes in `lib/vscode` (ignored files such as `node_modules` and build outputs stay).
+
+## Building
+
+```sh
+node scripts/build.mjs                 # everything
+node scripts/build.mjs web embedder    # some steps only
+```
+
+| Step | Output |
+|---|---|
+| `prepare` | `scripts/vscode.mjs apply`, then `lib/vscode/product.json` (upstream's with `product/product.json` merged in: objects key by key, other values replaced, `null` deletes) and `product/resources` copied over `lib/vscode/resources` |
+| `install` | `pnpm install` in `lib/vscode`, skipped while its lockfile and the Node version are unchanged |
+| `web` | `lib/vscode-web`: the web workbench (`gulp vscode-web-min`) |
+| `server` | `lib/vscode-reh-linux-x64`: the server (`gulp vscode-reh-linux-x64-min`; `WEBCODE_SERVER_TARGET` picks another target) |
+| `embedder` | `dist/web`: the page (`web/`, `npm run build`) with `lib/vscode-web` under `vscode/`, and `dist/exec`: the WebPod execution origin's files (a site of its own when deployed) |
+| `dist` | `dist/server` (the server without its node binary: it runs on WebPod's node) and `dist/manifest.json` (version, commit, upstream) |
+
+Options: `--no-apply` keeps `lib/vscode` as it is (for work in progress there), `--no-min` builds the workbench and the server unminified. `BUILD_SOURCEVERSION` overrides the commit id (default: this repository's `HEAD`); build the workbench and the server with the same one.
+
+## The page
+
+`web/` is a Vite app using `@webpodjs/vite-plugin`, which serves the pod's engine, image and host processes and sends the cross-origin isolation headers (COOP `same-origin`, COEP `require-corp`) that the pod needs. `npm run dev` and `npm run build` first download the WebPod release assets named in `web/webpod.json` into `web/.webpod` (`scripts/fetch-webpod.mjs`, once per version, SHA-256 checked).
+
+`npm run dev` serves `lib/vscode-web` (or `$WEBCODE_VSCODE_WEB`) under `/vscode/`, and the execution origin on port 8082 of the other loopback name (`localhost` for a page on `127.0.0.1`, and the other way round). `npm run build` copies it into `web/dist/vscode` (the `embedder` step: `dist/web`), and `npm run preview` serves that build; for the `embedder` step's: `WEBCODE_EXEC_OUT_DIR=../dist/exec npx vite preview --outDir ../dist/web` in `web/`.
+
+## Changing the workbench
+
+- New files go in `src/`, at the path they have in VS Code (`src/vs/workbench/contrib/webcode/...`, `src/vs/workbench/services/webcode/...`). `src/vs/workbench/contrib/webcode/browser/webcode.contribution.ts` is imported by the web workbench: import new contributions from there.
+- Changes to upstream files are patches. Edit the file in `lib/vscode`, commit it there (a new commit for a new patch, `git commit --amend` or `git rebase -i` for an existing one), then `node scripts/vscode.mjs export`. The commit's subject is the patch's file name, its body the patch's description. See [patches.md](patches.md).
+- To try a change, use source mode (below), or rebuild the bundle: `node scripts/vscode.mjs sync` (overlay files) and `node scripts/build.mjs web --no-apply`, then reload the page under `npm run dev`.
+
+### Source mode
+
+`npm run dev:sources` in `web/` runs the workbench from VS Code's transpiled sources (`lib/vscode/out`) instead of the bundle: it starts VS Code's transpiler in watch mode (`build/next/index.ts transpile --watch`, about 12 s at first, milliseconds per change) and copies files of `src/` into `lib/vscode/src` as they change. A change to an overlay file or to a file in `lib/vscode/src` shows on the next reload of the page.
+
+It needs a build of the bundle once (`node scripts/build.mjs prepare install web`): the web extensions, icons and `product.json` come from there. The page loads about 2 times slower than with the bundle (thousands of modules) and has English messages only.
+
+## Moving to another VS Code release
+
+```sh
+node scripts/vscode.mjs rebase 1.150.0   # resolve conflicts, then: node scripts/vscode.mjs rebase --continue
+node scripts/vscode.mjs apply && node scripts/build.mjs
+```
+
+`rebase` updates `upstream.json` and `patches/`. Check the overlay files against the new release's APIs, and the prerequisites (`.nvmrc`, `packageManager`).

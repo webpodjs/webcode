@@ -1,0 +1,30 @@
+{
+	"nameShort": "WebCode",
+	"nameLong": "WebCode",
+	"applicationName": "webcode",
+	"dataFolderName": ".webcode",
+	"sharedDataFolderName": ".webcode-shared",
+	"serverApplicationName": "webcode-server",
+	"serverDataFolderName": ".webcode-server",
+	"tunnelApplicationName": "webcode-tunnel",
+	"urlProtocol": "webcode",
+	"linuxIconName": "webcode",
+	"linuxDesktopName": "WebCode",
+	"quality": "stable",
+	"reportIssueUrl": "https://github.com/webpodjs/webcode/issues/new",
+	"extensionsGallery": {
+		"serviceUrl": "https://open-vsx.org/vscode/gallery",
+		"itemUrl": "https://open-vsx.org/vscode/item",
+		"resourceUrlTemplate": "https://open-vsx.org/vscode/unpkg/{publisher}/{name}/{version}/{path}",
+		"extensionUrlTemplate": "https://open-vsx.org/vscode/gallery/{publisher}/{name}/latest",
+		"controlUrl": "",
+		"nlsBaseUrl": ""
+	},
+	"linkProtectionTrustedDomains": [
+		"https://open-vsx.org"
+	],
+	"webviewContentExternalBaseUrlTemplate": null,
+	"builtInExtensionsEnabledWithAutoUpdates": null,
+	"trustedExtensionAuthAccess": null,
+	"voiceWsUrl": null
+}
