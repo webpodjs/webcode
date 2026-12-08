@@ -3,11 +3,11 @@
 // the server runs: grammars, snippets, themes, icons). This reads them from the packed tree: its index
 // (server-tree-index.*.json) says where a file is, its chunks (kept in the Cache API by their hashes, as the page
 // fetched them for the pod) hold it. While the page still has the tree it gave the pod, that is read instead.
-import { SERVER_APP_ROOT, serverManifest, serverTreeBytes, type ServerManifest } from "./server";
+import { SERVER_APP_ROOT, chunkOffsets, decodeChunk, serverManifest, serverTreeBytes, type ServerChunk, type ServerManifest } from "./server";
 
 const SERVER_URL = new URL("webcode-server/", document.baseURI).href;
 const CACHE = "webcode-server";
-/** Chunks kept decoded in memory (4 MiB each). */
+/** Chunks kept decoded (gunzipped) in memory (4 MiB or so each). */
 const CHUNKS_KEPT = 4;
 const S_IFMT = 0o170000, S_IFLNK = 0o120000, S_IFDIR = 0o040000;
 /** The tree has no times: one for all, the same for a build. */
@@ -37,12 +37,12 @@ function createTreeFiles(manifestPromise: Promise<ServerManifest>) {
 	const load = () => (indexPromise ??= manifestPromise.then(async (manifest) => ({ manifest, index: await loadIndex(manifest) })));
 	const chunks = new Map<string, Promise<Uint8Array>>();
 
-	const chunk = (url: string, sha256: string): Promise<Uint8Array> => {
-		let c = chunks.get(url);
+	const chunk = (info: ServerChunk): Promise<Uint8Array> => {
+		let c = chunks.get(info.url);
 		if (!c) {
-			c = readCached(new URL(url, SERVER_URL).href, sha256);
-			chunks.set(url, c);
-			c.catch(() => chunks.delete(url));
+			c = readCached(new URL(info.url, SERVER_URL).href, info.sha256).then((data) => decodeChunk(info, data.buffer as ArrayBuffer));
+			chunks.set(info.url, c);
+			c.catch(() => chunks.delete(info.url));
 			while (chunks.size > CHUNKS_KEPT) chunks.delete(chunks.keys().next().value!);
 		}
 		return c;
@@ -52,12 +52,11 @@ function createTreeFiles(manifestPromise: Promise<ServerManifest>) {
 		const whole = await serverTreeBytes();
 		if (whole && whole.byteLength === manifest.size) return whole.slice(entry.offset, entry.offset + entry.size);
 		const out = new Uint8Array(entry.size);
-		let at = 0;
-		for (const c of manifest.chunks) {
-			const start = at, end = at + c.size;
-			at = end;
+		const offsets = chunkOffsets(manifest);
+		for (const [i, c] of manifest.chunks.entries()) {
+			const start = offsets[i], end = start + (c.rawSize ?? c.size);
 			if (end <= entry.offset || start >= entry.offset + entry.size) continue;
-			const data = await chunk(c.url, c.sha256);
+			const data = await chunk(c);
 			const from = Math.max(entry.offset, start), to = Math.min(entry.offset + entry.size, end);
 			out.set(data.subarray(from - start, to - start), from - entry.offset);
 		}

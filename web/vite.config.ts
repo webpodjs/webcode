@@ -41,7 +41,7 @@ const MIME: Record<string, string> = {
  * has a commit or a content hash in it; the rest is revalidated.
  */
 export function cacheControl(path: string): string {
-  return /^\/vscode\/[0-9a-f]{40}\/|^\/assets\/|^\/webcode-server\/server-tree\.[0-9a-f]+\.bin$/.test(path)
+  return /^\/vscode\/[0-9a-f]{40}\/|^\/assets\/|^\/webcode-server\/server-tree\.[0-9a-f]+\.gz$/.test(path)
     ? "public, max-age=31536000, immutable"
     : "no-cache";
 }
