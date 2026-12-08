@@ -53,6 +53,16 @@ function serveDir(prefix: string, dir: string): Connect.NextHandleFunction {
     const file = join(dir, decodeURIComponent(url.slice(prefix.length)));
     if (!(file + sep).startsWith(dir + sep) && file !== dir) return next();
     if (!existsSync(file) || !statSync(file).isFile()) return next();
+    // A validator, as static hosts send (Cloudflare's ETag): a revalidated file that did not change is a 304, not
+    // its bytes again (the page's indexes and npm's tree are revalidated on every load).
+    const st = statSync(file);
+    const etag = '"' + st.size.toString(36) + "-" + Math.floor(st.mtimeMs).toString(36) + '"';
+    res.setHeader("ETag", etag);
+    if (req.headers["if-none-match"] === etag) {
+      res.statusCode = 304;
+      res.end();
+      return;
+    }
     res.setHeader("Content-Type", MIME[extname(file)] ?? "application/octet-stream");
     // As deployed (deploy/app/_headers): the webview and extension host frames, on other origins, embed these files
     // and import the extension host's worker scripts (CORS requests).
