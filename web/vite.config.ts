@@ -5,7 +5,7 @@ import { defineConfig } from "vite";
 import webpod from "@webpodjs/vite-plugin";
 import { vscodeSources } from "./vscode-sources.ts";
 import { handleGallery } from "../deploy/app/src/gallery.js";
-import { handleGitProxy, hostsOf } from "../deploy/app/src/git-proxy.js";
+import { handleGitProxy, hostsOf, listOf } from "../deploy/app/src/git-proxy.js";
 import { handleImage } from "../deploy/cdn/src/image.js";
 
 const WEBPOD = resolve(import.meta.dirname, ".webpod");
@@ -105,11 +105,15 @@ function webcodeServer(): Plugin {
 
 /**
  * The Open VSX proxy under /_gallery and git's CORS proxy under /_git, as the app origin's Worker serves them
- * (deploy/app/src/gallery.js, git-proxy.js; WEBCODE_GIT_PROXY_HOSTS: the Worker's GIT_PROXY_HOSTS), and the
+ * (deploy/app/src/gallery.js, git-proxy.js; WEBCODE_GIT_PROXY_HOSTS and WEBCODE_GIT_PROXY_ORIGINS: the Worker's
+ * GIT_PROXY_HOSTS and GIT_PROXY_ORIGINS, by default the dev execution origin: the port two above the server's, on
+ * either loopback name), and the
  * image proxy under /_img, as the frames' origin serves it (deploy/cdn/src/image.js): under the dev server the
  * frames are on names under localhost of the same server.
  */
 function proxies(): Plugin {
+  let gitOrigins: string[] = [];
+  const origins = (port: number | undefined) => listOf(process.env.WEBCODE_GIT_PROXY_ORIGINS).length ? listOf(process.env.WEBCODE_GIT_PROXY_ORIGINS) : ["localhost", "127.0.0.1"].map((h) => "http://" + h + ":" + ((port ?? 8080) + 2));
   const middleware: Connect.NextHandleFunction = (req, res, next) => {
     const url = req.url ?? "";
     const isGallery = url.startsWith("/_gallery/"), isGit = url.startsWith("/_git/");
@@ -129,7 +133,7 @@ function proxies(): Plugin {
         const response = (isGallery
           ? await handleGallery(request, { upstream: process.env.WEBCODE_GALLERY_UPSTREAM })
           : isGit
-            ? await handleGitProxy(request, { hosts: hostsOf(process.env.WEBCODE_GIT_PROXY_HOSTS) })
+            ? await handleGitProxy(request, { hosts: hostsOf(process.env.WEBCODE_GIT_PROXY_HOSTS), origins: gitOrigins })
             : await handleImage(request))!;
         res.statusCode = response.status;
         response.headers.forEach((v, k) => res.setHeader(k, v));
@@ -141,8 +145,14 @@ function proxies(): Plugin {
   };
   return {
     name: "webcode:proxies",
-    configureServer: (server) => void server.middlewares.use(middleware),
-    configurePreviewServer: (server) => void server.middlewares.use(middleware),
+    configureServer: (server) => {
+      gitOrigins = origins(server.config.server.port);
+      server.middlewares.use(middleware);
+    },
+    configurePreviewServer: (server) => {
+      gitOrigins = origins(server.config.preview.port);
+      server.middlewares.use(middleware);
+    },
   };
 }
 

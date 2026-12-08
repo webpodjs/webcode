@@ -10,10 +10,10 @@ import worker from "../src/worker.js";
 const APP = "https://app.example";
 const EXEC = "https://exec.example";
 
-/** A fake remote that records requests and answers each with answer(url, init). */
+/** A fake remote that records requests and answers each with answer(url, init); the options of a proxy for EXEC. */
 function remote(answer = () => new Response("ok")) {
   const calls = [];
-  return { calls, fetch: async (url, init) => { calls.push({ url: String(url), init }); return answer(String(url), init); } };
+  return { calls, origins: [EXEC], fetch: async (url, init) => { calls.push({ url: String(url), init }); return answer(String(url), init); } };
 }
 
 /** A request of the pod's net Worker to the proxy: the target and git's headers. */
@@ -31,10 +31,10 @@ test("only <mount>/v1/fetch is the proxy; other paths below the mount are 404, t
   assert.equal(r.calls.length, 0);
 });
 
-test("the preflight: the protocol's headers, any origin by default", async () => {
-  const res = await handleGitProxy(new Request(APP + "/_git/v1/fetch", { method: "OPTIONS", headers: { Origin: EXEC } }));
+test("the preflight: the protocol's headers, for the allowed origins", async () => {
+  const res = await handleGitProxy(new Request(APP + "/_git/v1/fetch", { method: "OPTIONS", headers: { Origin: EXEC } }), { origins: [EXEC] });
   assert.equal(res.status, 204);
-  assert.equal(res.headers.get("Access-Control-Allow-Origin"), "*");
+  assert.equal(res.headers.get("Access-Control-Allow-Origin"), EXEC);
   assert.match(res.headers.get("Access-Control-Allow-Headers"), /X-Webpod-Url, X-Webpod-Request-Headers/);
 });
 
@@ -55,7 +55,7 @@ test("info/refs: git's headers go (Authorization too), cookies and hop-by-hop on
   assert.deepEqual(list.find(([n]) => n === "content-type"), ["content-type", "application/x-git-upload-pack-advertisement"]);
   assert.equal(list.some(([n]) => n === "set-cookie"), false);
   assert.equal(res.headers.get("X-Webpod-Body-Decoded"), "1");
-  assert.equal(res.headers.get("Access-Control-Allow-Origin"), "*");
+  assert.equal(res.headers.get("Access-Control-Allow-Origin"), EXEC);
   assert.match(res.headers.get("Access-Control-Expose-Headers"), /X-Webpod-Status/);
   assert.equal(await res.text(), "001e# service=git-upload-pack\n");
 });
@@ -94,7 +94,7 @@ test("anything but git's smart HTTP to the allowed hosts over https is denied, a
     assert.equal(res.status, 403, method + " " + target);
     assert.equal(res.headers.get("X-Webpod-Proxy-Error"), "denied");
   }
-  assert.equal((await handleGitProxy(new Request(APP + "/_git/v1/fetch", { headers: { "X-Webpod-Url": "not a url" } }), r)).status, 400);
+  assert.equal((await handleGitProxy(new Request(APP + "/_git/v1/fetch", { headers: { Origin: EXEC, "X-Webpod-Url": "not a url" } }), r)).status, 400);
   assert.equal((await handleGitProxy(proxied("https://github.com/o/r.git/info/refs?service=git-upload-pack", { headers: "x" }), r)).status, 400);
   assert.equal(r.calls.length, 0);
 });
@@ -113,8 +113,20 @@ test("hosts: the defaults, a list, subdomains of a wildcard; origins: only the l
   assert.equal(isGitRequest("HEAD", new URL("https://h/r/info/refs?service=git-upload-pack")), true);
 });
 
-test("the app's Worker serves it under /_git with GIT_PROXY_HOSTS", async () => {
-  const res = await worker.fetch(proxied("https://example.com/r.git/info/refs?service=git-upload-pack"), { GIT_PROXY_HOSTS: "git.example.org" });
+test("closed by default: no allowed origins, nothing fetched; '*' opens it", async () => {
+  const r = remote();
+  const res = await handleGitProxy(proxied("https://github.com/o/r.git/info/refs?service=git-upload-pack"), { fetch: r.fetch });
+  assert.equal(res.status, 403);
+  assert.match(await res.text(), /GIT_PROXY_ORIGINS/);
+  assert.equal((await handleGitProxy(proxied("https://github.com/o/r.git/info/refs?service=git-upload-pack"), { fetch: r.fetch, origins: ["*"] })).status, 200);
+  assert.equal(r.calls.length, 1);
+});
+
+test("the app's Worker serves it under /_git with GIT_PROXY_HOSTS and GIT_PROXY_ORIGINS", async () => {
+  const env = { GIT_PROXY_HOSTS: "git.example.org", GIT_PROXY_ORIGINS: EXEC + ", https://other.example" };
+  const res = await worker.fetch(proxied("https://example.com/r.git/info/refs?service=git-upload-pack"), env);
   assert.equal(res.status, 403);
   assert.match(await res.text(), /not a git host/);
+  const closed = await worker.fetch(proxied("https://git.example.org/r.git/info/refs?service=git-upload-pack"), { GIT_PROXY_HOSTS: "git.example.org", GIT_PROXY_ORIGINS: "" });
+  assert.match(await closed.text(), /GIT_PROXY_ORIGINS/);
 });

@@ -7,7 +7,9 @@
 // and GitHub's, GitLab's and Bitbucket's git endpoints send no CORS headers. The page routes those hosts through
 // <mount> (the pod's network.corsProxy, web/src/network.ts). Only git's own requests go: https on port 443, to the
 // hosts allowed (GIT_PROXY_HOSTS), GET <repo>/info/refs?service=git-upload-pack|git-receive-pack and POST
-// <repo>/git-upload-pack|git-receive-pack, so that it is not a proxy for anything else on those hosts.
+// <repo>/git-upload-pack|git-receive-pack, so that it is not a proxy for anything else on those hosts, and only for
+// the Origins allowed (GIT_PROXY_ORIGINS: WebCode's execution origin). git's credentials for a remote (Authorization)
+// pass through it to that remote: nothing here keeps or logs them.
 // Runtime-neutral (standard fetch/Request/Response): the Cloudflare Worker and the Node dev server both use it.
 
 export const DEFAULT_HOSTS = ["github.com", "gitlab.com", "bitbucket.org"];
@@ -16,6 +18,9 @@ const MAX_HEADER_LIST = 32 * 1024;
 const HOP = new Set(["connection", "keep-alive", "proxy-connection", "proxy-authenticate", "proxy-authorization", "te", "trailer", "transfer-encoding", "upgrade", "host"]);
 const EXPOSE = "X-Webpod-Status, X-Webpod-Status-Text, X-Webpod-Response-Headers, X-Webpod-Final-Url, X-Webpod-Proxy-Error, X-Webpod-Body-Decoded";
 const SERVICES = new Set(["git-upload-pack", "git-receive-pack"]);
+
+/** A comma-separated list's items (unset: none). */
+export const listOf = (list) => String(list ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 
 /** The allowed hosts of a comma-separated list (empty or unset: the defaults); "*.example.com" allows its subdomains. */
 export function hostsOf(list) {
@@ -53,9 +58,10 @@ function error(origins, origin, status, kind, message) {
  * Answers a request whose path is <mount>/v1/fetch (and its preflight); null for other paths.
  * @param {Request} req
  * @param {{ mount?: string, hosts?: string[], origins?: string[], fetch?: typeof fetch }} [options]
- *   origins: the Origins allowed to use it (the pods' execution origin), default any.
+ *   origins: the Origins allowed to use it, WebCode's execution origin (where the pods' net Workers run): none by
+ *   default, so that it is no git proxy for any site ("*" opens it).
  */
-export async function handleGitProxy(req, { mount = "/_git", hosts = DEFAULT_HOSTS, origins = ["*"], fetch: doFetch = fetch } = {}) {
+export async function handleGitProxy(req, { mount = "/_git", hosts = DEFAULT_HOSTS, origins = [], fetch: doFetch = fetch } = {}) {
   const url = new URL(req.url);
   if (url.pathname !== mount + "/v1/fetch") return url.pathname === mount || url.pathname.startsWith(mount + "/") ? error(origins, null, 404, "bad-request", "not found") : null;
   const origin = req.headers.get("Origin");
@@ -66,7 +72,7 @@ export async function handleGitProxy(req, { mount = "/_git", hosts = DEFAULT_HOS
     h.set("Access-Control-Max-Age", "86400");
     return new Response(null, { status: 204, headers: h });
   }
-  if (!origins.includes("*") && !origins.includes(origin)) return error(origins, origin, 403, "denied", "this origin may not use the proxy");
+  if (!origins.includes("*") && !origins.includes(origin)) return error(origins, origin, 403, "denied", origins.length ? "this origin may not use the proxy" : "the proxy has no allowed origins (GIT_PROXY_ORIGINS)");
   let target;
   try {
     target = new URL(req.headers.get("X-Webpod-Url") ?? "");
