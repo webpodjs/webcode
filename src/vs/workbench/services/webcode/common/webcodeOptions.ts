@@ -79,10 +79,27 @@ export interface IWebPodProcess {
 	readonly runner?: 'guest' | 'host';
 }
 
+/** A listening TCP port of the pod (`pod.net.on('listen')`). */
+export interface IWebPodListen {
+	readonly port: number;
+	/** As the process gave it: `0.0.0.0`, `::`, `127.0.0.1`, `::1`. */
+	readonly address: string;
+	readonly runner: 'host' | 'guest';
+	readonly pid: number | null;
+	readonly command?: string;
+}
+
 /** `pod.net`. */
 export interface IWebPodNet {
 	/** A URL that serves the guest's port `port` (a preview, on an origin of its own). */
 	expose(port: number): Promise<string>;
+	/** Withdraws the preview of `port` (WebPod 0.3.4 and later). */
+	unexpose?(port: number): void;
+	/**
+	 * Ports that start (`listen`) and stop (`close`) listening; a new `listen` listener first gets the
+	 * open ones (WebPod 0.3.4 and later: host processes' ports; the guest's with agents that watch them).
+	 */
+	on?(event: 'listen' | 'close', listener: (e: IWebPodListen) => void): () => void;
 }
 
 /**

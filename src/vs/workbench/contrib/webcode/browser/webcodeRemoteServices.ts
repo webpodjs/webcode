@@ -20,6 +20,7 @@ import { ITerminalInstanceService } from '../../terminal/browser/terminal.js';
 import { DEFAULT_RIPGREP_COMMAND, getWebCodeOptions, webPodAuthority } from '../../../services/webcode/common/webcodeOptions.js';
 import { PodRipgrep, WebPodSearchResultProvider } from '../common/webPodSearch.js';
 import { WebPodTerminalBackend } from '../common/webPodTerminalBackend.js';
+import { watchPodPorts } from '../common/webPodPorts.js';
 import { WebPodTunnelProvider } from '../common/webPodTunnel.js';
 
 /**
@@ -57,9 +58,25 @@ class WebCodeRemoteServicesContribution extends Disposable implements IWorkbench
 		Registry.as<ITerminalBackendRegistry>(TerminalExtensions.Backend).registerTerminalBackend(terminals);
 		terminalInstanceService.didRegisterBackend(terminals);
 
-		// Forwarded ports: previews of the pod, unless the page brings its own tunnel provider. Without
-		// listening events from the pod, servers are found in terminal output.
-		Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).registerDefaultConfigurations([{ overrides: { 'remote.autoForwardPortsSource': 'output' } }]);
+		// Forwarded ports: previews of the pod, unless the page brings its own tunnel provider. Servers are
+		// found in terminal output; with the pod's listen events (WebPod 0.3.4), those also tell which ports
+		// listen ('hybrid': a forwarded port goes once its server stops). The guest's ports come in these
+		// events only with agents that watch them: once all images do, 'process' can find servers that
+		// print no URL.
+		const configurations = Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration);
+		const outputSource = [{ overrides: { 'remote.autoForwardPortsSource': 'output' } }];
+		configurations.registerDefaultConfigurations(outputSource);
+		options.pod.then(pod => {
+			if (this._store.isDisposed) {
+				return;
+			}
+			const candidates = watchPodPorts(pod, ports => remoteExplorerService.onFoundNewCandidates(ports));
+			if (candidates) {
+				this._register(candidates);
+				configurations.deregisterDefaultConfigurations(outputSource);
+				configurations.registerDefaultConfigurations([{ overrides: { 'remote.autoForwardPortsSource': 'hybrid' } }]);
+			}
+		}, () => { });
 		if (!environmentService.options?.tunnelProvider) {
 			contextKeyService.createKey(forwardedPortsFeaturesEnabled.key, true);
 			this._register(tunnelService.setTunnelProvider(new WebPodTunnelProvider(options.pod)));
