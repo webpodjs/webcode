@@ -58,7 +58,7 @@ node scripts/build.mjs server dist      # dist/server
 node server/pack.mjs                    # dist/server-pack
 ```
 
-`npm run dev` serves `dist/server-pack` (or `$WEBCODE_SERVER_PACK`) and npm's tree under `/webcode-server/`, and `npm run build` copies them into the build; without a package the page warns and the workbench has no server to connect to. `server/pack.mjs --src <dir>` packs another server build of the same layout (`--out`, `--prefix` and `--chunk <MiB>` too). What it changes and why: [architecture.md](architecture.md), "The server". `?serverLog=trace` sets the server's log level; `?podLog` puts all of WebPod's log on the console (engine, FS and net Workers, host processes), not only its warnings.
+`npm run dev` serves `dist/server-pack` (or `$WEBCODE_SERVER_PACK`) under `/webcode-server/`, and `npm run build` copies it into the build; without a package the page warns and the workbench has no server to connect to. `server/pack.mjs --src <dir>` packs another server build of the same layout (`--out`, `--prefix` and `--chunk <MiB>` too). What it changes and why: [architecture.md](architecture.md), "The server". `?serverLog=trace` sets the server's log level; `?lazyServer` / `?eagerServer` start the server on demand / at once (by default on demand on phones and tablets only); `?keepSystem` keeps the guest's system changes for one load; `?podLog` puts all of WebPod's log on the console (engine, FS and net Workers, host processes), not only its warnings.
 
 ## Changing the workbench
 

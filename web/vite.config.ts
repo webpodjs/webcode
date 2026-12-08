@@ -138,15 +138,9 @@ function webcodeIcons(): Plugin {
   };
 }
 
-/** The packed server and npm's tree under /webcode-server/ (web/src/server.ts): served by vite dev and vite preview, copied into the build. */
+/** The packed server under /webcode-server/ (web/src/server.ts): served by vite dev and vite preview, copied into the build. */
 function webcodeServer(): Plugin {
   let outDir = "dist";
-  const npmTree = (req: Connect.IncomingMessage, res: import("node:http").ServerResponse, next: () => void, file: string) => {
-    if ((req.url ?? "").split("?")[0] !== "/webcode-server/npm-tree.bin" || !existsSync(file)) return next();
-    res.setHeader("Content-Type", "application/octet-stream");
-    res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
-    res.end(readFileSync(file));
-  };
   return {
     name: "webcode:server",
     configResolved(config) {
@@ -156,7 +150,6 @@ function webcodeServer(): Plugin {
       }
     },
     configureServer(server) {
-      server.middlewares.use((req, res, next) => npmTree(req, res, next, join(WEBPOD, "npm-tree.bin")));
       server.middlewares.use(serveDir("/webcode-server/", SERVER_PACK));
     },
     configurePreviewServer(server) {
@@ -165,7 +158,6 @@ function webcodeServer(): Plugin {
     closeBundle() {
       if (!existsSync(join(SERVER_PACK, "server-tree.json"))) return;
       cpSync(SERVER_PACK, join(outDir, "webcode-server"), { recursive: true });
-      cpSync(join(WEBPOD, "npm-tree.bin"), join(outDir, "webcode-server", "npm-tree.bin"));
     },
   };
 }
