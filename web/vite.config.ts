@@ -1,4 +1,4 @@
-import { cpSync, existsSync, readFileSync, statSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { extname, join, resolve, sep } from "node:path";
 import type { Connect, Plugin } from "vite";
 import { defineConfig } from "vite";
@@ -108,6 +108,32 @@ function vscodeWeb(): Plugin {
       // a file can have on Cloudflare's static assets.
       const unused = /[\\/]vs[\\/]sessions[\\/]sessions\.web\.main\.internal\.(?:js|css)$/;
       cpSync(VSCODE_WEB, join(outDir, VSCODE_PATH), { recursive: true, filter: (src) => !unused.test(src) });
+    },
+  };
+}
+
+/**
+ * The app's icons under /icons/ (the web manifest's, public/manifest.webmanifest), from product/resources: at the
+ * app's root, not under the workbench's versioned path, so that an installed app keeps its icon across builds.
+ */
+function webcodeIcons(): Plugin {
+  const ICONS = join(ROOT, "product", "resources", "server");
+  const FILES = ["code-192.png", "code-512.png"];
+  let outDir = "dist";
+  return {
+    name: "webcode:icons",
+    configResolved(config) {
+      outDir = resolve(config.root, config.build.outDir);
+    },
+    configureServer(server) {
+      server.middlewares.use(serveDir("/icons/", ICONS));
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(serveDir("/icons/", join(outDir, "icons")));
+    },
+    closeBundle() {
+      mkdirSync(join(outDir, "icons"), { recursive: true });
+      for (const f of FILES) cpSync(join(ICONS, f), join(outDir, "icons", f));
     },
   };
 }
@@ -230,6 +256,7 @@ export default defineConfig(({ command }) => ({
     }),
     process.env.WEBCODE_SOURCES ? vscodeSources({ root: ROOT, vscodeWeb: VSCODE_WEB, serveDir }) : vscodeWeb(),
     webcodeServer(),
+    webcodeIcons(),
     proxies(),
   ],
 }));

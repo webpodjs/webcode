@@ -48,6 +48,8 @@ export interface WorkbenchModule {
 		revive(components: unknown): { readonly scheme: string; readonly authority: string; readonly path: string };
 		parse(value: string): { readonly scheme: string; readonly authority: string; readonly path: string };
 	};
+	/** The workbench's window (vs/workbench/browser/web.factory.ts): its notifications. */
+	window: { showInformationMessage(message: string): Promise<unknown> };
 	/** The workbench's commands (vs/workbench/browser/web.factory.ts). */
 	commands: { executeCommand(command: string, ...args: unknown[]): Promise<unknown> };
 }
