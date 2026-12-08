@@ -33,6 +33,8 @@ const { values: opt } = parseArgs({
     serve: { type: "boolean", default: true },
     url: { type: "string", default: "http://127.0.0.1:8080/" },
     timeout: { type: "string", default: "180" },
+    // The whole test: past it, the results so far are written and the test fails.
+    total: { type: "string", default: "600" },
     ca: { type: "string", multiple: true, default: [] },
   },
   allowNegative: true,
@@ -75,10 +77,15 @@ const MARKER = () => {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** page.evaluate, or undefined after ms: a page whose main thread is busy does not answer at all. */
+function evaluateWithin(page, fn, arg, ms = 10000) {
+  return Promise.race([page.evaluate(fn, arg).catch(() => undefined), sleep(ms).then(() => undefined)]);
+}
+
 async function waitFor(page, what, fn, timeout = TIMEOUT, arg = undefined) {
   const deadline = Date.now() + timeout;
   for (;;) {
-    const v = await page.evaluate(fn, arg).catch(() => undefined);
+    const v = await evaluateWithin(page, fn, arg);
     if (v) return v;
     if (Date.now() > deadline) throw new Error("timed out waiting for " + what);
     await sleep(200);
@@ -146,6 +153,9 @@ async function checkSearch(page) {
   }, 60000);
 }
 
+let result = { checks: {} };
+let failed = false;
+
 async function main() {
   let server;
   if (opt.serve) {
@@ -173,22 +183,24 @@ async function main() {
   page.on("pageerror", (e) => errors.push(e.message.slice(0, 300)));
   if (process.env.SMOKE_VERBOSE) page.on("console", (m) => console.error("[page] " + m.text().replace(/%c/g, "").replace(/\s+/g, " ").slice(0, 300)));
   const url = opt.url + "?pod=" + POD + "&e2e";
-  const result = { browser: opt.browser, version: browser.version(), checks: {}, errors };
+  result = { browser: opt.browser, version: browser.version(), checks: {}, errors };
   try {
     result.manifest = JSON.parse(readFileSync(join(ROOT, "dist", "manifest.json"), "utf8"));
   } catch { /* no dist/manifest.json: --url elsewhere */ }
-  let failed = false;
+  const timer = setTimeout(() => finish("the test took more than " + opt.total + " s"), Number(opt.total) * 1000);
+  timer.unref?.();
   const step = async (name, fn) => {
+    if (finishing) return;
     const t = Date.now();
     try {
       const value = await fn();
       result.checks[name] = { ok: true, ms: Date.now() - t, ...(value !== undefined && value !== true ? { value } : {}) };
     } catch (e) {
       failed = true;
-      const marks = await page.evaluate(() => globalThis.__smoke.marks).catch(() => ({}));
+      const marks = (await evaluateWithin(page, () => globalThis.__smoke.marks)) ?? {};
       const why = ["webWorkerHostStuck", "webWorkerHostCrashed"].filter((m) => m in marks).map((m) => m + " at " + marks[m] + " ms");
       result.checks[name] = { ok: false, ms: Date.now() - t, error: e.message + (why.length ? " (" + why.join(", ") + ")" : "") };
-      await page.screenshot({ path: "smoke-" + name + ".png" }).catch(() => {});
+      await Promise.race([page.screenshot({ path: "smoke-" + name + ".png" }).catch(() => {}), sleep(10000)]);
     }
     console.error((result.checks[name].ok ? "ok   " : "FAIL ") + name + " (" + result.checks[name].ms + " ms)" + (result.checks[name].error ? ": " + result.checks[name].error : ""));
   };
@@ -205,12 +217,31 @@ async function main() {
   });
   await step("terminal", () => checkTerminal(page));
   await step("search", () => checkSearch(page));
-  result.pageErrors = await page.evaluate(() => globalThis.__smoke.log).catch(() => []);
-  await page.screenshot({ path: "smoke-final.png" }).catch(() => {});
-  await browser.close();
-  // Wait until vite is gone, so that a run right after this one gets its port.
-  if (server && server.exitCode === null) await new Promise((resolve) => { server.once("exit", resolve); server.kill(); });
+  await finish();
 
+  // The results so far, also when the test runs out of time (reason): the page's log and a screenshot, if the page
+  // still answers.
+  async function finish(reason) {
+    if (finishing) return;
+    finishing = true;
+    if (reason) {
+      failed = true;
+      result.checks.total = { ok: false, ms: Date.now() - started, error: reason };
+      console.error("FAIL total: " + reason);
+    }
+    result.pageErrors = (await evaluateWithin(page, () => globalThis.__smoke.log)) ?? [];
+    await Promise.race([page.screenshot({ path: "smoke-final.png" }).catch(() => {}), sleep(10000)]);
+    await Promise.race([browser.close().catch(() => {}), sleep(15000)]);
+    // Wait until vite is gone, so that a run right after this one gets its port.
+    if (server && server.exitCode === null) await Promise.race([new Promise((resolve) => { server.once("exit", resolve); server.kill(); }), sleep(5000)]);
+    report();
+  }
+}
+
+let finishing = false;
+const started = Date.now();
+
+function report() {
   writeFileSync(opt.out, JSON.stringify(result, null, 2) + "\n");
   const row = (load) => MARKS.map((m) => (result[load]?.[m] !== undefined ? (result[load][m] / 1000).toFixed(2) + " s" : "–")).join(" | ");
   const failedChecks = Object.entries(result.checks).filter(([, v]) => !v.ok);

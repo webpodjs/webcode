@@ -97,7 +97,8 @@ jobs:
       - name: Smoke test
         working-directory: test/e2e
         continue-on-error: true
-        run: node smoke.mjs --out smoke-results.json
+        timeout-minutes: 15
+        run: node smoke.mjs --out smoke-results.json --total 600
 
       - name: Smoke test results
         if: always()

@@ -102,10 +102,10 @@ Type-check with `node_modules/.bin/tsc -p src/tsconfig.json --noEmit` in `lib/vs
 ```sh
 node scripts/build.mjs                      # dist/
 npm ci --prefix test/e2e && npx --prefix test/e2e playwright install chromium
-node test/e2e/smoke.mjs                     # --browser webkit, --out <file>, --no-serve --url <page>, --ca <pem>
+node test/e2e/smoke.mjs                     # --browser webkit, --out <file>, --no-serve --url <page>, --ca <pem>, --total <s>
 ```
 
-The test writes `smoke-results.json` to the current folder. It holds the result of each check, and the time each part of the startup was ready in each load: the workbench, the pod, the server listening, the remote connection, the explorer and the first Node extension. It also records VS Code's own `code/*` performance marks. Times are milliseconds from the navigation's start, in the page. Behind a TLS-intercepting proxy, pass its CA with `--ca <pem>`. Chromium then trusts it by its public key, so the responses still go into the HTTP cache (with errors ignored they would not, and the timings would be off). A failed check also saves a screenshot. CI runs the test after the build, puts a table of the timings in the job summary, and keeps the results and screenshots as the `smoke-results` artifact. A CI runner's times are not real-world startup times; compare runs with each other to spot regressions.
+The test writes `smoke-results.json` to the current folder. It holds the result of each check, and the time each part of the startup was ready in each load: the workbench, the pod, the server listening, the remote connection, the explorer and the first Node extension. It also records VS Code's own `code/*` performance marks. Times are milliseconds from the navigation's start, in the page. Behind a TLS-intercepting proxy, pass its CA with `--ca <pem>`. Chromium then trusts it by its public key, so the responses still go into the HTTP cache (with errors ignored they would not, and the timings would be off). A failed check also saves a screenshot. Past `--total` seconds (default 600) the test stops, writes what it has, the page's log included, and fails. CI runs the test after the build, puts a table of the timings in the job summary, and keeps the results and screenshots as the `smoke-results` artifact. A CI runner's times are not real-world startup times; compare runs with each other to spot regressions.
 
 ## Moving to another VS Code release
 
