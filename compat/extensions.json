@@ -9,10 +9,11 @@
       "location": "host",
       "reason": "Node only",
       "knownIssues": [
-        "Bundled native binaries run in the guest (emulated): bin/pyrefly"
+        "Uses the proposed API editorHoverVerbosityLevel, which WebCode does not enable yet",
+        "Its bundled server lost its executable mode when installed (fixed in WebCode's installer, to retest)"
       ],
       "checkedVersion": "1.5.9002",
-      "status": "scanned"
+      "status": "tested"
     },
     {
       "id": "Anthropic.claude-code",
@@ -22,11 +23,10 @@
       "location": "host",
       "reason": "Node only",
       "knownIssues": [
-        "Bundled native binaries run in the guest (emulated): resources/native-binary/claude",
-        "Native Node modules have no host-mode build: resources/audio-capture/x64-linux/audio-capture.node"
+        "Its webview cannot load its files from the pod yet (/vscode-resource requests)"
       ],
       "checkedVersion": "2.1.339",
-      "status": "scanned"
+      "status": "tested"
     },
     {
       "id": "ms-python.python",
@@ -38,7 +38,8 @@
       "reason": "The web build only offers basic language features",
       "knownIssues": [
         "Python interpreters run in the guest (emulated)",
-        "The environment locator (python-env-tools) is a native binary that runs in the guest"
+        "The environment locator (python-env-tools) is a native binary that runs in the guest",
+        "Installing takes over 3 minutes: thousands of files written one by one to the pod's home, each a round trip to the guest"
       ],
       "checkedVersion": "2026.10.0",
       "status": "reviewed",
@@ -55,11 +56,11 @@
       "location": "host",
       "reason": "Node only",
       "knownIssues": [
-        "Bundled native binaries run in the guest (emulated): bundled/libs/debugpy/_vendored/pydevd/pydevd_attach_to_process/attach_linux_amd64.so, bundled/libs/debugpy/_vendored/pydevd/_pydevd_bundle/pydevd_cython.cpython-310-x86_64-linux-gnu.so",
-        "Debug adapters and debuggees that are native run in the guest (emulated)"
+        "Debug adapters and debuggees that are native run in the guest (emulated)",
+        "Installing takes over 3 minutes: thousands of files written one by one to the pod's home"
       ],
       "checkedVersion": "2026.6.0",
-      "status": "scanned"
+      "status": "tested"
     },
     {
       "id": "redhat.java",
@@ -71,7 +72,8 @@
       "checkedVersion": "1.60.2026120808",
       "status": "reviewed",
       "knownIssues": [
-        "The Java language server needs a JDK in the guest (emulated)"
+        "The Java language server needs a JDK in the guest (emulated)",
+        "Needs a JDK 25 or later in the pod"
       ]
     },
     {
@@ -82,10 +84,10 @@
       "location": "host",
       "reason": "Node only",
       "knownIssues": [
-        "Bundled native binaries run in the guest (emulated): python-env-tools/bin/pet"
+        "Uses proposed APIs (terminalShellEnv, terminalDataWriteEvent, taskExecutionTerminal), which WebCode does not enable yet"
       ],
       "checkedVersion": "1.46.0",
-      "status": "scanned"
+      "status": "tested"
     },
     {
       "id": "devsense.composer-php-vscode",
@@ -98,7 +100,7 @@
         "Debug adapters and debuggees that are native run in the guest (emulated)"
       ],
       "checkedVersion": "1.76.19596",
-      "status": "scanned"
+      "status": "tested"
     },
     {
       "id": "devsense.profiler-php-vscode",
@@ -121,10 +123,11 @@
       "location": "host",
       "reason": "Node only",
       "knownIssues": [
-        "Debug adapters and debuggees that are native run in the guest (emulated)"
+        "Debug adapters and debuggees that are native run in the guest (emulated)",
+        "Needs Ruby in the pod"
       ],
       "checkedVersion": "0.10.8",
-      "status": "scanned"
+      "status": "tested"
     },
     {
       "id": "devsense.phptools-vscode",
@@ -138,7 +141,7 @@
         "Debug adapters and debuggees that are native run in the guest (emulated)"
       ],
       "checkedVersion": "1.76.19596",
-      "status": "scanned"
+      "status": "tested"
     },
     {
       "id": "golang.Go",
@@ -150,7 +153,9 @@
       "checkedVersion": "0.58.0",
       "status": "reviewed",
       "knownIssues": [
-        "gopls and the go toolchain are native: they run in the guest (emulated), when installed"
+        "gopls and the go toolchain are native: they run in the guest (emulated), when installed",
+        "Its webviews cannot load their files from the pod yet (/vscode-resource requests)",
+        "Activation failed (to investigate with the go toolchain installed)"
       ]
     },
     {
@@ -173,7 +178,8 @@
       "checkedVersion": "0.6.0",
       "status": "reviewed",
       "knownIssues": [
-        "A native clangd runs in the guest (emulated)"
+        "A native clangd runs in the guest (emulated)",
+        "Downloading clangd from GitHub releases fails from the browser (no CORS)"
       ],
       "replacements": [
         "clangd.path set to a WebAssembly clangd launcher"
@@ -190,7 +196,7 @@
         "Debug adapters and debuggees that are native run in the guest (emulated)"
       ],
       "checkedVersion": "0.60.0",
-      "status": "scanned"
+      "status": "tested"
     },
     {
       "id": "vscjava.vscode-java-test",
@@ -200,7 +206,10 @@
       "location": "host",
       "reason": "Node only",
       "checkedVersion": "0.47.0",
-      "status": "scanned"
+      "status": "tested",
+      "knownIssues": [
+        "Waits for redhat.java, which needs a JDK 25 or later in the pod"
+      ]
     },
     {
       "id": "vscjava.vscode-maven",
@@ -210,7 +219,7 @@
       "location": "host",
       "reason": "Node only",
       "checkedVersion": "0.45.3",
-      "status": "scanned"
+      "status": "tested"
     },
     {
       "id": "vscjava.vscode-gradle",
@@ -220,7 +229,7 @@
       "location": "host",
       "reason": "Node only",
       "checkedVersion": "3.18.0",
-      "status": "scanned"
+      "status": "tested"
     },
     {
       "id": "vscjava.vscode-java-pack",
@@ -240,8 +249,8 @@
       ],
       "location": "host",
       "reason": "The web build only supports virtual (GitHub) repositories; the Node build works with the pod's repositories through git",
-      "checkedVersion": "2026.12.80410",
-      "status": "reviewed",
+      "checkedVersion": "19.7.0",
+      "status": "tested",
       "wpmTools": [
         "git"
       ]
@@ -257,7 +266,7 @@
         "Debug adapters and debuggees that are native run in the guest (emulated)"
       ],
       "checkedVersion": "2.4.5",
-      "status": "scanned"
+      "status": "tested"
     },
     {
       "id": "openai.chatgpt",
@@ -267,10 +276,10 @@
       "location": "host",
       "reason": "Node only",
       "knownIssues": [
-        "Bundled native binaries run in the guest (emulated): bin/linux-x86_64/rg, bin/linux-x86_64/codex-code-mode-host, bin/linux-x86_64/codex"
+        "Installing takes over 3 minutes (a large package, written file by file to the pod's home)"
       ],
       "checkedVersion": "26.51201.41126",
-      "status": "scanned"
+      "status": "tested"
     },
     {
       "id": "magicstack.MagicPython",
@@ -278,7 +287,10 @@
       "location": "web",
       "reason": "Declarative (no code)",
       "checkedVersion": "1.1.1",
-      "status": "scanned"
+      "status": "tested",
+      "knownIssues": [
+        "Installing fails: Cannot read properties of null (reading 'replace') (to investigate)"
+      ]
     },
     {
       "id": "EricSia.pythonsnippets3",
@@ -298,7 +310,7 @@
       "reason": "Browser entry point",
       "knownIssues": [
         "The web build connects to remote Jupyter servers only; local kernels need Python and ZeroMQ (native) in the guest",
-        "Native Node modules have no host-mode build: dist/node_modules/zeromqold/prebuilds/linux-x64/node.napi.musl.node, dist/node_modules/zeromqold/prebuilds/linux-x64/node.napi.glibc.node, dist/node_modules/zeromqold/prebuilds/linux-arm/node.napi.glibc.node"
+        "Uses many proposed APIs (notebookKernelSource, notebookMessaging...), which WebCode does not enable yet"
       ],
       "checkedVersion": "2025.9.1",
       "status": "reviewed"
@@ -312,9 +324,10 @@
       "location": "web",
       "reason": "Browser entry point",
       "checkedVersion": "3.4.1",
-      "status": "reviewed",
+      "status": "tested",
       "knownIssues": [
-        "The Vue TypeScript plugin runs in tsserver: needs the Node TypeScript server (to be checked)"
+        "The Vue TypeScript plugin runs in tsserver: needs the Node TypeScript server (to be checked)",
+        "Did not activate on a .vue file in the batch test (to investigate)"
       ]
     },
     {
@@ -326,7 +339,10 @@
       "location": "web",
       "reason": "Browser entry point",
       "checkedVersion": "1.3.0",
-      "status": "scanned"
+      "status": "tested",
+      "knownIssues": [
+        "Uses the proposed API contribNotebookStaticPreloads, which WebCode does not enable yet"
+      ]
     },
     {
       "id": "ms-toolsai.jupyter-keymap",
@@ -367,7 +383,7 @@
       "location": "web",
       "reason": "Browser entry point",
       "checkedVersion": "2.1.2026120808",
-      "status": "scanned"
+      "status": "tested"
     },
     {
       "id": "ms-toolsai.vscode-jupyter-slideshow",
@@ -388,10 +404,11 @@
       "location": "host",
       "reason": "Node only",
       "knownIssues": [
-        "Debug adapters and debuggees that are native run in the guest (emulated)"
+        "Debug adapters and debuggees that are native run in the guest (emulated)",
+        "Not published for alpine-x64 (the pod's platform)"
       ],
       "checkedVersion": "0.12.17700",
-      "status": "scanned"
+      "status": "tested"
     },
     {
       "id": "rust-lang.rust-analyzer",
@@ -404,7 +421,7 @@
         "The bundled rust-analyzer is a native binary: it runs in the guest (emulated); cargo and rustc are not in the image"
       ],
       "checkedVersion": "0.4.3147",
-      "status": "reviewed"
+      "status": "tested"
     },
     {
       "id": "saoudrizwan.claude-dev",
@@ -433,7 +450,7 @@
       "location": "web",
       "reason": "Browser entry point",
       "checkedVersion": "5.41.0",
-      "status": "reviewed"
+      "status": "tested"
     },
     {
       "id": "dbaeumer.vscode-eslint",
@@ -443,7 +460,7 @@
       "location": "host",
       "reason": "Node only; ESLint runs in the Node extension host",
       "checkedVersion": "3.0.34",
-      "status": "reviewed",
+      "status": "tested",
       "wpmTools": []
     },
     {
@@ -457,7 +474,8 @@
       "checkedVersion": "0.174.0",
       "status": "reviewed",
       "knownIssues": [
-        "Needs GitHub sign-in (the app's sign-in callback)"
+        "Needs GitHub sign-in (the app's sign-in callback)",
+        "Uses many proposed APIs and proposed menus, which WebCode does not enable yet"
       ]
     },
     {
@@ -468,10 +486,11 @@
       "location": "host",
       "reason": "Node only",
       "knownIssues": [
-        "Debug adapters and debuggees that are native run in the guest (emulated)"
+        "Debug adapters and debuggees that are native run in the guest (emulated)",
+        "Installing takes over 3 minutes (written file by file to the pod's home)"
       ],
       "checkedVersion": "3.149.20261204",
-      "status": "scanned"
+      "status": "tested"
     },
     {
       "id": "Dart-Code.flutter",
@@ -481,7 +500,10 @@
       "location": "host",
       "reason": "Node only",
       "checkedVersion": "3.149.20261204",
-      "status": "scanned"
+      "status": "tested",
+      "knownIssues": [
+        "Installing takes over 3 minutes (written file by file to the pod's home)"
+      ]
     },
     {
       "id": "jlcodes.antigravity-cockpit",
@@ -491,7 +513,7 @@
       "location": "host",
       "reason": "Node only",
       "checkedVersion": "2.1.53",
-      "status": "scanned"
+      "status": "tested"
     },
     {
       "id": "quarto.quarto",
@@ -502,7 +524,7 @@
       "location": "web",
       "reason": "Browser entry point",
       "checkedVersion": "1.140.0",
-      "status": "scanned"
+      "status": "tested"
     },
     {
       "id": "kilocode.kilo-code",
@@ -512,10 +534,10 @@
       "location": "host",
       "reason": "Node only",
       "knownIssues": [
-        "Bundled native binaries run in the guest (emulated): bin/bwrap, bin/ffmpeg, bin/kilo"
+        "Installing takes over 3 minutes (a large package, written file by file to the pod's home)"
       ],
       "checkedVersion": "7.8.40",
-      "status": "scanned"
+      "status": "tested"
     },
     {
       "id": "googlecloudtools.datacloud",
@@ -525,7 +547,10 @@
       "location": "host",
       "reason": "Node only",
       "checkedVersion": "1.3.0",
-      "status": "scanned"
+      "status": "tested",
+      "knownIssues": [
+        "Its webviews cannot load their files from the pod yet (/vscode-resource requests)"
+      ]
     },
     {
       "id": "GitHub.vscode-github-actions",
@@ -549,7 +574,10 @@
       "location": "host",
       "reason": "Node only",
       "checkedVersion": "0.2.48",
-      "status": "scanned"
+      "status": "tested",
+      "knownIssues": [
+        "Activation failed: writes settings of the Jupyter extension (jupyter.widgetScriptSources), which it does not depend on"
+      ]
     },
     {
       "id": "Google.geminicodeassist",
@@ -559,7 +587,10 @@
       "location": "host",
       "reason": "Node only",
       "checkedVersion": "2.111.0",
-      "status": "scanned"
+      "status": "tested",
+      "knownIssues": [
+        "Needs node-pty, a native module, in the Node extension host"
+      ]
     },
     {
       "id": "charliermarsh.ruff",
@@ -569,7 +600,8 @@
       "location": "host",
       "reason": "Node only",
       "knownIssues": [
-        "The bundled ruff is a native binary: it runs in the guest (emulated) unless pointed at a WebAssembly ruff"
+        "The bundled ruff is a native binary: it runs in the guest (emulated) unless pointed at a WebAssembly ruff",
+        "Its bundled ruff lost its executable mode when installed (fixed in WebCode's installer, to retest)"
       ],
       "checkedVersion": "2026.98.0",
       "status": "reviewed",
@@ -586,10 +618,11 @@
       "location": "web",
       "reason": "Browser entry point",
       "knownIssues": [
-        "Debug adapters and debuggees that are native run in the guest (emulated)"
+        "Debug adapters and debuggees that are native run in the guest (emulated)",
+        "Watching its global storage fails in the web worker extension host (upstream web limitation)"
       ],
       "checkedVersion": "4.21.0",
-      "status": "scanned"
+      "status": "tested"
     },
     {
       "id": "MS-CEINTL.vscode-language-pack-zh-hans",

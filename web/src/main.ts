@@ -111,6 +111,8 @@ async function main(): Promise<void> {
 		webcode: pod ? { pod, podId, workspaceRoot: opened, readOnlyTrees: serverFiles ? [serverFiles] : [], remoteEnvironment: { appRoot: SERVER_APP_ROOT } } : undefined,
 	};
 	workbench.create(document.body, options);
+	// For tests (?e2e) and the console under vite dev: the workbench's commands, and its URI class.
+	if (import.meta.env.DEV || params.has("e2e")) (globalThis as { webcodeWorkbench?: unknown }).webcodeWorkbench = { commands: workbench.commands, URI: workbench.URI };
 }
 
 main().catch((e) => console.error("[webcode] the workbench failed to load", e));
