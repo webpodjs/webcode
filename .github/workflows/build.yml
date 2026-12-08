@@ -103,7 +103,8 @@ jobs:
       - name: Smoke test (WebKit)
         working-directory: test/e2e
         continue-on-error: true
-        run: node smoke.mjs --browser webkit --out smoke-results-webkit.json
+        timeout-minutes: 15
+        run: node smoke.mjs --browser webkit --out smoke-results-webkit.json --total 600
 
       # The timings of the runs of develop, kept in the cache; a pull request compares with them and adds nothing.
       - name: Startup history
