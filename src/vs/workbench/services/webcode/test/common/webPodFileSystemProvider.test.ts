@@ -105,6 +105,17 @@ suite('WebPodFileSystemProvider', () => {
 		assert.strictEqual(await errorCode(provider.stat(uri('/workspace/out'))), FileSystemProviderErrorCode.FileNotFound);
 	});
 
+	test('rename over a file replaces it without deleting it first', async () => {
+		pod.fs.addFile('/workspace/extensions.json.tmp', 'new');
+		pod.fs.addFile('/workspace/extensions.json', 'old');
+		const removed: string[] = [];
+		const rm = pod.fs.rm.bind(pod.fs);
+		pod.fs.rm = async (path, options) => { removed.push(path); return rm(path, options); };
+		await provider.rename(uri('/workspace/extensions.json.tmp'), uri('/workspace/extensions.json'), { overwrite: true });
+		assert.strictEqual(new TextDecoder().decode(await pod.fs.readFile('/workspace/extensions.json')), 'new');
+		assert.deepStrictEqual(removed, []);
+	});
+
 	test('a pod that did not start makes the files unavailable', async () => {
 		const failed = Promise.reject(Object.assign(new Error('DISPOSED: gone'), { code: 'DISPOSED' }));
 		failed.catch(() => { });

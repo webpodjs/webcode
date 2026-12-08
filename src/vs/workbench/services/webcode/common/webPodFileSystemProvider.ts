@@ -232,13 +232,16 @@ export class WebPodFileSystemProvider extends Disposable implements IFileSystemP
 	}
 
 	private async exists(path: string): Promise<boolean> {
+		return !!await this.lstatOrUndefined(path);
+	}
+
+	private async lstatOrUndefined(path: string): Promise<IWebPodStat | undefined> {
 		const fs = await this.fs();
 		try {
-			await fs.lstat(path);
-			return true;
+			return await fs.lstat(path);
 		} catch (error) {
 			if (isNotFound(error)) {
-				return false;
+				return undefined;
 			}
 			throw error;
 		}
@@ -267,12 +270,15 @@ export class WebPodFileSystemProvider extends Disposable implements IFileSystemP
 	async rename(from: URI, to: URI, opts: IFileOverwriteOptions): Promise<void> {
 		const fs = await this.fs();
 		try {
-			if (from.path !== to.path && await this.exists(to.path)) {
-				if (!opts.overwrite) {
+			if (from.path !== to.path) {
+				const target = await this.lstatOrUndefined(to.path);
+				if (target && !opts.overwrite) {
 					throw createFileSystemProviderError('File already exists', FileSystemProviderErrorCode.FileExists);
 				}
-				// rename(2) does not replace a folder by a file or a non-empty folder.
-				await fs.rm(to.path, { recursive: true, force: true });
+				// rename(2) replaces a file in one step (an atomic save); a folder it does not replace.
+				if (target?.type === 'dir') {
+					await fs.rm(to.path, { recursive: true, force: true });
+				}
 			}
 			await fs.rename(from.path, to.path);
 		} catch (error) {
