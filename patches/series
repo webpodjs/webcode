@@ -10,3 +10,4 @@ webview-image-proxy.diff
 lazy-remote-extension-host.diff
 web-extensions-in-remote.diff
 webcode-lint.diff
+web-extension-host-loopback.diff
