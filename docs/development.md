@@ -97,7 +97,8 @@ Type-check with `node_modules/.bin/tsc -p src/tsconfig.json --noEmit` in `lib/vs
 - the remote connection is up;
 - the Node extension host is not started until a Node extension needs it, and does start when the probe is activated by opening an `.ini` file;
 - a terminal runs a command;
-- search finds a file's text.
+- search finds a file's text;
+- a third load, with `?repo=` of a small public GitHub repository (cloned through the preview's `/_git`): its folder opens in Restricted Mode and the clone's files come into the explorer ([open-from-url.md](open-from-url.md)).
 
 ```sh
 node scripts/build.mjs                      # dist/

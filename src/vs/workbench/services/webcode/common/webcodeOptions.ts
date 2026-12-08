@@ -140,7 +140,14 @@ export interface IWebCodeOptions {
 	readonly readOnlyTrees?: readonly IWebCodeReadOnlyTree[];
 	/** Where the pod's remote server keeps its data; the page starts the server with the same folders. */
 	readonly remoteEnvironment?: IWebCodeRemoteEnvironmentOptions;
+	/** A project to clone or create in the pod, from the page's URL (`?repo=`, `?template=`): its folder is the one opened. */
+	readonly openFromUrl?: IWebCodeOpenFromUrl;
 }
+
+/** `?repo=` (a git repository to clone into `dir`) or `?template=` (a template to make in `dir`); `folder` is opened. */
+export type IWebCodeOpenFromUrl =
+	| { readonly kind: 'repo'; readonly url: string; readonly host: string; readonly owner: string; readonly name: string; readonly ref?: string; readonly path?: string; readonly dir: string; readonly folder: string }
+	| { readonly kind: 'template'; readonly template: string; readonly name: string; readonly dir: string; readonly folder: string };
 
 /**
  * ripgrep as WebPod's tool package (`wpm install rg`) through host node: its launcher run by
@@ -148,6 +155,9 @@ export interface IWebCodeOptions {
  * start the launcher in the guest first.) Change it once `pod.spawn` runs tool packages on the host.
  */
 export const DEFAULT_RIPGREP_COMMAND = { command: 'node', args: ['/root/.webpod/bin/rg'] };
+
+/** git as WebPod's tool package (compat/tools.json), through host node as ripgrep: how the workbench runs git itself. */
+export const DEFAULT_GIT_COMMAND = { command: 'node', args: ['/root/.webpod/bin/git'] };
 
 export const WEBPOD_AUTHORITY_PREFIX = 'webpod+';
 

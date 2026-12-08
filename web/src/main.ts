@@ -1,7 +1,8 @@
 // The WebCode page: boots the pod and the web workbench in parallel.
 //
 // Query parameters: ?pod=<id> picks the pod (default "default"); ?pod=off opens the plain web
-// workbench without a pod; ?folder=<path>, ?workspace=<path> or ?ew=true what it opens (workspace.ts).
+// workbench without a pod; ?folder=<path>, ?workspace=<path> or ?ew=true what it opens (workspace.ts); ?repo=<git
+// repository> or ?template=<name> a project to clone or create, then open (openFromUrl.ts).
 import type { Pod } from "@webpodjs/sdk";
 import { bootPod } from "virtual:webpod";
 import { createRemoteResourceProvider } from "./remoteResources";
@@ -14,6 +15,7 @@ import { contributeToolsBootOptions } from "./tools";
 import { contributeNetworkBootOptions } from "./network";
 import { holdPod } from "./tabs";
 import { createWorkspaceProvider } from "./workspace";
+import { isFromUrl, openFromUrl, rememberFromUrl, urlWithFolder } from "./openFromUrl";
 import type { ConstructionOptions, WorkbenchModule } from "./workbench";
 
 const VSCODE = new URL(__WEBCODE_VSCODE_PATH__, document.baseURI).href;
@@ -25,6 +27,15 @@ const podId = podParam && podParam !== "off" ? podParam : "default";
 
 // One tab per pod: wait until this tab has the pod before anything boots it.
 const tab = podParam !== "off" ? await holdPod(podId) : undefined;
+
+// ?repo= / ?template=: the project's folder is what the workbench opens; the page's URL becomes that folder's, so that a
+// reload opens it as it is (the workbench clones or creates it: openFromUrl.ts).
+const project = podParam !== "off" ? openFromUrl(params, WORKSPACE_ROOT) : undefined;
+if (project) {
+	rememberFromUrl(podId, project.dir);
+	history.replaceState(history.state, "", urlWithFolder(new URL(location.href), project.folder));
+	params.set("folder", project.folder);
+}
 
 // The service worker for the pod's extension resources, first: a first visit waits for it to take the page.
 const remoteResourceProvider = podParam !== "off" ? createRemoteResourceProvider() : undefined;
@@ -74,6 +85,11 @@ async function main(): Promise<void> {
 	// Terminals start in the folder the workbench opened.
 	const opened = workspaceProvider.workspace && "folderUri" in workspaceProvider.workspace ? (workspaceProvider.workspace.folderUri as { path: string }).path : WORKSPACE_ROOT;
 	const serverFiles = pod ? serverTreeFiles() : undefined;
+	// A folder that came from a URL (openFromUrl.ts) is under Workspace Trust: Restricted Mode, without the startup
+	// prompt (its files may not be there yet), until the user trusts it. Other folders as before: trusted.
+	const trustRequired = remoteAuthority !== undefined && isFromUrl(podId, opened);
+	// The project's folder exists before the workbench reads it (the workbench's pod is this one): it is filled in later.
+	const workbenchPod = pod && project ? pod.then(async (p) => { await p.fs.mkdir(project.folder, { recursive: true }).catch(() => {}); return p; }) : pod;
 	if (import.meta.env.DEV) (globalThis as { webcodeServerFiles?: unknown }).webcodeServerFiles = serverFiles;
 	const options: ConstructionOptions = {
 		...authOptions(workbench),
@@ -83,6 +99,7 @@ async function main(): Promise<void> {
 		webSocketFactory,
 		remoteResourceProvider: remoteAuthority ? await remoteResourceProvider : undefined,
 		workspaceProvider,
+		enableWorkspaceTrust: trustRequired,
 		productConfiguration: { ...sources?.product, ...extensions.productConfiguration },
 		configurationDefaults: {
 			// The build has no Copilot: hide the chat and inline suggestions it would provide.
@@ -105,10 +122,11 @@ async function main(): Promise<void> {
 			"chat.useHooks": false,
 			"chat.useClaudeHooks": false,
 			"github.copilot.chat.codeGeneration.useInstructionFiles": false,
+			...(trustRequired ? { "security.workspace.trust.startupPrompt": "never" } : {}),
 			...extensions.configurationDefaults,
 		},
 		// Read by the workbench's IWebCodeService (src/vs/workbench/services/webcode).
-		webcode: pod ? { pod, podId, workspaceRoot: opened, readOnlyTrees: serverFiles ? [serverFiles] : [], remoteEnvironment: { appRoot: SERVER_APP_ROOT } } : undefined,
+		webcode: workbenchPod ? { pod: workbenchPod, podId, workspaceRoot: opened, readOnlyTrees: serverFiles ? [serverFiles] : [], remoteEnvironment: { appRoot: SERVER_APP_ROOT }, openFromUrl: project } : undefined,
 	};
 	workbench.create(document.body, options);
 	// For tests (?e2e) and the console under vite dev: the workbench's commands, and its URI class.
