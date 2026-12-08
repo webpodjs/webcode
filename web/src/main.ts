@@ -7,6 +7,7 @@ import { bootPod } from "virtual:webpod";
 import { createRemoteResourceProvider } from "./remoteResources";
 import { contributeRemoteServicesBootOptions } from "./remoteServices";
 import { SERVER_APP_ROOT, contributeBootOptions, createWebSocketFactory } from "./server";
+import { authOptions } from "./auth";
 import { extensionOptions } from "./extensions";
 import { contributeToolsBootOptions } from "./tools";
 import { contributeNetworkBootOptions } from "./network";
@@ -60,6 +61,7 @@ async function main(): Promise<void> {
 	const remoteAuthority = webSocketFactory ? "webpod+" + podId : undefined;
 	const extensions = extensionOptions();
 	const options: ConstructionOptions = {
+		...authOptions(workbench),
 		webviewEndpoint: extensions.webviewEndpoint,
 		webcodeExtensions: extensions.webcodeExtensions,
 		remoteAuthority,

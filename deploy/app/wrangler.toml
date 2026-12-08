@@ -10,7 +10,7 @@ compatibility_date = "2026-08-01"
 [assets]
 directory = "dist/public"
 html_handling = "none"
-run_worker_first = ["/_gallery/*", "/_git/*"]
+run_worker_first = ["/_gallery/*", "/_git/*", "/_auth/*"]
 
 [vars]
 # The Open VSX instance the gallery proxy forwards to.
@@ -22,3 +22,6 @@ GIT_PROXY_HOSTS = "github.com,gitlab.com,bitbucket.org"
 # requests (the site dist/exec is deployed to). Empty: the proxy answers 403 to everything (it is not opened to any
 # site). Set it with the execution origin's domain: GIT_PROXY_ORIGINS = "https://<the execution origin's host>".
 GIT_PROXY_ORIGINS = ""
+# The client id of WebCode's GitHub OAuth app (device flow enabled) for GitHub sign-in (/_auth/github). Empty:
+# sign-in through GitHub is off (the proxy answers 503). The device code flow needs no client secret.
+GITHUB_CLIENT_ID = ""

@@ -39,8 +39,14 @@ directory); the other two are webpod's, shared with every webpod app.
   with CORP and a CSP that runs no script.
 - **git remotes**: the pod's git reaches them with the browser's `fetch()`, and GitHub's, GitLab's and Bitbucket's git endpoints send no CORS headers: the app's Worker serves a CORS proxy for git's smart HTTP alone (`app/src/git-proxy.js`, webpod's CORS proxy protocol) under `/_git`, for the hosts of `GIT_PROXY_HOSTS` (wrangler.toml), and the page routes those hosts through it (`docs/git.md`, "Remotes"). `GIT_PROXY_ORIGINS` is the Origins that may use it, WebCode's execution origin: empty (the default) turns it off, so set it once the execution origin's domain is chosen. git's credentials for a remote (`Authorization`) pass through it: it keeps and logs nothing, and a deployment should not log request headers for it.
 - **Sign-in** (extension authentication providers): with COOP `same-origin` a popup loses its opener, so the
-  callback page is on the app origin and hands the result back through `localStorage` (upstream's
-  `LocalStorageURLCallbackProvider`).
+  callback page (`web/public/callback.html`) is on the app origin and hands the result back through `localStorage`
+  (`web/src/urlCallback.ts`, as upstream's `LocalStorageURLCallbackProvider`).
+- **GitHub sign-in** uses GitHub's device code flow (patch `github-device-code-proxy`): it needs only the client id
+  of WebCode's OAuth app (with the device flow enabled), no client secret and no redirect back to the page.
+  github.com's endpoints send no CORS headers, so the app's Worker proxies the two of them under `/_auth/github`
+  (`app/src/auth.js`: those two paths, the device grant only, WebCode's client id in place of the one the
+  extension sends). Set `GITHUB_CLIENT_ID` (`wrangler.toml`, or `WEBCODE_GITHUB_CLIENT_ID` for the dev server);
+  without it the proxy answers 503.
 
 ## Build and check locally
 
