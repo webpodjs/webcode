@@ -11,7 +11,7 @@ import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/tes
 import { FileChangeType, FilePermission, FileSystemProviderErrorCode, FileType, IFileChange, toFileSystemProviderErrorCode } from '../../../../../platform/files/common/files.js';
 import { FileService } from '../../../../../platform/files/common/fileService.js';
 import { NullLogService } from '../../../../../platform/log/common/log.js';
-import { WebPodFileSystemProvider } from '../../common/webPodFileSystemProvider.js';
+import { registerWebPodFileSystemProvider, WebPodFileSystemProvider } from '../../common/webPodFileSystemProvider.js';
 import { FakeWebPod } from './fakeWebPod.js';
 
 suite('WebPodFileSystemProvider', () => {
@@ -171,6 +171,20 @@ suite('WebPodFileSystemProvider', () => {
 		await new Promise(r => setTimeout(r, 10));
 		await pod.fs.writeFile('/workspace/new.txt', 'x');
 		assert.deepStrictEqual(added, ['/workspace/new.txt']);
+	});
+
+	test('the files are registered once the pod is up; reading them waits for it', async () => {
+		const fileService = store.add(new FileService(new NullLogService()));
+		let boot!: (pod: FakeWebPod) => void;
+		const booting = new Promise<FakeWebPod>(r => boot = r);
+		store.add(registerWebPodFileSystemProvider({ pod: booting, podId: 'test', workspaceRoot: '/workspace' }, fileService));
+		// Before: the configuration takes its cached values instead of reading files.
+		assert.strictEqual(fileService.hasProvider(uri('/workspace')), false);
+		const read = fileService.readFile(uri('/workspace/src/a.ts'));
+		await new Promise(r => setTimeout(r, 0));
+		boot(pod);
+		assert.strictEqual((await read).value.toString(), 'hello world');
+		assert.strictEqual(fileService.hasProvider(uri('/workspace')), true);
 	});
 
 	test('watch disposed before the pod answers starts nothing', async () => {

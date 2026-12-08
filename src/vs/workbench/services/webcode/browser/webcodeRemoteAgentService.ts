@@ -16,9 +16,10 @@ import { IWebCodeOptions } from '../common/webcodeOptions.js';
 import { createWebCodeRemoteEnvironment, differingPaths } from '../common/webcodeRemoteEnvironment.js';
 
 /**
- * The remote agent of a pod: its environment is known in the page from the start
- * ({@link createWebCodeRemoteEnvironment}), so terminals, forwarded ports and the paths of the remote
- * folders do not wait for the server. Once the server answers, its environment is the one given out:
+ * The remote agent of a pod: its environment is known in the page ({@link createWebCodeRemoteEnvironment})
+ * once the pod is up, so terminals, forwarded ports and the paths of the remote folders do not wait for
+ * the server. Not before: the workbench starts from its cached remote settings while there is no
+ * environment, and reads the settings files of the pod once there is one. Once the server answers, its environment is the one given out:
  * it has what only the running server knows (its pid for the extension host, the log folder of this
  * session). The extension host asks for it after the server listed its extensions, by when the
  * server's answer, asked for first on the same connection, is in.
@@ -40,7 +41,7 @@ export class WebCodeRemoteAgentService extends RemoteAgentService {
 	) {
 		super(remoteSocketFactoryService, userDataProfileService, environmentService, productService, remoteAuthorityResolverService, signService, logService);
 		const local = createWebCodeRemoteEnvironment(options);
-		this.localEnvironment = Promise.resolve(local);
+		this.localEnvironment = options.pod.then(() => local, () => local);
 		if (this.getConnection()) {
 			// Also sets the connection's token and grace time.
 			super.getRawEnvironment().then(server => {

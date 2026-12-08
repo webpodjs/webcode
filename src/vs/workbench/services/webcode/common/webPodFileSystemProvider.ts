@@ -6,12 +6,13 @@
 import { CancellationToken } from '../../../../base/common/cancellation.js';
 import { Emitter, Event } from '../../../../base/common/event.js';
 import { parse, ParsedPattern } from '../../../../base/common/glob.js';
-import { Disposable, IDisposable, toDisposable } from '../../../../base/common/lifecycle.js';
+import { Disposable, DisposableStore, IDisposable, toDisposable } from '../../../../base/common/lifecycle.js';
+import { Schemas } from '../../../../base/common/network.js';
 import { posix } from '../../../../base/common/path.js';
 import { newWriteableStream, ReadableStreamEvents } from '../../../../base/common/stream.js';
 import { URI } from '../../../../base/common/uri.js';
-import { createFileSystemProviderError, FileChangeType, FilePermission, FileSystemProviderCapabilities, FileSystemProviderErrorCode, FileType, IFileChange, IFileDeleteOptions, IFileOverwriteOptions, IFileReadStreamOptions, IFileSystemProviderWithFileReadStreamCapability, IFileSystemProviderWithFileReadWriteCapability, IFileWriteOptions, IStat, IWatchOptions } from '../../../../platform/files/common/files.js';
-import { IWebPod, IWebPodFsEvent, IWebPodStat, WebPodFileType } from './webcodeOptions.js';
+import { IFileService, createFileSystemProviderError, FileChangeType, FilePermission, FileSystemProviderCapabilities, FileSystemProviderErrorCode, FileType, IFileChange, IFileDeleteOptions, IFileOverwriteOptions, IFileReadStreamOptions, IFileSystemProviderWithFileReadStreamCapability, IFileSystemProviderWithFileReadWriteCapability, IFileWriteOptions, IStat, IWatchOptions } from '../../../../platform/files/common/files.js';
+import { IWebCodeOptions, IWebPod, IWebPodFsEvent, IWebPodStat, WebPodFileType, webPodAuthority } from './webcodeOptions.js';
 
 /** Maps a WebPod error (`WebPodError.code`, an errno name) to the file service's error codes. */
 export function toFileSystemProviderError(error: unknown): Error {
@@ -350,4 +351,25 @@ export class WebPodFileSystemProvider extends Disposable implements IFileSystemP
 
 function isProviderError(error: unknown): boolean {
 	return error instanceof Error && error.name.endsWith('(FileSystemError)');
+}
+
+/**
+ * Registers the pod's files for `vscode-remote` once the pod is up, as the workbench registers a remote
+ * server's once it connected: until then the configuration starts from its cache instead of waiting
+ * for the pod's settings files, and whoever needs the files (the explorer, editors) waits for the pod.
+ */
+export function registerWebPodFileSystemProvider(options: IWebCodeOptions, fileService: IFileService): IDisposable {
+	const disposables = new DisposableStore();
+	const provider = disposables.add(new WebPodFileSystemProvider(options.pod, webPodAuthority(options.podId)));
+	const registered = options.pod.then(() => {
+		if (!disposables.isDisposed) {
+			disposables.add(fileService.registerProvider(Schemas.vscodeRemote, provider));
+		}
+	}, () => { /* the pod did not boot: no files */ });
+	disposables.add(fileService.onWillActivateFileSystemProvider(e => {
+		if (e.scheme === Schemas.vscodeRemote) {
+			e.join(registered);
+		}
+	}));
+	return disposables;
 }
