@@ -2,5 +2,6 @@
 
 import '../../../services/webcode/browser/webcodeService.js';
 import './webcodeRemoteServices.js';
+import './webcodeLabels.js';
 import '../../../services/webcode/browser/webcodeRemoteExtensionsScanner.js';
 import '../../../services/webcode/browser/podExtensionManagementService.js';

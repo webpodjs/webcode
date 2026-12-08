@@ -1,7 +1,8 @@
 // The folder or workspace the workbench opens in the pod, from the page's URL: ?folder=<path in the pod>,
 // ?workspace=<path of a .code-workspace file>, ?ew=true for none; default the pod's workspace folder.
 // Opening another one (File > Open Folder, Open Recent) loads the page with it: in this tab, or in a new tab,
-// which then offers to take the pod over (one tab per pod, tabs.ts). The workbench keeps the recent list.
+// which then offers to take the pod over (one tab per pod, tabs.ts); a folder of another pod (a recent one) loads
+// the page of that pod. The workbench keeps the recent list.
 import type { WorkspaceProvider } from "./workbench";
 
 type Workspace = { folderUri: UriLike } | { workspaceUri: UriLike } | undefined;
@@ -32,9 +33,12 @@ export function workspaceFromUrl(params: URLSearchParams, authority: string, def
 	return { folderUri: uri(folder?.startsWith("/") ? folder : defaultFolder) };
 }
 
-/** The page's URL for a workspace of the pod. */
-export function urlForWorkspace(current: URL, workspace: Workspace): string {
+/** The page's URL for a workspace of a pod (this page's, or `podId`'s). */
+export function urlForWorkspace(current: URL, workspace: Workspace, podId?: string): string {
 	const url = new URL(current.href);
+	if (podId !== undefined) {
+		url.searchParams.set("pod", podId);
+	}
 	for (const key of ["folder", "workspace", "ew", "payload"]) {
 		url.searchParams.delete(key);
 	}
@@ -53,12 +57,14 @@ export function createWorkspaceProvider(params: URLSearchParams, authority: stri
 		workspace: workspaceFromUrl(params, authority, defaultFolder, URI),
 		trusted: true,
 		async open(workspace: unknown, options?: { reuse?: boolean }) {
-			const target = toWorkspace(workspace, authority, URI);
+			// None: an empty window of this pod.
+			const target = workspace ? toWorkspace(workspace, URI) : { workspace: undefined, authority };
 			if (target === null) {
-				// Another pod, or not a pod's folder: nothing this page opens.
+				// Not a pod's folder: nothing this page opens.
 				return false;
 			}
-			const url = urlForWorkspace(new URL(location.href), target);
+			// Another pod's: the page for that pod (one pod per tab).
+			const url = urlForWorkspace(new URL(location.href), target.workspace, target.authority === authority ? undefined : target.authority.slice(POD_AUTHORITY_PREFIX.length));
 			if (options?.reuse) {
 				location.href = url;
 			} else {
@@ -69,15 +75,14 @@ export function createWorkspaceProvider(params: URLSearchParams, authority: stri
 	};
 }
 
-/** A workspace the workbench asks to open, if it is one of this pod's; null otherwise. */
-function toWorkspace(workspace: unknown, authority: string, URI: UriModule): Workspace | null {
-	if (!workspace) {
-		return undefined;
-	}
+const POD_AUTHORITY_PREFIX = "webpod+";
+
+/** A workspace the workbench asks to open and the pod it is in, if it is a pod's; null otherwise. */
+function toWorkspace(workspace: unknown, URI: UriModule): { workspace: Workspace; authority: string } | null {
 	const w = workspace as { folderUri?: unknown; workspaceUri?: unknown };
 	const uri = URI.revive(w.folderUri ?? w.workspaceUri);
-	if (!uri || uri.scheme !== "vscode-remote" || uri.authority !== authority) {
+	if (!uri || uri.scheme !== "vscode-remote" || !uri.authority.startsWith(POD_AUTHORITY_PREFIX)) {
 		return null;
 	}
-	return w.folderUri ? { folderUri: uri } : { workspaceUri: uri };
+	return { workspace: w.folderUri ? { folderUri: uri } : { workspaceUri: uri }, authority: uri.authority };
 }
