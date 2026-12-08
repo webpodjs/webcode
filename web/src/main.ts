@@ -6,7 +6,7 @@ import type { Pod } from "@webpodjs/sdk";
 import { bootPod } from "virtual:webpod";
 import { createRemoteResourceProvider } from "./remoteResources";
 import { contributeRemoteServicesBootOptions } from "./remoteServices";
-import { contributeBootOptions, createWebSocketFactory } from "./server";
+import { SERVER_APP_ROOT, contributeBootOptions, createWebSocketFactory } from "./server";
 import type { ConstructionOptions, WorkbenchModule } from "./workbench";
 
 const VSCODE = new URL("vscode/", document.baseURI).href;
@@ -22,7 +22,10 @@ const remoteResourceProvider = podParam !== "off" ? createRemoteResourceProvider
 // The pod: it boots while the workbench loads.
 let pod: Promise<Pod> | undefined;
 if (podParam !== "off") {
-	pod = bootPod(contributeRemoteServicesBootOptions(contributeBootOptions({ image: "node-fast", id: podId, hostExec: { node: true } })));
+	// The server's read-only tree is a boot option: its download comes first (from the Cache API after the first load).
+	pod = contributeBootOptions({ image: "node-fast", id: podId, hostExec: { node: true } }).then((o) => bootPod(contributeRemoteServicesBootOptions(o)));
+	// For tests and the console under vite dev.
+	if (import.meta.env.DEV) (globalThis as { webcodePod?: Promise<Pod> }).webcodePod = pod;
 	pod.then(
 		(p) => console.info("[webcode] pod " + podId + " ready", p),
 		(e) => console.error("[webcode] pod " + podId + " failed to boot", e),
@@ -67,7 +70,7 @@ async function main(): Promise<void> {
 			"chat.disableAIFeatures": true,
 		},
 		// Read by the workbench's IWebCodeService (src/vs/workbench/services/webcode).
-		webcode: pod ? { pod, podId, workspaceRoot: WORKSPACE_ROOT } : undefined,
+		webcode: pod ? { pod, podId, workspaceRoot: WORKSPACE_ROOT, remoteEnvironment: { appRoot: SERVER_APP_ROOT } } : undefined,
 	};
 	workbench.create(document.body, options);
 }

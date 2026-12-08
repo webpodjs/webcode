@@ -25,7 +25,37 @@ The workbench does not depend on the WebPod SDK: it receives the pod from the pa
 
 ## The server
 
-`dist/server` is the VS Code server (REH) of the same build, without its node binary: it runs on WebPod's node as host processes. What it needs to run there (stand-ins for native modules, ripgrep as WebAssembly, the package host processes read it from) is made from `dist/server`.
+`dist/server` is the VS Code server (REH) of the same build, without its node binary: it runs on WebPod's node as host processes (the server and the Node extension host it forks; neither runs in the guest).
+
+### The package
+
+`server/pack.mjs` makes `dist/server-pack` from `dist/server`: a read-only file tree in host-exec's format (the one of `hostExec.tree`), split into chunks named by their hashes, and `server-tree.json` (`{ commit, version, prefix, files, size, sha256, chunks }`). Host processes see the server at the tree's prefix, `/opt/webcode-server` (the server's `appRoot`); the pod's file system (`pod.fs`) does not. On the way:
+
+| What | Why |
+|---|---|
+| `@vscode/spdlog`, `@vscode/native-watchdog` and `kerberos` replaced by JS (`server/stubs/`) | native addons without a WebAssembly build. The logger appends to its file; the watchdog polls its parent with `kill(pid, 0)`; Kerberos proxy authentication is not available |
+| ripgrep replaced by its WASI build (`@webpodjs/tool-ripgrep`), where `@vscode/ripgrep` or `@vscode/ripgrep-universal` has it | host mode runs a WASI module as a WebAssembly process; the native one would run in the guest |
+| `@parcel/watcher` and `@vscode/sqlite3` under the paths of the packages host mode has bindings for (`@parcel/watcher-linux-x64-musl`, node-sqlite3's `build/Release/node_sqlite3.node`) | VS Code builds its own copies of them, at paths host mode does not take for them |
+| checked: the extension host connects to the server over a named pipe (patch `server-extension-host-named-pipe`; `pack.mjs` fails on a server built without it) | the server hands a socket to the extension host over IPC on Linux, and host processes' IPC cannot pass handles (WebPod 0.3.3) |
+| left out: `node`, the native addons that remain (`node-pty`, `@vscode/deviceid`), `vsda`, Copilot's native packages, source maps | |
+| left out (`--web`, the build passes `lib/vscode-web`): the built-in extensions the web workbench has too with a browser entry, except TypeScript's (its Node tsserver runs tsserver plugins) and what a Node-only built-in extension depends on (`git-base`: an extension's dependencies run in its extension host) | they run in the web worker extension host; about a third of the package |
+
+The stand-ins replace whole files of the packages, which fail the pack when they are not there.
+
+### Running it
+
+`web/src/server.ts` (`contributeBootOptions`) fetches npm's tree and the server's chunks (the chunks are kept in the Cache API by hash: a second load reads them from there) and boots the pod with both as `hostExec.tree`. Once the pod is up, it starts the server as a host process:
+
+```
+node /opt/webcode-server/out/server-main.js --host 127.0.0.1 --port 8000 --without-connection-token
+  --accept-server-license-terms --server-data-dir /root/.webcode --force-disable-user-env
+```
+
+`/root/.webcode` is in the pod's home, which the pod keeps (settings, logs, `extensions/` with its `extensions.json`). `--force-disable-user-env` and `VSCODE_CLI=1` in its environment (the terminal host does not take the option): the login shell whose environment the server would read runs in the guest, slowly; the pod's environment is the one to use. No connection token: only the page that owns the pod reaches its ports.
+
+### The connection
+
+`createWebSocketFactory` gives the workbench a `webSocketFactory` (`web/src/pod-socket.ts`) whose sockets are TCP connections to the server's port through the pod (`pod.net.connect`): each sends the HTTP upgrade itself, with `skipWebSocketFrames=true`, and then passes the remote protocol's bytes as they are, without WebSocket frames on either side. The page's global `WebSocket` is not replaced. A socket is returned at once; it connects once the pod is up and the server listens, so the workbench can be created before either. The server checks that the workbench has its commit (the handshake), which is why both come from one build.
 
 ## Remote services in the page
 

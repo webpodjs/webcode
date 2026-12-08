@@ -9,6 +9,8 @@ const WEBPOD = resolve(import.meta.dirname, ".webpod");
 const ROOT = resolve(import.meta.dirname, "..");
 // The web workbench build (lib/vscode-web), served and shipped under /vscode/.
 const VSCODE_WEB = resolve(process.env.WEBCODE_VSCODE_WEB ?? join(ROOT, "lib", "vscode-web"));
+// The packed server (server/pack.mjs), served and shipped under /webcode-server/ with npm's tree.
+const SERVER_PACK = resolve(process.env.WEBCODE_SERVER_PACK ?? join(ROOT, "dist", "server-pack"));
 
 const MIME: Record<string, string> = {
   ".js": "text/javascript",
@@ -63,6 +65,38 @@ function vscodeWeb(): Plugin {
   };
 }
 
+/** The packed server and npm's tree under /webcode-server/ (web/src/server.ts): served by vite dev and vite preview, copied into the build. */
+function webcodeServer(): Plugin {
+  let outDir = "dist";
+  const npmTree = (req: Connect.IncomingMessage, res: import("node:http").ServerResponse, next: () => void, file: string) => {
+    if ((req.url ?? "").split("?")[0] !== "/webcode-server/npm-tree.bin" || !existsSync(file)) return next();
+    res.setHeader("Content-Type", "application/octet-stream");
+    res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+    res.end(readFileSync(file));
+  };
+  return {
+    name: "webcode:server",
+    configResolved(config) {
+      outDir = resolve(config.root, config.build.outDir);
+      if (!existsSync(join(SERVER_PACK, "server-tree.json"))) {
+        config.logger.warn("webcode: no packed server in " + SERVER_PACK + ": run node scripts/build.mjs server dist, then node server/pack.mjs (docs/development.md)");
+      }
+    },
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => npmTree(req, res, next, join(WEBPOD, "npm-tree.bin")));
+      server.middlewares.use(serveDir("/webcode-server/", SERVER_PACK));
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(serveDir("/webcode-server/", join(outDir, "webcode-server")));
+    },
+    closeBundle() {
+      if (!existsSync(join(SERVER_PACK, "server-tree.json"))) return;
+      cpSync(SERVER_PACK, join(outDir, "webcode-server"), { recursive: true });
+      cpSync(join(WEBPOD, "npm-tree.bin"), join(outDir, "webcode-server", "npm-tree.bin"));
+    },
+  };
+}
+
 export default defineConfig({
   server: { port: 8080 },
   preview: { port: 8080 },
@@ -77,5 +111,6 @@ export default defineConfig({
       executionOrigin: { outDir: process.env.WEBCODE_EXEC_OUT_DIR ?? "dist-exec" },
     }),
     process.env.WEBCODE_SOURCES ? vscodeSources({ root: ROOT, vscodeWeb: VSCODE_WEB, serveDir }) : vscodeWeb(),
+    webcodeServer(),
   ],
 });

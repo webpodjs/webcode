@@ -16,3 +16,4 @@ Rules:
 | `webcode-pod-remote-services` | with a pod, registers the pod's file system for `vscode-remote` and the remote agent whose environment the page knows, in place of the server's |
 | `webcode-search-in-page` | the remote Node extension host does not register ripgrep search for `webpod+` authorities |
 | `webcode-terminal-backend` | the server's terminal backend is not registered when a backend for its authority exists |
+| `server-extension-host-named-pipe` | the server connects each extension host over a named pipe instead of passing it the socket over IPC, which WebPod's host processes cannot do |
