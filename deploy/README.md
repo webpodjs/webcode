@@ -48,6 +48,10 @@ directory); the other two are webpod's, shared with every webpod app.
   extension sends). `GITHUB_CLIENT_ID` in `wrangler.toml` is WebCode's app (the dev server uses the same one;
   `WEBCODE_GITHUB_CLIENT_ID` overrides it); empty, the proxy answers 503.
 
+## Compression
+
+The build writes a Brotli and a gzip copy next to each compressible file (`scripts/precompress.mjs`), about a fifth of the size: the workbench's 26 MB main bundle is 5 MB as Brotli, the server's read-only tree 101 MB as 21 MB. `vite preview` sends them to requests that accept them. Cloudflare's static assets do not serve such copies: the edge compresses by `Content-Type` (text, JavaScript, JSON, SVG, WebAssembly), so `build.sh` leaves them out. It does not compress `application/octet-stream`, the server's trees: those are to be compressed by the pack itself.
+
 ## Build and check locally
 
 ```sh
