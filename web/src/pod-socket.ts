@@ -145,9 +145,10 @@ class PodWebSocket {
 
 /**
  * A webSocketFactory whose connections go to the server in the pod. `connect` opens a TCP connection to the
- * server's port, once the pod is up and the server listens; a failure closes the socket, and the workbench
+ * server's port, once the pod is up and the server listens; it gets the workbench's label of the connection
+ * (`renderer-Management-<token>`, `renderer-ExtensionHost-<token>`...). A failure closes the socket, and the workbench
  * connects again as it does after a network error.
  */
-export function createPodWebSocketFactory(connect: () => Promise<PodSocket>): WebSocketFactory {
-	return { create: (url: string) => new PodWebSocket(connect, url) };
+export function createPodWebSocketFactory(connect: (debugLabel: string) => Promise<PodSocket>): WebSocketFactory {
+	return { create: (url: string, debugLabel: string) => new PodWebSocket(() => connect(debugLabel), url) };
 }

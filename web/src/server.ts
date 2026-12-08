@@ -164,12 +164,22 @@ async function pruneServerLogs(pod: Pod): Promise<void> {
  * connections wait for it.
  */
 export function createWebSocketFactory(pod: Promise<Pod>): WebSocketFactory | undefined {
-	const server = pod.then(async (p) => {
+	// On constrained devices (or with ?lazyServer) the server starts when the workbench first opens a connection other
+	// than its management one: the Node extension host's (which starts when a Node extension is needed) or a tunnel's.
+	// Until then the management connection waits for it, which the workbench allows (no time limit on its socket), and
+	// the page's own services (files, search, terminals, the remote environment) do without it. ?eagerServer: at once.
+	const lazy = !params.has("eagerServer") && (params.has("lazyServer") || constrainedDevice());
+	let wanted: (reason: string) => void = () => {};
+	const needed = lazy ? new Promise<void>((resolve) => { wanted = (reason) => { log("starting: " + reason); resolve(); }; }) : Promise.resolve();
+	const server = Promise.all([pod, needed]).then(async ([p]) => {
 		await startServer(p, await serverManifest()!);
 		// After it started (its folder of this start exists), off the way of the connection.
 		void pruneServerLogs(p).catch((e) => console.warn("[webcode] server: removing old logs:", e));
 		return p;
 	});
 	server.catch((e) => console.error("[webcode] server:", e));
-	return createPodWebSocketFactory(async () => (await server).net.connect(PORT));
+	return createPodWebSocketFactory(async (debugLabel) => {
+		if (!/-Management-/.test(debugLabel)) wanted("a connection " + debugLabel.replace(/-[0-9a-f-]{36}$/, ""));
+		return (await server).net.connect(PORT);
+	});
 }
