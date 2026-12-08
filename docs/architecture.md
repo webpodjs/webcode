@@ -19,6 +19,14 @@ WebCode page (web/, cross-origin isolated)
 
 `web/src/server.ts` is where the server adds to the pod's boot options (`contributeBootOptions`) and connects the workbench to it.
 
+### One tab per pod
+
+A pod's host processes run only in the tab that holds its workspace (WebPod's `shareTabs`), so the page opens a pod in one tab at a time (`web/src/tabs.ts`): before it boots the pod it takes a Web Lock named after the pod. A second tab of the same pod shows a prompt instead of the workbench; "Use it here" asks the first tab (BroadcastChannel) to close its pod, which then releases the lock and covers itself with a notice, and the second tab boots the pod afresh: the server, its extension host and terminals start there. Unsaved changes come back from the workbench's backups. A tab that is closed or crashes releases its lock by itself.
+
+### Folders and workspaces
+
+The page's URL says what the workbench opens in the pod (`web/src/workspace.ts`): `?folder=<path>`, `?workspace=<path of a .code-workspace>`, `?ew=true` for an empty window, by default `/workspace`. The workbench's `workspaceProvider` opens another one by loading the page with it, in this tab or (a new window) in a new tab, which then offers to take the pod over; folders of other pods are not opened from here. The workbench keeps the recently opened list. Terminals start in the opened folder.
+
 ## The workbench
 
 The workbench does not depend on the WebPod SDK: it receives the pod from the page. `IWebCodeService` (`src/vs/workbench/services/webcode/browser/webcodeService.ts`) gives workbench services the page's `options.webcode`; `IWebPod` (`src/vs/workbench/services/webcode/common/webcodeOptions.ts`) declares the members of the pod they use. `webPodAuthority()` and `parseWebPodAuthority()` map pod ids to remote authorities.
