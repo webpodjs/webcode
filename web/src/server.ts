@@ -29,6 +29,8 @@ export interface ServerManifest {
 	size: number;
 	sha256: string;
 	chunks: { url: string; size: number; sha256: string }[];
+	/** Where each file is in the tree (serverFiles.ts reads files of it for the workbench). */
+	index?: { url: string; size: number; sha256: string };
 }
 
 const params = new URL(location.href).searchParams;
@@ -74,12 +76,23 @@ async function loadTrees(): Promise<{ manifest: ServerManifest; tree: ArrayBuffe
 			out.set(new Uint8Array(buf), at);
 		})();
 	}));
-	// Chunks of other builds go.
+	// The index is kept with the chunks (serverFiles.ts); those of other builds go.
+	if (manifest.index) urls.add(new URL(manifest.index.url, manifestUrl).href);
 	for (const k of (await cache?.keys()) ?? []) if (!urls.has(k.url)) void cache!.delete(k);
 	return { manifest, tree: out.buffer };
 }
 
 let trees: Promise<{ manifest: ServerManifest; tree: ArrayBuffer }> | undefined;
+
+/**
+ * The server's part of the tree the page gave the pod, while the page has it (it may give it away in a later
+ * WebPod): undefined then.
+ */
+export async function serverTreeBytes(): Promise<Uint8Array | undefined> {
+	const t = await trees?.catch(() => undefined);
+	if (!t || t.tree.byteLength < t.manifest.size) return undefined;
+	return new Uint8Array(t.tree, t.tree.byteLength - t.manifest.size, t.manifest.size);
+}
 
 /** The packed server's manifest, once the page has it. */
 export function serverManifest(): Promise<ServerManifest> | undefined {

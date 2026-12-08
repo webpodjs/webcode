@@ -187,6 +187,23 @@ suite('WebPodFileSystemProvider', () => {
 		assert.strictEqual(fileService.hasProvider(uri('/workspace')), true);
 	});
 
+	test('a read-only tree answers below its root, without the pod', async () => {
+		const tree = new FakeWebPod().fs;
+		tree.addDir('/opt');
+		tree.addDir('/opt/server');
+		tree.addDir('/opt/server/extensions');
+		tree.addFile('/opt/server/extensions/grammar.json', '{}');
+		const never = new Promise<FakeWebPod>(() => { });
+		const withTree = store.add(new WebPodFileSystemProvider(never, authority, [{ root: '/opt/server', stat: p => tree.stat(p), lstat: p => tree.lstat(p), readdir: p => tree.readdir(p), readFile: p => tree.readFile(p), readlink: p => tree.readlink(p) }]));
+		assert.strictEqual(new TextDecoder().decode(await withTree.readFile(uri('/opt/server/extensions/grammar.json'))), '{}');
+		assert.deepStrictEqual(await withTree.readdir(uri('/opt/server/extensions')), [['grammar.json', FileType.File]]);
+		assert.strictEqual((await withTree.stat(uri('/opt/server'))).type, FileType.Directory);
+		assert.strictEqual(await errorCode(withTree.writeFile(uri('/opt/server/x'), new Uint8Array(), { create: true, overwrite: true, unlock: false, atomic: false })), FileSystemProviderErrorCode.NoPermissions);
+		assert.strictEqual(await errorCode(withTree.delete(uri('/opt/server/extensions'), { recursive: true, useTrash: false, atomic: false })), FileSystemProviderErrorCode.NoPermissions);
+		assert.strictEqual(await errorCode(withTree.stat(uri('/opt/server/missing'))), FileSystemProviderErrorCode.FileNotFound);
+		withTree.watch(uri('/opt/server'), { recursive: true, excludes: [] }).dispose();
+	});
+
 	test('watch disposed before the pod answers starts nothing', async () => {
 		provider.watch(uri('/workspace'), { recursive: true, excludes: [] }).dispose();
 		await new Promise(r => setTimeout(r, 0));
