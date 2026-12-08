@@ -24,7 +24,7 @@ import { InstantiationType, registerSingleton } from '../../../../platform/insta
 import { IProductService } from '../../../../platform/product/common/productService.js';
 import { Disposable } from '../../../../base/common/lifecycle.js';
 import { IBrowserWorkbenchEnvironmentService } from '../../environment/browser/environmentService.js';
-import { getWebCodeOptions, IWebCodeOptions, webPodAuthority } from '../common/webcodeOptions.js';
+import { getWebCodeOptions, IWebCodeOptions, IWebPod, webPodAuthority } from '../common/webcodeOptions.js';
 import { WEBCODE_REMOTE_ENVIRONMENT_DEFAULTS } from '../common/webcodeRemoteEnvironment.js';
 import { readZip } from '../common/zip.js';
 
@@ -72,6 +72,7 @@ export class PodExtensions {
 
 	private readonly profileScanner: PodExtensionsProfileScanner;
 	private builtin: Promise<IPodExtension[]> | undefined;
+	private readonly pod: Promise<IWebPod>;
 
 	constructor(
 		options: IWebCodeOptions,
@@ -83,6 +84,7 @@ export class PodExtensions {
 		private readonly logService: ILogService,
 	) {
 		this.authority = webPodAuthority(options.podId);
+		this.pod = options.pod;
 		const settings = options.remoteEnvironment ?? {};
 		const userHome = settings.userHome ?? WEBCODE_REMOTE_ENVIRONMENT_DEFAULTS.userHome;
 		const dataDir = settings.serverDataDir ?? posix.join(userHome, WEBCODE_REMOTE_ENVIRONMENT_DEFAULTS.serverDataFolderName);
@@ -189,7 +191,15 @@ export class PodExtensions {
 					}
 					const content = await entry.read();
 					size += content.length;
-					await this.fileService.writeFile(URI.joinPath(temp, relative), VSBuffer.wrap(content));
+					const target = URI.joinPath(temp, relative);
+					if (entry.mode !== undefined && entry.mode & 0o111) {
+						// An executable (a bundled language server...): with its mode, which the file service does not
+						// write, through the pod's file system.
+						await this.fileService.createFolder(URI.joinPath(target, '..'));
+						await (await this.pod).fs.writeFile(target.path, content, { mode: entry.mode });
+					} else {
+						await this.fileService.writeFile(target, VSBuffer.wrap(content));
+					}
 				}));
 			}
 			if (await this.fileService.exists(location)) {
