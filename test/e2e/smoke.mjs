@@ -213,9 +213,11 @@ async function main() {
 
   writeFileSync(opt.out, JSON.stringify(result, null, 2) + "\n");
   const row = (load) => MARKS.map((m) => (result[load]?.[m] !== undefined ? (result[load][m] / 1000).toFixed(2) + " s" : "–")).join(" | ");
+  const failedChecks = Object.entries(result.checks).filter(([, v]) => !v.ok);
   const summary = [
     "### WebCode smoke test (" + result.browser + " " + result.version + ")",
     "",
+    ...(failedChecks.length ? ["> [!WARNING]", "> **" + failedChecks.length + " failed:** " + failedChecks.map(([k, v]) => k + " (" + v.error + ")").join("; "), ""] : []),
     "| load | " + MARKS.join(" | ") + " |",
     "|---|" + MARKS.map(() => "---").join("|") + "|",
     "| cold | " + row("cold") + " |",
@@ -230,6 +232,8 @@ async function main() {
   ].join("\n");
   console.log(summary);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
+  // Annotations on the run, seen without opening the summary.
+  if (process.env.GITHUB_ACTIONS) for (const [k, v] of failedChecks) console.log("::warning title=Smoke test: " + k + "::" + v.error.replace(/\r?\n/g, " "));
   process.exit(failed ? 1 : 0);
 }
 
