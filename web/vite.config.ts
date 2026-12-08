@@ -94,7 +94,10 @@ function vscodeWeb(): Plugin {
       server.middlewares.use(serveDir("/vscode/", join(outDir, "vscode")));
     },
     closeBundle() {
-      cpSync(VSCODE_WEB, join(outDir, VSCODE_PATH), { recursive: true });
+      // Not the bundle of upstream's sessions (agents) window, which WebCode does not open: 25 MB, near the 25 MiB
+      // a file can have on Cloudflare's static assets.
+      const unused = /[\\/]vs[\\/]sessions[\\/]sessions\.web\.main\.internal\.(?:js|css)$/;
+      cpSync(VSCODE_WEB, join(outDir, VSCODE_PATH), { recursive: true, filter: (src) => !unused.test(src) });
     },
   };
 }
