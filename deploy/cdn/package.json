@@ -1,0 +1,16 @@
+{
+  "name": "webcode-cdn",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The WebCode webview and web worker extension host origin: per-commit static files, and a Worker for the image proxy",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "wrangler": "^4.169.1"
+  }
+}

@@ -1,0 +1,11 @@
+# The WebCode webview / web worker extension host origin (README.md): every webview and extension host frame on a
+# name of its own under one domain ({{uuid}}), each commit's frame files as static assets (dist/public, build.sh),
+# the image proxy (/_img) in the Worker. The top level deploys to any account (workers.dev: one name, enough to
+# try it); production needs a domain of its own with a wildcard route, added once the domain is chosen.
+name = "webcode-cdn"
+main = "src/worker.js"
+compatibility_date = "2026-08-01"
+
+[assets]
+directory = "dist/public"
+html_handling = "none"

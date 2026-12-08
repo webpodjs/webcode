@@ -26,5 +26,15 @@
 	"webviewContentExternalBaseUrlTemplate": null,
 	"builtInExtensionsEnabledWithAutoUpdates": [],
 	"trustedExtensionAuthAccess": {},
-	"voiceWsUrl": null
+	"voiceWsUrl": null,
+	"extensionKind": {
+		"eamodio.gitlens": [
+			"workspace",
+			"-web"
+		],
+		"ms-python.python": [
+			"workspace",
+			"-web"
+		]
+	}
 }
