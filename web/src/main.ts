@@ -18,7 +18,7 @@ import { contributeNetworkBootOptions } from "./network";
 import { holdPod } from "./tabs";
 import { phoneConfigurationDefaults, preventPageZoom } from "./phone";
 import { createWorkspaceProvider } from "./workspace";
-import { isFromUrl, openFromUrl, rememberFromUrl, urlWithFolder } from "./openFromUrl";
+import { isFromUrl, openFromUrl, parseRepo, rememberFromUrl, urlWithFolder } from "./openFromUrl";
 import type { ConstructionOptions, WorkbenchModule } from "./workbench";
 
 const VSCODE = new URL(__WEBCODE_VSCODE_PATH__, document.baseURI).href;
@@ -99,7 +99,11 @@ async function main(): Promise<void> {
 	const workbenchPod = pod && project ? pod.then(async (p) => { await p.fs.mkdir(project.folder, { recursive: true }).catch(() => {}); return p; }) : pod;
 	if (import.meta.env.DEV) (globalThis as { webcodeServerFiles?: unknown }).webcodeServerFiles = serverFiles;
 	const options: ConstructionOptions = {
-		commands: browserCommands((message) => void workbench.window.showInformationMessage(message)),
+		commands: [
+			...browserCommands((message) => void workbench.window.showInformationMessage(message)),
+			// For the start page's repository field: whether ?repo= takes the text.
+			{ id: "webcode.parseRepository", handler: (text: unknown) => typeof text === "string" && parseRepo(text) !== undefined },
+		],
 		...authOptions(workbench),
 		webviewEndpoint: extensions.webviewEndpoint,
 		webcodeExtensions: extensions.webcodeExtensions,

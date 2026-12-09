@@ -46,7 +46,7 @@ Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).regis
  * project's name. create-vite's, at a fixed version.
  */
 const CREATE_VITE = 'create-vite@9.4.0';
-const VITE_TEMPLATES = ['vanilla', 'vanilla-ts', 'vue', 'vue-ts', 'react', 'react-ts', 'preact', 'preact-ts', 'lit', 'lit-ts', 'svelte', 'svelte-ts', 'solid', 'solid-ts', 'qwik', 'qwik-ts'];
+export const VITE_TEMPLATES = ['vanilla', 'vanilla-ts', 'vue', 'vue-ts', 'react', 'react-ts', 'preact', 'preact-ts', 'lit', 'lit-ts', 'svelte', 'svelte-ts', 'solid', 'solid-ts', 'qwik', 'qwik-ts'];
 const TEMPLATES: Record<string, (name: string) => { command: string; args: string[] }> = Object.fromEntries(VITE_TEMPLATES.map(t => [
 	'vite-' + t,
 	(name: string) => ({ command: 'npx', args: ['--yes', CREATE_VITE, name, '--template', t, '--no-interactive', '--no-immediate'] }),
