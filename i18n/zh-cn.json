@@ -29,6 +29,7 @@
 		"webcode.welcome.newFolderPrompt": "新文件夹的名称（在 /workspace 中）",
 		"webcode.welcome.newFolderInvalid": "可以使用字母、数字、“.”、“_”和“-”。",
 		"webcode.welcome.showOnStartupSetting": "窗口打开时没有通过地址打开项目（?folder=、?repo=、?template=）且没有编辑器时，显示 WebCode 的起始页。",
-		"webcode.welcome.command": "WebCode: 起始页"
+		"webcode.welcome.command": "WebCode: 起始页",
+		"webcode.welcome.sameSite": "此 pod 运行在 WebCode 自己站点上的执行源里：其中运行的代码（npm 包、扩展）与 WebCode 同站，存储和 cookie 的隔离因此变弱；它可以为 {0} 设置 cookie。WebCode 本身不使用 cookie。"
 	}
 }

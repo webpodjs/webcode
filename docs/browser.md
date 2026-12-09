@@ -55,7 +55,7 @@ A load without a project in its address (`?folder=`, `?workspace=`, `?repo=`, `?
 - **Open a repository**: an address as `?repo=` takes it ([open-from-url.md](open-from-url.md)); the page's own parser checks it (the command `webcode.parseRepository`), and the page loads again with it, in the same pod.
 - **Start from a template**: Vite's templates (`?template=vite-<name>[-ts]`).
 - **Recent projects**, with their pods; **Import** (Import Zip, Import Local Folder, Clone with Git, New Empty Folder);
-- what WebCode is, where the code runs, where the data is and how to clear it.
+- what WebCode is, where the code runs, where the data is and how to clear it; when the page started the pod in WebCode's own site's execution origin (`globalThis.webcodeExecSameSite`), what that means for storage and cookies.
 
 `webcode.welcome.showOnStartup` (its checkbox) turns it off; **WebCode: Start Page** (Help menu, Command Palette) opens it. It is plain DOM in an editor, opened once the window is restored: the first screen does not wait for it.
 
