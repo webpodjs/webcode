@@ -15,6 +15,7 @@ import { serverTreeFiles } from "./serverFiles";
 import { contributeToolsBootOptions } from "./tools";
 import { contributeNetworkBootOptions } from "./network";
 import { holdPod } from "./tabs";
+import { phoneConfigurationDefaults, preventPageZoom } from "./phone";
 import { createWorkspaceProvider } from "./workspace";
 import { isFromUrl, openFromUrl, rememberFromUrl, urlWithFolder } from "./openFromUrl";
 import type { ConstructionOptions, WorkbenchModule } from "./workbench";
@@ -59,6 +60,8 @@ if (podParam !== "off") {
 		(e) => console.error("[webcode] pod " + podId + " failed to boot", e),
 	);
 }
+
+preventPageZoom();
 
 function loadCss(href: string): void {
 	const link = document.createElement("link");
@@ -127,6 +130,7 @@ async function main(): Promise<void> {
 			"chat.useClaudeHooks": false,
 			"github.copilot.chat.codeGeneration.useInstructionFiles": false,
 			...(trustRequired ? { "security.workspace.trust.startupPrompt": "never" } : {}),
+			...phoneConfigurationDefaults(),
 			...extensions.configurationDefaults,
 		},
 		// Read by the workbench's IWebCodeService (src/vs/workbench/services/webcode).
