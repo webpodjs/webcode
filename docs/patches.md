@@ -30,3 +30,4 @@ Rules:
 | `touch-row-height` | taller rows in the explorer, open editors, search, SCM, tree views and quick input where the primary pointer is a finger |
 | `webcode-language-packs` | the web workbench does not register upstream's language packs service (the gallery's language packs): WebCode's, with the build's display languages, takes its place ([languages.md](languages.md)) |
 | `git-identity-prompt` | a commit that fails for want of git's user.name or user.email offers to set them (prefilled from the GitHub account when signed in) in the global git config, then runs again |
+| `port-forward-errors` | an automatic port forward that fails says why (an error notification with Retry) and leaves a row in the Ports view ("Not forwarded: <reason>") whose Forward Port tries again; upstream drops it silently |
