@@ -8,6 +8,7 @@ export interface RequestKind {
   allows(method: string, url: URL): boolean;
   credentials?: boolean;
   cacheTtl?(url: URL): number;
+  fetch?(doFetch: typeof fetch, target: URL, init: RequestInit & { headers: Headers }): Promise<Response>;
 }
 export function listOf(list: string | undefined): string[];
 export function hostAllowed(hosts: string[], host: string): boolean;
