@@ -179,6 +179,20 @@ test("rewriteUrls: plain and escaped forms", () => {
     '"https://a/_g/x" "https:\\/\\/a\\/_g\\/y"');
 });
 
+test("worker: / is the page, index.html, with the page's headers", async () => {
+  const asked = [];
+  const ASSETS = { fetch: async (r) => (asked.push(new URL(r.url).pathname), new Response("<!doctype html>", { headers: { "Content-Type": "text/html", ETag: '"p"' } })) };
+  const r = await worker.fetch(req("/?repo=github.com/a/b"), { ASSETS });
+  assert.deepEqual(asked, ["/index.html"]);
+  assert.equal(r.status, 200);
+  assert.equal(await r.text(), "<!doctype html>");
+  assert.equal(r.headers.get("ETag"), '"p"');
+  assert.equal(r.headers.get("Cross-Origin-Opener-Policy"), "same-origin");
+  assert.equal(r.headers.get("Cross-Origin-Embedder-Policy"), "require-corp");
+  assert.equal(r.headers.get("Cache-Control"), "no-cache");
+  assert.equal((await worker.fetch(req("/other"), { ASSETS })).status, 404);
+});
+
 test("worker: gallery under /_gallery, 404 / 405 otherwise, isolated", async () => {
   const r = await worker.fetch(req("/missing"), {});
   assert.equal(r.status, 404);

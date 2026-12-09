@@ -15,6 +15,9 @@ const ISOLATION = {
   "Cross-Origin-Resource-Policy": "same-origin",
 };
 
+/** The page's headers (_headers' for every file but those under a commit or a content hash). */
+const PAGE = { ...ISOLATION, "Cross-Origin-Resource-Policy": "cross-origin", "Access-Control-Allow-Origin": "*", "X-Content-Type-Options": "nosniff", "Cache-Control": "no-cache" };
+
 export default {
   async fetch(req, env, ctx) {
     // The zone's cache (caches.default): on a custom domain; on workers.dev it keeps nothing.
@@ -26,6 +29,14 @@ export default {
     if (auth) return auth;
     if (req.method !== "GET" && req.method !== "HEAD") {
       return new Response("method not allowed\n", { status: 405, headers: { Allow: "GET, HEAD", ...ISOLATION } });
+    }
+    // The page at /: static assets serve files by their exact path (html_handling "none": no redirect of callback.html
+    // and the like), so / comes here; index.html with the page's headers (_headers).
+    if (new URL(req.url).pathname === "/" && env?.ASSETS) {
+      const page = await env.ASSETS.fetch(new Request(new URL("/index.html", req.url), { method: req.method, headers: req.headers }));
+      const headers = new Headers(page.headers);
+      for (const [k, v] of Object.entries(PAGE)) headers.set(k, v);
+      return new Response(page.body, { status: page.status, headers });
     }
     return new Response("not found\n", { status: 404, headers: { "Content-Type": "text/plain", "Cache-Control": "no-cache", ...ISOLATION } });
   },
