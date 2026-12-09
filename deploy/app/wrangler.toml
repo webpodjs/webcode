@@ -1,6 +1,6 @@
 # The WebCode app origin (README.md): the workbench and the embed page as static assets (dist/public, build.sh),
-# the Open VSX proxy (/_gallery) in the Worker. The top level deploys to any account (workers.dev); a production
-# environment with the app's domain is added once the domain is chosen.
+# the Open VSX proxy (/_gallery) in the Worker. The top level deploys to any account (workers.dev); env.production
+# is webpod.top's (deploy.sh, README.md "Deploy").
 name = "webcode-app"
 main = "src/worker.js"
 compatibility_date = "2026-08-01"
@@ -24,4 +24,15 @@ PROXY_GIT_HOSTS = "github.com,gitlab.com,bitbucket.org"
 PROXY_ORIGINS = ""
 # The client id of WebCode's GitHub OAuth app (device flow enabled) for GitHub sign-in (/_auth/github). Empty:
 # sign-in through GitHub is off (the proxy answers 503). The device code flow needs no client secret.
+GITHUB_CLIENT_ID = "Ov23limKQr0p5Njf9He6"
+
+# webpod.top. Variables are not inherited by an environment: the same ones, with the execution origin's Origin.
+[env.production]
+name = "webcode-app"
+routes = [{ pattern = "webpod.top", custom_domain = true }]
+
+[env.production.vars]
+GALLERY_UPSTREAM = "https://open-vsx.org"
+PROXY_GIT_HOSTS = "github.com,gitlab.com,bitbucket.org"
+PROXY_ORIGINS = "https://webpodexec.top"
 GITHUB_CLIENT_ID = "Ov23limKQr0p5Njf9He6"
