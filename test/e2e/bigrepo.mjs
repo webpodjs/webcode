@@ -23,6 +23,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { chromium } from "playwright";
+import { trustFolder } from "./trust.mjs";
 import { servePreview } from "./serve.mjs";
 
 const { values: opt } = parseArgs({
@@ -125,15 +126,14 @@ try {
   log("clone", { ms: cloned < 0 ? -1 : Date.now() - t, files });
   await memory("after clone");
 
-  // A folder from a URL opens in Restricted Mode: trusted here (the git extension does not run in Restricted Mode).
-  await page.evaluate(() => localStorage.removeItem("webcode.openedFromUrl"));
-
-  // The folder on a load: the workbench, then the Explorer's rows of the folder.
+  // The folder on a load: the workbench, then the Explorer's rows of the folder. It opens in Restricted Mode: trusted
+  // after the first load (the git extension does not run in Restricted Mode).
   for (const load of ["load 1", "load 2"]) {
     await page.goto(pageUrl({ folder }), { waitUntil: "domcontentloaded" });
     const workbench = await until(() => !!document.querySelector(".monaco-workbench"));
     const explorer = await until(() => document.querySelectorAll(".explorer-folders-view .monaco-list-row").length > 5);
     log("explorer: " + load, { workbenchMs: Math.round(workbench), explorerMs: Math.round(explorer) });
+    if (load === "load 1") await trustFolder(page);
   }
   await memory("folder open");
 

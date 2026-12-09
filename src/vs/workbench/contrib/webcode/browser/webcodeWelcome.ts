@@ -205,6 +205,7 @@ class WebCodeWelcomePage extends EditorPane {
 		for (const [title, text] of [
 			[localize('webcode.welcome.whatTitle', "What this is"), localize('webcode.welcome.what', "VS Code for the Web with a Linux environment that runs in the browser (a WebPod pod): terminals, Node, git and extensions run in it.")],
 			[localize('webcode.welcome.whereTitle', "Where your code runs"), localize('webcode.welcome.where', "In this browser tab. Servers you start open on preview origins of their own, which cannot reach WebCode's storage.")],
+			[localize('webcode.welcome.trustTitle', "Restricted Mode"), localize('webcode.welcome.trust', "A folder opens in Restricted Mode: WebCode runs none of its code (tasks, debugging, git, extensions that need trust) until you trust it, from Restricted Mode in the status bar or Manage in the banner. A terminal asks first.")],
 			[localize('webcode.welcome.dataTitle', "Where your data is"), localize('webcode.welcome.data', "In this site's browser storage, one store a pod. WebCode has no server that keeps your projects; git and the extension gallery go through WebCode's proxies, which keep nothing.")],
 			[localize('webcode.welcome.clearTitle', "How to clear it"), localize('webcode.welcome.clear', "Delete a project's folder in the Explorer, or clear {0}'s data in the browser's site settings (every pod at once).", host)],
 		]) {

@@ -48,6 +48,18 @@
             "type": "string",
             "description": "Why it runs there"
           },
+          "restrictedMode": {
+            "enum": [
+              "supported",
+              "limited",
+              "unsupported"
+            ],
+            "description": "In a folder not trusted yet (Restricted Mode): its manifest's capabilities.untrustedWorkspaces, else VS Code's default (supported without code); unsupported: it does not run until the folder is trusted"
+          },
+          "restrictedModeNote": {
+            "type": "string",
+            "description": "What it leaves out in Restricted Mode (its manifest's description, or what was seen)"
+          },
           "knownIssues": {
             "type": "array",
             "items": {

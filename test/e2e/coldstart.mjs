@@ -22,6 +22,7 @@ import { writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { chromium } from "playwright";
 import { servePreview } from "./serve.mjs";
+import { acceptTrustRequest } from "./trust.mjs";
 
 const PROFILES = { "10m": [10000, 5000, 40], "4g": [4000, 1500, 80], fast: [0, 0, 0] };
 const { values: opt } = parseArgs({
@@ -167,8 +168,9 @@ async function main() {
       await pod.fs.writeFile("/workspace/.vscode/settings.json", JSON.stringify({ "terminal.integrated.gpuAcceleration": "off" }));
     });
     await until("explorer");
+    // The terminal asks for trust first (/workspace opens in Restricted Mode): the answer a user gives.
     await page.evaluate(() => { void globalThis.webcodeWorkbench.commands.executeCommand("workbench.action.terminal.new"); });
-    await until("terminal");
+    while (!(await marks())?.terminal) { await acceptTrustRequest(page); await new Promise((r) => setTimeout(r, 250)); }
     await page.evaluate(async () => { await globalThis.webcodeWorkbench.commands.executeCommand("git.refresh").catch(() => {}); globalThis.__cold.nodeExtension = Math.round(performance.now()); });
     await until("serverListening");
     const result = { profile: { down: DOWN, up: UP, rtt: RTT, edge: opt.edge }, marks: await marks(), traffic };

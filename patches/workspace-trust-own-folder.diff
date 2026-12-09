@@ -1,0 +1,101 @@
+A folder can be kept untrusted under a trusted parent folder: setUrisTrust(uris, false) on a folder that a trusted
+entry covers records an untrusted entry of its own, which the longest entry already wins over in the trust lookup;
+setUrisTrust(uris, true) turns such an entry trusted. Stored trust info keeps untrusted entries (it dropped them on
+load), getTrustedUris lists the trusted ones only (the Workspace Trust editor's table), and setTrustedUris keeps the
+untrusted ones it is not given. WebCode turns Workspace Trust on for every folder, and its projects live in
+/workspace: once /workspace is trusted, a project a link makes there (?repo=, ?template=) would be trusted with it.
+The workbench's open-from-URL contribution records the project's folder untrusted when it makes it, so that it opens
+in Restricted Mode until the user trusts it.
+
+diff --git a/src/vs/workbench/services/workspaces/common/workspaceTrust.ts b/src/vs/workbench/services/workspaces/common/workspaceTrust.ts
+index 01a0342014dfa8b635b4c01306f67a51d722e8bb..6134bf150356791a9ba9d58ad424192fe37516ab 100644
+--- a/src/vs/workbench/services/workspaces/common/workspaceTrust.ts
++++ b/src/vs/workbench/services/workspaces/common/workspaceTrust.ts
+@@ -359,8 +359,8 @@ export class WorkspaceTrustManagementService extends Disposable implements IWork
+ 			result.uriTrustInfo = [];
+ 		}
+ 
+-		result.uriTrustInfo = result.uriTrustInfo.map(info => ({ uri: this.normalizeTrustUri(URI.revive(info.uri)), trusted: info.trusted }));
+-		result.uriTrustInfo = result.uriTrustInfo.filter(info => info.trusted);
++		// Untrusted entries too: they keep a folder untrusted under a trusted parent (doSetUrisTrust).
++		result.uriTrustInfo = result.uriTrustInfo.map(info => ({ uri: this.normalizeTrustUri(URI.revive(info.uri)), trusted: !!info.trusted }));
+ 
+ 		return result;
+ 	}
+@@ -524,6 +524,9 @@ export class WorkspaceTrustManagementService extends Disposable implements IWork
+ 				if (!foundItem) {
+ 					this._trustStateInfo.uriTrustInfo.push({ uri, trusted: true });
+ 					changed = true;
++				} else if (!foundItem.trusted) {
++					foundItem.trusted = true;
++					changed = true;
+ 				}
+ 			} else {
+ 				const previousLength = this._trustStateInfo.uriTrustInfo.length;
+@@ -531,6 +534,12 @@ export class WorkspaceTrustManagementService extends Disposable implements IWork
+ 				if (previousLength !== this._trustStateInfo.uriTrustInfo.length) {
+ 					changed = true;
+ 				}
++				// Under a trusted parent folder, an entry of its own keeps it untrusted (the longest entry wins).
++				const parent = this._trustStateInfo.uriTrustInfo.filter(info => this.uriIdentityService.extUri.isEqualOrParent(uri, info.uri)).sort((a, b) => b.uri.path.length - a.uri.path.length)[0];
++				if (parent?.trusted) {
++					this._trustStateInfo.uriTrustInfo.push({ uri, trusted: false });
++					changed = true;
++				}
+ 			}
+ 		}
+ 
+@@ -811,7 +820,7 @@ export class WorkspaceTrustManagementService extends Disposable implements IWork
+ 	}
+ 
+ 	getTrustedUris(): URI[] {
+-		return this._trustStateInfo.uriTrustInfo.map(info => info.uri);
++		return this._trustStateInfo.uriTrustInfo.filter(info => info.trusted).map(info => info.uri);
+ 	}
+ 
+ 	async setTrustedUris(uris: URI[]): Promise<void> {
+@@ -836,7 +845,8 @@ export class WorkspaceTrustManagementService extends Disposable implements IWork
+ 			throw new Error(localize('workspaceTrustSourceChanged', "The repository source must be verified again before updating trust. Try again."));
+ 		}
+ 
+-		this._trustStateInfo.uriTrustInfo = [];
++		// The folders kept untrusted under a trusted parent stay so, unless trusted here.
++		this._trustStateInfo.uriTrustInfo = this._trustStateInfo.uriTrustInfo.filter(info => !info.trusted && !canonicalUris.some(uri => this.uriIdentityService.extUri.isEqual(this.uriIdentityService.extUri.removeTrailingPathSeparator(uri), info.uri)));
+ 		for (const canonicalUri of canonicalUris) {
+ 			const cleanUri = this.uriIdentityService.extUri.removeTrailingPathSeparator(canonicalUri);
+ 			let added = false;
+diff --git a/src/vs/workbench/services/workspaces/test/common/workspaceTrust.test.ts b/src/vs/workbench/services/workspaces/test/common/workspaceTrust.test.ts
+index 39669a9f18ad712c243b4e3b7b12ee8fd3d37b9b..c2a22031f65d98bcce08266de5e8678f5ea9f83b 100644
+--- a/src/vs/workbench/services/workspaces/test/common/workspaceTrust.test.ts
++++ b/src/vs/workbench/services/workspaces/test/common/workspaceTrust.test.ts
+@@ -206,6 +206,30 @@ suite('Workspace Trust', () => {
+ 			assert.strictEqual(true, testObject.isWorkspaceTrusted());
+ 		});
+ 
++		test('a folder kept untrusted under a trusted parent, until it is trusted itself', async () => {
++			await configurationService.setUserConfiguration('security', getUserSettings(true, false));
++			const parent = URI.file('/workspace');
++			const project = URI.file('/workspace/project');
++			workspaceService.setWorkspace(new Workspace('project', [toWorkspaceFolder(project)]));
++			const testObject = await initializeTestObject();
++			await testObject.setUrisTrust([parent], true);
++			const underParent = testObject.isWorkspaceTrusted();
++			await testObject.setUrisTrust([project], false);
++			const keptUntrusted = { trusted: testObject.isWorkspaceTrusted(), listed: testObject.getTrustedUris().map(uri => uri.path) };
++			await testObject.setTrustedUris([parent, URI.file('/other')]);
++			const afterListEdit = testObject.isWorkspaceTrusted();
++			await testObject.setUrisTrust([project], true);
++			const trustedItself = { trusted: testObject.isWorkspaceTrusted(), listed: testObject.getTrustedUris().map(uri => uri.path).sort() };
++			await testObject.setUrisTrust([URI.file('/elsewhere')], false);
++			assert.deepStrictEqual({ underParent, keptUntrusted, afterListEdit, trustedItself, elsewhere: (await testObject.getUriTrustInfo(URI.file('/elsewhere'))).trusted }, {
++				underParent: true,
++				keptUntrusted: { trusted: false, listed: ['/workspace'] },
++				afterListEdit: false,
++				trustedItself: { trusted: true, listed: ['/other', '/workspace', '/workspace/project'] },
++				elsewhere: false,
++			});
++		});
++
+ 		test('empty workspace - untrusted', async () => {
+ 			await configurationService.setUserConfiguration('security', getUserSettings(true, false));
+ 			workspaceService.setWorkspace(new Workspace('empty-workspace'));
