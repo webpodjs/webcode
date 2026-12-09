@@ -109,7 +109,10 @@ test("worker: a file staged as its copies, the rest 404 as before", async () => 
   assert.equal(r.status, 200);
   assert.equal(r.headers.get("Content-Encoding"), "br");
   assert.equal((await worker.fetch(req("/vscode/c/out/missing.js"), { ASSETS })).status, 404);
-  assert.equal(fileHeaders("/index.html")["Cache-Control"], "no-cache");
+  assert.equal(fileHeaders("/index.html")["Cache-Control"], "no-store");
+  assert.equal(fileHeaders("/")["Cache-Control"], "no-store");
+  assert.equal(fileHeaders("/preview.html")["Cache-Control"], "no-store");
+  assert.equal(fileHeaders("/webcode-sw.js")["Cache-Control"], "no-cache");
   assert.equal(fileHeaders("/assets/index-abc.js")["Cache-Control"], "public, max-age=31536000, immutable");
 });
 

@@ -66,7 +66,9 @@ export function createWorkspaceProvider(params: URLSearchParams, authority: stri
 			// Another pod's: the page for that pod (one pod per tab).
 			const url = urlForWorkspace(new URL(location.href), target.workspace, target.authority === authority ? undefined : target.authority.slice(POD_AUTHORITY_PREFIX.length));
 			if (options?.reuse) {
-				location.href = url;
+				// In place of this page: iOS's Safari would keep it in its back-forward cache, frozen with the pod open, and
+				// a page of the same pod that follows could not open it.
+				location.replace(url);
 			} else {
 				window.open(url, "_blank", "noopener");
 			}

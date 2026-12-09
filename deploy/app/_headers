@@ -21,3 +21,14 @@
 /webcode-server/server-tree.*.gz
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
+# The pages are not stored: WebKit then keeps no page in its back-forward cache, frozen with its pod open (iOS's Safari:
+# a page of the same pod that follows in the tab could not open it). / is the Worker's (fileHeaders), with the same.
+/index.html
+  ! Cache-Control
+  Cache-Control: no-store
+/callback.html
+  ! Cache-Control
+  Cache-Control: no-store
+/preview.html
+  ! Cache-Control
+  Cache-Control: no-store
