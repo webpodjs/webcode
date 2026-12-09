@@ -43,7 +43,7 @@ node scripts/build.mjs prepare install web   # lib/vscode-web
 cd web && npm install && npm run dev         # http://localhost:8080
 ```
 
-`?pod=off` opens the workbench without a pod; `?pod=<id>` picks the pod. `?repo=github.com/owner/name` clones a repository into the pod and opens it, `?template=vite-react` creates a project ([docs/open-from-url.md](docs/open-from-url.md)). `npm run dev:sources` runs the workbench from VS Code's sources instead, recompiled as they change.
+`?pod=off` opens the workbench without a pod; `?pod=<id>` picks the pod. `?repo=github.com/owner/name` clones a repository into the pod and opens it, `?template=vite-react` creates a project ([docs/open-from-url.md](docs/open-from-url.md)). Other sites can show a project in WebCode in an iframe of `/embed/` ([docs/embedding.md](docs/embedding.md)). `npm run dev:sources` runs the workbench from VS Code's sources instead, recompiled as they change.
 
 See [docs/development.md](docs/development.md) for the prerequisites, the whole build and how to change the workbench, [docs/architecture.md](docs/architecture.md) for how the pieces fit together, [docs/debugging.md](docs/debugging.md) for what the debugger can do in WebCode, [docs/browser.md](docs/browser.md) for installing WebCode as an app and its keyboard shortcuts in a browser, [docs/phone.md](docs/phone.md) for phones and touch, [docs/workspace-trust.md](docs/workspace-trust.md) for Restricted Mode (every folder opens in it until trusted), and [docs/python.md](docs/python.md) for Python (language features from basedpyright: Pylance is not on Open VSX). Releases: [docs/contributing/release.md](docs/contributing/release.md).
 

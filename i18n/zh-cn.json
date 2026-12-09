@@ -63,5 +63,8 @@
 		"webcode.podStorage.statusWorkspace": "/workspace 未保存",
 		"webcode.podStorage.statusData": "pod 未保存",
 		"webcode.podStorage.statusName": "Pod 存储"
+	},
+	"vs/workbench/contrib/webcode/browser/webcodeOpenFromUrl": {
+		"webcode.embed.trust": "此页面要在 {1} 的终端中运行 {0}，这会运行项目自己的代码。信任其作者后才会运行。"
 	}
 }

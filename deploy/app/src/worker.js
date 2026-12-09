@@ -1,8 +1,8 @@
 // The WebCode app origin's Worker (README.md). The workbench and the embed page are static assets, answered before
 // this Worker runs with the headers of _headers; the Worker answers the rest: the Open VSX proxy under /_gallery,
 // the pods' CORS proxy under /_proxy (git's smart HTTP, GitHub release downloads, Alpine's packages), GitHub's device
-// code flow under /_auth/github, the files staged as their precompressed copies (precompressed.js), 404 and 405
-// otherwise. Every response keeps the page cross-origin isolated.
+// code flow under /_auth/github, the pages at / and /embed/, the files staged as their precompressed copies
+// (precompressed.js), 404 and 405 otherwise. Every response keeps the page cross-origin isolated.
 import { handleGitHubAuth } from "./auth.js";
 import { handleGallery } from "./gallery.js";
 import { handlePrecompressed } from "./precompressed.js";
@@ -20,12 +20,14 @@ const ISOLATION = {
 /**
  * A static file's headers (_headers'): a path with a commit or a content hash in it is cached for good; a page (an HTML
  * document) is not stored, which keeps WebKit from keeping it in its back-forward cache, frozen with its pod open (iOS's
- * Safari: a page of the same pod that follows in the tab could not open it).
+ * Safari: a page of the same pod that follows in the tab could not open it). Other sites frame the embed page
+ * (docs/embedding.md), which Chromium isolates in any page (Document-Isolation-Policy); no site frames the rest.
  */
 export function fileHeaders(pathname) {
   const immutable = /^\/(?:vscode|assets)\//.test(pathname);
   const page = pathname === "/" || pathname.endsWith(".html");
-  return { ...ISOLATION, "Cross-Origin-Resource-Policy": "cross-origin", "Access-Control-Allow-Origin": "*", "X-Content-Type-Options": "nosniff", "Cache-Control": immutable ? "public, max-age=31536000, immutable" : page ? "no-store" : "no-cache" };
+  const framing = pathname.startsWith("/embed/") ? { "Document-Isolation-Policy": "isolate-and-require-corp" } : { "Content-Security-Policy": "frame-ancestors 'none'" };
+  return { ...ISOLATION, "Cross-Origin-Resource-Policy": "cross-origin", "Access-Control-Allow-Origin": "*", "X-Content-Type-Options": "nosniff", "Cache-Control": immutable ? "public, max-age=31536000, immutable" : page ? "no-store" : "no-cache", ...framing };
 }
 
 export default {
@@ -40,14 +42,19 @@ export default {
     if (req.method !== "GET" && req.method !== "HEAD") {
       return new Response("method not allowed\n", { status: 405, headers: { Allow: "GET, HEAD", ...ISOLATION } });
     }
-    // The page at /: static assets serve files by their exact path (html_handling "none": no redirect of callback.html
-    // and the like), so / comes here; index.html with the page's headers (_headers).
-    const { pathname } = new URL(req.url);
-    if (pathname === "/" && env?.ASSETS) {
-      const page = await env.ASSETS.fetch(new Request(new URL("/index.html", req.url), { method: req.method, headers: req.headers }));
+    // The pages at / and /embed/: static assets serve files by their exact path (html_handling "none": no redirect of
+    // callback.html and the like), so these come here; their index.html with its headers (_headers).
+    const { pathname, search } = new URL(req.url);
+    if ((pathname === "/" || pathname === "/embed/") && env?.ASSETS) {
+      const index = pathname + "index.html";
+      const page = await env.ASSETS.fetch(new Request(new URL(index, req.url), { method: req.method, headers: req.headers }));
       const headers = new Headers(page.headers);
-      for (const [k, v] of Object.entries(fileHeaders("/index.html"))) headers.set(k, v);
+      for (const [k, v] of Object.entries(fileHeaders(index))) headers.set(k, v);
       return new Response(page.body, { status: page.status, headers });
+    }
+    // The embed page's relative URLs are the app's (<base href="../">) from its folder only.
+    if (pathname === "/embed") {
+      return new Response(null, { status: 308, headers: { Location: "/embed/" + search, "Cache-Control": "no-cache", ...ISOLATION } });
     }
     const file = await handlePrecompressed(req, env?.ASSETS, fileHeaders(pathname));
     if (file) return file;

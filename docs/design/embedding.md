@@ -1,6 +1,6 @@
 # Embedding WebCode (design draft)
 
-Status: accepted; built in phases ("Phases", below). It describes how another site could put WebCode on its pages: an `<iframe>` with URL parameters, a small JavaScript SDK over `postMessage`, and what the browser's isolation and storage rules allow.
+Status: accepted; built in phases ("Phases", below). Phase 1 is built: [../embedding.md](../embedding.md). It describes how another site could put WebCode on its pages: an `<iframe>` with URL parameters, a small JavaScript SDK over `postMessage`, and what the browser's isolation and storage rules allow.
 
 ## Goals
 
@@ -116,15 +116,15 @@ When the iframe cannot be isolated, or the site prefers it, `open(project)` open
 
 ## Phases
 
-**1. The iframe** (first): `/embed/` and its URL parameters (section 1), the embed profile (no sign-in, Workspace Trust on, the gallery off, `/embed/` the only frameable page, `frame-ancestors 'none'` on the others), click to start, a pod id of its own per embed (`embed-<random>`, unless `pod` names one), and the isolation check: in an isolated parent with `allow="cross-origin-isolated"` the embed runs; otherwise it shows the placeholder with "Open in WebCode", which opens the same project in a tab (`repo`, `template`: by URL only). `/embed/` sends `Document-Isolation-Policy`; that case is on once WebPod's execution origin is isolated in it too (an open question below), until then it falls back to the placeholder. No SDK yet: a site writes the iframe itself.
+**1. The iframe** (first): `/embed/` and its URL parameters (section 1), the embed profile (no sign-in, Workspace Trust on, the gallery off, `/embed/` the only frameable page, `frame-ancestors 'none'` on the others), click to start, a pod id of its own per embed (`embed-<a hash of the project's parameters>`, unless `pod` names one: the same project opens the same pod again, rather than leaving a pod behind at every visit until phase 3's temporary pods), and the isolation check: in an isolated parent with `allow="cross-origin-isolated"` the embed runs; otherwise it shows the placeholder with "Open in WebCode", which opens the same project in a tab (`repo`, `template`: by URL only). `/embed/` sends `Document-Isolation-Policy`: WebPod's execution origins send it too (all versions), so that in Chromium the embed runs on any site. No SDK yet: a site writes the iframe itself.
 
 **2. The SDK** (section 2): the package, `embed()`, the MessagePort channel and `web/src/embed.ts` (`vm.fs`, `vm.run`, `vm.onPreview`, `vm.diagnostics`, `vm.editor`), projects from `files`, `open()` and the handoff page (section 3).
 
-**3. With WebPod 0.5**: temporary pods (no persistence, removed by `destroy()` with `Pod.deleteStorage`), the Document-Isolation-Policy case for any site in Chromium, one running embed a page (measured), `pod` partitions listed and cleared.
+**3. With WebPod 0.5**: temporary pods (no persistence, removed by `destroy()` with `Pod.deleteStorage`), one running embed a page (measured), `pod` partitions listed and cleared.
 
 ## Open questions
 
-- Document-Isolation-Policy: check it with WebPod's Workers (the execution origin is a nested cross-origin frame: does it need DIP too, from webpod's deployment?).
+- Document-Isolation-Policy: answered. The execution origin, a cross-origin frame of the embed, needs it too: WebPod's execution origins send it (all versions); its Workers inherit the isolation. The Vite plugin's local execution origin does not yet.
 - WebPod: an ephemeral pod (no persistence, removed on `destroy()`) for embeds, instead of ids that leave partitions behind.
 - Memory: one running embed a page is a guess; measure two.
 - Whether the full app should stay frameable for sites that are isolated and want everything (with sign-in off).
