@@ -13,3 +13,4 @@ web-extension-host-loopback.diff
 github-device-code-proxy.diff
 webcode-port-candidates.diff
 debuggers-before-extension-host.diff
+side-bar-replaces-editor.diff

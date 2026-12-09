@@ -1,0 +1,22 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) WebCode contributors.
+ *  Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/* The narrow layout (narrowLayout.ts): quick input across the window, not 62% of it. */
+.monaco-workbench.webcode-narrow .quick-input-widget {
+	width: calc(100% - 16px) !important;
+	left: 8px !important;
+	margin-left: 0 !important;
+}
+
+/* A finger (the rows of lists and trees are taller too: patch touch-row-height): the icon buttons of the title bar,
+   the side bar's and panel's titles and the editor's title, 26 px instead of 16 px plus 3 px each side. */
+@media (pointer: coarse) {
+	.monaco-workbench .part.titlebar .action-label.codicon,
+	.monaco-workbench .part > .composite.title .actions-container .action-label.codicon,
+	.monaco-workbench .part.editor .editor-actions .action-label.codicon,
+	.monaco-workbench .part.editor .tab-actions .action-label.codicon {
+		padding: 5px;
+	}
+}
