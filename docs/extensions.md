@@ -14,7 +14,7 @@ workers.dev it keeps nothing), a memory one in the dev server (`WEBCODE_GALLERY_
 (`extensionquery`, by their body), the latest versions and the search for 5 minutes. Only whole 200 answers: a range
 or a conditional request goes to Open VSX. An answer from the cache has `X-WebCode-Cache: hit`. Open VSX at times drops
 a connection: a JSON answer (a query, a latest version) cut that way is asked for once more, then answered 502; a file
-(a VSIX) is streamed, and the cut reaches the workbench, which retries its download itself.
+(a VSIX) is streamed, and the cut reaches the workbench (that install fails; another one starts over).
 
 Measured with the dev server (Linux VM, Chromium), installing ms-python.python and its two dependencies a second
 time: the three queries 4–6 ms instead of 129–259 ms, the three VSIXs (17.6 MB) 99–128 ms instead of 328–458 ms, about
