@@ -194,7 +194,7 @@
       "status": "reviewed",
       "knownIssues": [
         "A native clangd runs in the guest (emulated)",
-        "Downloading clangd from GitHub releases fails from the browser (no CORS)"
+        "Downloading clangd from GitHub releases goes through the app's CORS proxy (to retest)"
       ],
       "replacements": [
         "clangd.path set to a WebAssembly clangd launcher"

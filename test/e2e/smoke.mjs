@@ -184,7 +184,7 @@ async function checkDebug(page) {
   return { pausedMs, continuedMs: Date.now() - t };
 }
 
-// ?repo= of a small public repository (through the preview's /_git): the page opens its folder (?folder=), the
+// ?repo= of a small public repository (through the preview's /_proxy): the page opens its folder (?folder=), the
 // workbench clones it there, under Workspace Trust.
 const REPO = { query: "repo=github.com/octocat/Hello-World", folder: "/workspace/Hello-World", file: "README" };
 

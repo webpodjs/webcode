@@ -45,6 +45,24 @@ extensions, and the server need not be running:
 The pod is Alpine Linux on x64: extensions are installed for the target platform `alpine-x64` (or `universal`).
 Without a pod (`?pod=off`), extensions are installed in the browser, as upstream.
 
+## Downloads from GitHub releases
+
+Some extensions download their language server or tools from GitHub releases when they first need them (clangd's,
+for one): from the pod, in the Node extension host, with the pod's network (the browser's `fetch()`). github.com's
+download URLs redirect to signed URLs on `release-assets.githubusercontent.com` (formerly
+`objects.githubusercontent.com`), and neither sends CORS headers, so the page routes those hosts through the app's
+CORS proxy (`/_proxy`, `deploy/app/src/proxy/github-releases.js`), which forwards only:
+
+- `GET` and `HEAD` of `github.com/<owner>/<repo>/releases/download/<tag>/<file>` and
+  `github.com/<owner>/<repo>/releases/latest/download/<file>`, and of the asset URLs they redirect to
+  (`/github-production-release-asset…` on those two hosts); redirects go back to the client, which follows them
+  through the proxy, each one checked;
+- without the client's `Authorization` and cookies: the assets of public repositories only;
+- for the proxy's Origins (`PROXY_ORIGINS`: the execution origin), as git's requests (`docs/git.md`, "Remotes").
+
+Release lists come from `api.github.com`, which sends CORS headers itself (anonymously, 60 requests an hour from an
+address). A native program downloaded that way still runs in the guest (emulated), as the table below says.
+
 ## Where extensions run
 
 | Extension has | Runs in |
@@ -134,7 +152,7 @@ written by hand, from the report.
 | `jlcodes.antigravity-cockpit` | main | host | Node only |  |  |
 | `jmxgrog.vscode-nuget-package-manager` | main | host | Node only |  |  |
 | `kilocode.kilo-code` | main | host | Node only | A large package (150 MB, 585 MB unpacked): installing takes about a minute |  |
-| `llvm-vs-code-extensions.vscode-clangd` | main | host | Node only; downloads or runs a clangd binary | A native clangd runs in the guest (emulated); Downloading clangd from GitHub releases fails from the browser (no CORS) | clangd.path set to a WebAssembly clangd launcher |
+| `llvm-vs-code-extensions.vscode-clangd` | main | host | Node only; downloads or runs a clangd binary | A native clangd runs in the guest (emulated); Downloading clangd from GitHub releases goes through the app's CORS proxy (to retest) | clangd.path set to a WebAssembly clangd launcher |
 | `magicstack.MagicPython` | none | web | Declarative (no code) |  |  |
 | `mechatroner.rainbow-csv` | browser, main | web | Browser entry point |  |  |
 | `MermaidChart.vscode-mermaid-chart` | main | host | Node only |  |  |

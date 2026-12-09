@@ -6,22 +6,22 @@ main = "src/worker.js"
 compatibility_date = "2026-08-01"
 
 # Answered before the Worker runs, with the headers in _headers. A path that is not a file falls through to the
-# Worker (/_gallery, 404).
+# Worker (/_gallery, /_proxy, /_auth, 404).
 [assets]
 directory = "dist/public"
 html_handling = "none"
-run_worker_first = ["/_gallery/*", "/_git/*", "/_auth/*"]
+run_worker_first = ["/_gallery/*", "/_proxy/*", "/_auth/*"]
 
 [vars]
 # The Open VSX instance the gallery proxy forwards to.
 GALLERY_UPSTREAM = "https://open-vsx.org"
-# The git hosts git's CORS proxy (/_git) serves, comma-separated ("*.example.com": its subdomains). The page routes the
-# same hosts through it (VITE_WEBCODE_GIT_HOSTS).
-GIT_PROXY_HOSTS = "github.com,gitlab.com,bitbucket.org"
+# The pods' CORS proxy (/_proxy) serves git's smart HTTP to these git hosts, comma-separated ("*.example.com": its
+# subdomains), and GitHub release downloads. The page routes the same hosts through it (VITE_WEBCODE_PROXY_GIT_HOSTS).
+PROXY_GIT_HOSTS = "github.com,gitlab.com,bitbucket.org"
 # The Origins that may use it, comma-separated: WebCode's execution origin, where the pods' net Workers make its
 # requests (the site dist/exec is deployed to). Empty: the proxy answers 403 to everything (it is not opened to any
-# site). Set it with the execution origin's domain: GIT_PROXY_ORIGINS = "https://<the execution origin's host>".
-GIT_PROXY_ORIGINS = ""
+# site). Set it with the execution origin's domain: PROXY_ORIGINS = "https://<the execution origin's host>".
+PROXY_ORIGINS = ""
 # The client id of WebCode's GitHub OAuth app (device flow enabled) for GitHub sign-in (/_auth/github). Empty:
 # sign-in through GitHub is off (the proxy answers 503). The device code flow needs no client secret.
 GITHUB_CLIENT_ID = "Ov23limKQr0p5Njf9He6"

@@ -6,10 +6,10 @@ declare const __WEBCODE_VSCODE_PATH__: string;
 interface ImportMetaEnv {
 	/** The webview and extension host frames' base URL (src/extensions.ts). */
 	readonly VITE_WEBCODE_FRAMES?: string;
-	/** git's CORS proxy for the pod (src/network.ts): its base URL, or "off". */
-	readonly VITE_WEBCODE_GIT_PROXY?: string;
+	/** The pod's CORS proxy (src/network.ts): its base URL, or "off". */
+	readonly VITE_WEBCODE_PROXY?: string;
 	/** The git hosts routed through it, comma-separated. */
-	readonly VITE_WEBCODE_GIT_HOSTS?: string;
+	readonly VITE_WEBCODE_PROXY_GIT_HOSTS?: string;
 }
 
 declare module "virtual:webpod" {
