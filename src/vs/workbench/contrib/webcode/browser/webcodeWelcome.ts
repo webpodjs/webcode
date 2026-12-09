@@ -20,6 +20,7 @@ import { IEditorOptions } from '../../../../platform/editor/common/editor.js';
 import { SyncDescriptor } from '../../../../platform/instantiation/common/descriptors.js';
 import { IInstantiationService, ServicesAccessor } from '../../../../platform/instantiation/common/instantiation.js';
 import { ILabelService, Verbosity } from '../../../../platform/label/common/label.js';
+import { IProductService } from '../../../../platform/product/common/productService.js';
 import { IQuickInputService } from '../../../../platform/quickinput/common/quickInput.js';
 import { Registry } from '../../../../platform/registry/common/platform.js';
 import { IStorageService } from '../../../../platform/storage/common/storage.js';
@@ -91,6 +92,7 @@ class WebCodeWelcomePage extends EditorPane {
 		@IHostService private readonly hostService: IHostService,
 		@IQuickInputService private readonly quickInputService: IQuickInputService,
 		@IWebCodeService private readonly webCodeService: IWebCodeService,
+		@IProductService private readonly productService: IProductService,
 	) {
 		super(WebCodeWelcomePage.ID, group, telemetryService, themeService, storageService);
 	}
@@ -109,8 +111,25 @@ class WebCodeWelcomePage extends EditorPane {
 		this.content.clear();
 		clearNode(this.root);
 		const page = append(this.root, $('.page'));
-		append(page, $('h1', undefined, 'WebCode'));
+		const title = append(page, $('h1', undefined, 'WebCode'));
+		append(title, $('span.badge', undefined, localize('webcode.welcome.preview', "Preview")));
 		append(page, $('.tagline', undefined, localize('webcode.welcome.tagline', "VS Code in your browser. Your code runs in a Linux pod in this page: no server.")));
+
+		// A public preview: what does not work (yet), as the release notes say.
+		const notice = append(page, $<HTMLDetailsElement>('details.preview'));
+		append(notice, $('summary', undefined, localize('webcode.welcome.previewNotice', "WebCode is a public preview: some things work differently from VS Code on the desktop, and some do not work yet. Known limitations")));
+		const limitations = append(notice, $('ul'));
+		for (const text of [
+			localize('webcode.welcome.limitDebug', "The programs you debug run in the pod, in this tab, not on your computer; debugging a browser (Chrome, Edge) is not supported."),
+			localize('webcode.welcome.limitPython', "No Pylance (it is not on Open VSX): Python's language features come from basedpyright or ty."),
+			localize('webcode.welcome.limitGallery', "Extensions come from Open VSX only, not from the Visual Studio Marketplace; some do not work in the pod yet."),
+			localize('webcode.welcome.limitSearch', "Full-text search is slow in large repositories (tens of thousands of files)."),
+			localize('webcode.welcome.limitCrash', "A file written less than a second before the tab closes or crashes can be lost: save, then wait a moment."),
+			localize('webcode.welcome.limitPhone', "Phones and tablets have a layout of their own, not yet verified on real devices."),
+			localize('webcode.welcome.limitSameSite', "Pods run in an execution origin on another site than WebCode's; the same-site execution origin is off by default."),
+		]) {
+			append(limitations, $('li', undefined, text));
+		}
 		const columns = append(page, $('.columns'));
 		const left = append(columns, $('.column'));
 		const right = append(columns, $('.column'));
@@ -204,6 +223,19 @@ class WebCodeWelcomePage extends EditorPane {
 		box.checked = this.configurationService.getValue<boolean>(SHOW_ON_STARTUP) !== false;
 		append(show, $('span', undefined, localize('webcode.welcome.showOnStartup', "Show this page on startup")));
 		this.content.add(addDisposableListener(box, EventType.CHANGE, () => this.configurationService.updateValue(SHOW_ON_STARTUP, box.checked)));
+
+		// WebCode's version, VS Code's, the release notes.
+		const footer = append(page, $('.footer'));
+		const version = this.productService.webcodeVersion;
+		append(footer, $('span', undefined, localize('webcode.welcome.version', "WebCode {0} (preview) · VS Code {1}", version ?? '-', this.productService.version)));
+		if (version) {
+			append(footer, $('span', undefined, ' · '));
+			append(footer, $('a', { href: 'https://github.com/webpodjs/webcode/releases/tag/v' + version, target: '_blank', rel: 'noopener' }, localize('webcode.welcome.releaseNotes', "Release notes")));
+		}
+		if (this.productService.reportIssueUrl) {
+			append(footer, $('span', undefined, ' · '));
+			append(footer, $('a', { href: this.productService.reportIssueUrl, target: '_blank', rel: 'noopener' }, localize('webcode.welcome.reportIssue', "Report an issue")));
+		}
 	}
 
 	private link(parent: HTMLElement, text: string, run: () => unknown): void {

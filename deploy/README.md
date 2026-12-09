@@ -75,7 +75,7 @@ open `http://localhost:8788/`.
 
 ## Deploy
 
-Production is four sites:
+A release is deployed from its tag ([docs/contributing/release.md](../docs/contributing/release.md)). Production is four sites:
 
 | Origin | Where | Configured in |
 |---|---|---|

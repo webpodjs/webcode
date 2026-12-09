@@ -9,7 +9,8 @@
 //   install  pnpm install in lib/vscode (skipped while its lockfile is unchanged)
 //   web      gulp vscode-web-min    -> lib/vscode-web
 //   server   gulp vscode-reh-<target>-min -> lib/vscode-reh-<target>
-//   dist     dist/server (the server without its node binary) and dist/manifest.json
+//   dist     dist/server (the server without its node binary) and dist/manifest.json (WebCode's version, VS Code's,
+//            the commit)
 //   server-pack  server/pack.mjs     -> dist/server-pack, the server for WebPod's host processes
 //   embedder vite build of web/   -> dist/web, with lib/vscode-web under dist/web/vscode/<commit> and
 //            dist/server-pack under dist/web/webcode-server; then .br and .gz copies (scripts/precompress.mjs)
@@ -125,7 +126,8 @@ function dist() {
   // The server runs on WebPod's node: its own node binary stays out.
   cpSync(server, join(DIST, "server"), { recursive: true, filter: (src) => src !== join(server, "node") });
   const upstream = JSON.parse(readFileSync(join(ROOT, "upstream.json"), "utf8"));
-  const manifest = { version: product.version, commit: product.commit, quality: product.quality, upstream, serverTarget };
+  // version: WebCode's (product/product.json's webcodeVersion, its releases' tags); vscodeVersion: the workbench's.
+  const manifest = { version: product.webcodeVersion, vscodeVersion: product.version, commit: product.commit, quality: product.quality, upstream, serverTarget };
   writeFileSync(join(DIST, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
   console.error("dist: " + JSON.stringify(manifest));
 }
