@@ -3,6 +3,7 @@
 import '../../../services/webcode/browser/webcodeService.js';
 import './webcodeRemoteServices.js';
 import './webcodeOpenFromUrl.js';
+import './webcodePreviewTab.js';
 import './webcodeLabels.js';
 import './webcodeImportExport.js';
 import './webcodeWelcome.js';

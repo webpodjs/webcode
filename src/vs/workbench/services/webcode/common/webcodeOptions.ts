@@ -142,6 +142,12 @@ export interface IWebCodeOptions {
 	readonly remoteEnvironment?: IWebCodeRemoteEnvironmentOptions;
 	/** A project to clone or create in the pod, from the page's URL (`?repo=`, `?template=`): its folder is the one opened. */
 	readonly openFromUrl?: IWebCodeOpenFromUrl;
+	/**
+	 * A page of the embedder's site that shows a preview full-window, in a frame (`?url=<preview>&pod=<id>&port=<n>`).
+	 * A preview opened in a browser tab goes there: previews work only in frames of the page's site (browsers partition
+	 * the preview origin's service worker by the top-level site).
+	 */
+	readonly previewPage?: string;
 }
 
 /** `?repo=` (a git repository to clone into `dir`) or `?template=` (a template to make in `dir`); `folder` is opened. */

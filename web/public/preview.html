@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<!-- WebCode's preview tab (src/vs/workbench/contrib/webcode/browser/webcodePreviewTab.ts): a pod's preview (?url=)
+     in a frame of the whole window. Previews work only in frames of WebCode's site: the preview origin's service worker
+     is the pod page's, which browsers partition by the top-level site. The pod runs in WebCode's tab of the pod
+     (?pod=); this page does not take it (no lock, no boot). When that tab is gone, it says so. -->
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Preview</title>
+	<style>
+		html, body { margin: 0; height: 100%; background: #fff; }
+		iframe { display: block; width: 100%; height: 100%; border: 0; }
+		#gone { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; background: rgba(30, 30, 30, 0.92); color: #ddd; font: 14px system-ui, sans-serif; text-align: center; }
+		#gone[hidden] { display: none; }
+		#gone button { padding: 6px 14px; border: 0; border-radius: 2px; background: #0e639c; color: #fff; font: inherit; cursor: pointer; }
+	</style>
+</head>
+<body>
+	<iframe id="preview" title="Preview" allow="clipboard-read; clipboard-write; fullscreen"></iframe>
+	<div id="gone" hidden><p id="message"></p><button id="reload" type="button">Reload</button></div>
+	<script>
+		(function () {
+			const params = new URL(location.href).searchParams;
+			const url = params.get('url');
+			const pod = params.get('pod');
+			const port = params.get('port');
+			const frame = document.getElementById('preview');
+			const gone = document.getElementById('gone');
+			const message = document.getElementById('message');
+			let target;
+			try {
+				target = new URL(url);
+			} catch {
+				target = undefined;
+			}
+			if (!target || (target.protocol !== 'https:' && target.protocol !== 'http:')) {
+				message.textContent = 'This preview link is not complete.';
+				document.getElementById('reload').hidden = true;
+				gone.hidden = false;
+				return;
+			}
+			document.title = (port ? 'Port ' + port : target.host) + (pod ? ' · pod ' + pod : '') + ' · WebCode';
+			frame.src = target.href;
+			document.getElementById('reload').onclick = () => { gone.hidden = true; frame.src = target.href; };
+			// The pod's tab holds this Web Lock (src/tabs.ts); only look at it, never request it.
+			if (!pod || !navigator.locks || !navigator.locks.query) {
+				return;
+			}
+			const lock = 'webcode-pod:' + pod;
+			let open = true;
+			const check = async () => {
+				const state = await navigator.locks.query();
+				const held = state.held.some((l) => l.name === lock);
+				if (held !== open) {
+					open = held;
+					if (!held) {
+						message.textContent = 'The preview is disconnected: pod ' + pod + ' is not open in a WebCode tab. Open it there, then reload.';
+						gone.hidden = false;
+					}
+				}
+			};
+			setInterval(() => { check().catch(() => { }); }, 2000);
+		})();
+	</script>
+</body>
+</html>
