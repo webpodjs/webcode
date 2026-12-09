@@ -124,7 +124,7 @@ class WebCodeWelcomePage extends EditorPane {
 			localize('webcode.welcome.limitPython', "No Pylance (it is not on Open VSX): Python's language features come from basedpyright or ty."),
 			localize('webcode.welcome.limitGallery', "Extensions come from Open VSX only, not from the Visual Studio Marketplace; some do not work in the pod yet."),
 			localize('webcode.welcome.limitSearch', "Full-text search is slow in large repositories (tens of thousands of files)."),
-			localize('webcode.welcome.limitCrash', "A file written less than a second before the tab closes or crashes can be lost: save, then wait a moment."),
+			localize('webcode.welcome.limitCrash', "A file written in the last tenth of a second or so before the tab closes or crashes can be lost."),
 			localize('webcode.welcome.limitPhone', "Phones and tablets have a layout of their own, not yet verified on real devices."),
 			localize('webcode.welcome.limitSameSite', "Pods run in an execution origin on another site than WebCode's; the same-site execution origin is off by default."),
 		]) {

@@ -12,7 +12,8 @@
 #   --env staging      staging.webpod.top (and workers.dev) and its own frames, *.webpodjs.com/stg/
 # Environment: WEBCODE_FRAMES (default https://{{uuid}}.webpodjs.com/{{quality}}/{{commit}}; staging's
 # https://{{uuid}}.webpodjs.com/stg/{{quality}}/{{commit}}, with WEBCODE_CDN_PATH=stg for build.sh), WEBCODE_EXEC_URL
-# (default webpodexec.top's files of web/webpod.json's WebPod version); wrangler's own (CLOUDFLARE_API_TOKEN, ...).
+# (default webpodexec.top's files of web/webpod.json's WebPod version), WEBCODE_EXEC_SAME_SITE=1 when that execution
+# origin is on the app's own site (exec.webpod.top: WebPod refuses it otherwise); wrangler's own (CLOUDFLARE_API_TOKEN, ...).
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(dirname "$here")
@@ -45,7 +46,7 @@ if [ "$env" = staging ]; then
 fi
 export VITE_WEBCODE_FRAMES="${WEBCODE_FRAMES:-$frames}"
 export WEBCODE_EXEC_URL="${WEBCODE_EXEC_URL:-https://webpodexec.top/webpod/v$version/}"
-echo "deploy: frames $VITE_WEBCODE_FRAMES, execution origin $WEBCODE_EXEC_URL"
+echo "deploy: frames $VITE_WEBCODE_FRAMES, execution origin $WEBCODE_EXEC_URL${WEBCODE_EXEC_SAME_SITE:+ (same site)}"
 # The page with these addresses (the workbench and the server stay as they are; dist/web is then the deployment's, not
 # for vite preview); no precompressed copies, which build.sh leaves out.
 node "$root/scripts/build.mjs" embedder --no-precompress

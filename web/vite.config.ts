@@ -259,6 +259,8 @@ export default defineConfig(({ command }) => ({
   define: {
     __WEBCODE_VSCODE_PATH__: JSON.stringify(command === "build" ? VSCODE_PATH : "vscode/"),
     // The display languages of this build (languages.ts); none with the workbench from sources, which has no bundle.
+    // A deployment's execution origin on WebCode's own site (WEBCODE_EXEC_URL, deploy/README.md): set by deploy.sh.
+    __WEBCODE_EXEC_SAME_SITE__: JSON.stringify(process.env.WEBCODE_EXEC_SAME_SITE === "1"),
     __WEBCODE_LANGUAGES__: JSON.stringify(process.env.WEBCODE_SOURCES ? [] : displayLanguages(ROOT, VSCODE_WEB)),
   },
   plugins: [

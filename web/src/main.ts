@@ -3,7 +3,7 @@
 // Query parameters: ?pod=<id> picks the pod (default "default"); ?pod=off opens the plain web
 // workbench without a pod; ?folder=<path>, ?workspace=<path> or ?ew=true what it opens (workspace.ts); ?repo=<git
 // repository> or ?template=<name> a project to clone or create, then open (openFromUrl.ts).
-import type { Pod } from "@webpodjs/sdk";
+import { Pod } from "@webpodjs/sdk";
 import { bootPod, executionOrigin } from "virtual:webpod";
 import { createRemoteResourceProvider } from "./remoteResources";
 import { contributeRemoteServicesBootOptions } from "./remoteServices";
@@ -86,6 +86,12 @@ const fastNetwork = workbenchScript?.fast ?? Promise.race([
 // under 13-16 Mbit/s). Then the pod's assets (about 80 MB on a first visit) would share the link with it, and the first
 // screen wait for them all: the pod boots once the workbench is there.
 let pod: Promise<Pod> | undefined;
+// An execution origin on WebCode's own site (a deployment's choice, WEBCODE_EXEC_SAME_SITE): WebPod refuses one unless
+// told, as its code could then set cookies for WebCode's site; the start page says so (webcodeExecSameSite).
+if (__WEBCODE_EXEC_SAME_SITE__) {
+	Pod.allowSameSiteExecutionOrigin = true;
+	(globalThis as { webcodeExecSameSite?: boolean }).webcodeExecSameSite = true;
+}
 if (podParam !== "off") {
 	// ?podLog: all of WebPod's log (engine, FS and net Workers, host processes) on the console, not only warnings.
 	const onLog = params.has("podLog") ? { onLog: (level: string, text: string) => console.info("[webpod " + level + "] " + text) } : {};

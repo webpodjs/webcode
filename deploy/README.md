@@ -52,7 +52,9 @@ directory); the other two are webpod's, shared with every webpod app.
 - **No cookies.** The app's Worker neither reads nor sets a cookie, and its proxies drop the client's cookies and the
   upstreams' `Set-Cookie` (their tests check it); it must stay so. A pod's code is on another site than the app, but
   with the same-site execution origin (`exec.webpod.top`, an option) it is on webpod.top's site, where it could set
-  cookies for `webpod.top` (cookie tossing): harmless only while nothing of WebCode's depends on cookies.
+  cookies for `webpod.top` (cookie tossing): harmless only while nothing of WebCode's depends on cookies. WebPod
+  refuses such an execution origin unless the page allows it (`Pod.allowSameSiteExecutionOrigin`): a build for one
+  says so with `WEBCODE_EXEC_SAME_SITE=1` (with its `WEBCODE_EXEC_URL`), and the start page then tells what it means.
 
 ## Compression
 
