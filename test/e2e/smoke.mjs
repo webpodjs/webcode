@@ -189,12 +189,13 @@ async function main() {
     // vite itself (not through npx, whose kill would leave it running).
     server = spawn(process.execPath, [join(ROOT, "web", "node_modules", "vite", "bin", "vite.js"), "preview", "--host", "127.0.0.1", "--port", "8080", "--strictPort", "--bypass-lock", "--outDir", join(ROOT, "dist", "web")], {
       cwd: join(ROOT, "web"),
-      env: { ...process.env, WEBCODE_EXEC_OUT_DIR: join(ROOT, "dist", "exec"), WEBCODE_SERVER_PACK: join(ROOT, "dist", "server-pack") },
+      env: { ...process.env, NO_COLOR: "1", WEBCODE_EXEC_OUT_DIR: join(ROOT, "dist", "exec"), WEBCODE_SERVER_PACK: join(ROOT, "dist", "server-pack") },
       stdio: ["ignore", "pipe", "inherit"],
     });
     process.on("exit", () => server.kill());
     await new Promise((resolve, reject) => {
-      server.stdout.on("data", (d) => { process.stderr.write(d); if (/Local:/.test(d)) resolve(); });
+      // Colors (CI sets FORCE_COLOR) put escape sequences inside "Local:".
+      server.stdout.on("data", (d) => { process.stderr.write(d); if (/Local:/.test(String(d).replace(/\x1b\[[0-9;]*m/g, ""))) resolve(); });
       server.on("exit", (code) => reject(new Error("vite preview exited " + code)));
     });
   }
