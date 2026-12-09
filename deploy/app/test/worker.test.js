@@ -223,8 +223,9 @@ test("worker: gallery under /_gallery, 404 / 405 otherwise, isolated", async () 
 test("_headers: every page of the build is not stored, as fileHeaders says", () => {
   const rules = readFileSync(new URL("../_headers", import.meta.url), "utf8");
   const web = new URL("../../../web/", import.meta.url);
-  const pages = ["/index.html", "/embed/index.html", ...readdirSync(new URL("public/", web)).filter((f) => f.endsWith(".html")).map((f) => "/" + f)];
-  assert.ok(pages.length >= 3, pages.join());
+  const html = (dir, prefix) => readdirSync(new URL(dir, web)).filter((f) => f.endsWith(".html")).map((f) => prefix + f);
+  const pages = ["/index.html", ...html("embed/", "/embed/"), ...html("public/", "/")];
+  assert.ok(pages.length >= 5, pages.join());
   for (const page of pages) {
     assert.match(rules, new RegExp("^" + page.replace(/\./g, "\\.") + "\\n  ! Cache-Control\\n  Cache-Control: no-store$", "m"), page);
     assert.equal(fileHeaders(page)["Cache-Control"], "no-store", page);

@@ -17,12 +17,13 @@ A trusted folder's subfolders are trusted too, and every project is in `/workspa
 trusting it trusts all that is in it, the projects in it included (an ESLint configuration in one of them runs when
 its files are linted in that window). To have a project in Restricted Mode, open the project's own folder.
 
-A project a link opens (`?repo=`, `?template=`) is the exception: the workbench records its folder as not trusted
-(patch `workspace-trust-own-folder`), so that it opens in Restricted Mode even when `/workspace` is trusted, until the
-user trusts it in its own window; a project the user trusted that way keeps its trust when a link opens it again. The
-workbench records it at startup, before it first works out the folder's trust (once the pod's remote authority is
-resolved): from trusted to untrusted afterwards, VS Code reloads the window (a remote workspace's extensions restart
-so), and the reload, whose URL has the folder alone, left the clone undone.
+A project a link opens (`?repo=`, `?template=`), or a project of files that another site hands over (an embed's Open in
+WebCode, the SDK's `open()`: [embedding.md](embedding.md)), is the exception: the workbench records its folder as not
+trusted (patch `workspace-trust-own-folder`), so that it opens in Restricted Mode even when `/workspace` is trusted,
+until the user trusts it in its own window; a project the user trusted that way keeps its trust when a link opens it
+again. The workbench records it at startup, before it first works out the folder's trust (once the pod's remote
+authority is resolved): from trusted to untrusted afterwards, VS Code reloads the window (a remote workspace's
+extensions restart so), and the reload, whose URL has the folder alone, left the clone undone.
 
 ## Where the answer is kept
 

@@ -19,11 +19,14 @@ import { contributeNetworkBootOptions } from "./network";
 import { holdPod } from "./tabs";
 import { phoneConfigurationDefaults, preventPageZoom } from "./phone";
 import { createWorkspaceProvider } from "./workspace";
-import { openFromUrl, parseRepo, urlWithFolder } from "./openFromUrl";
+import { filesProject, openFromUrl, parseRepo, urlWithFolder } from "./openFromUrl";
 import { isStorageError, podStorage, type PodStorage } from "./podStorage";
 import { showStorageError } from "./storageError";
 import { chooseExecutionOrigin } from "./execOrigin";
 import { embedderOrigin, embedOptions } from "./embedOptions";
+import { embedSession } from "./embedSession";
+import { takeHandoff } from "./handoffStore";
+import { writeProjectFiles } from "./projectFiles";
 import type { ConstructionOptions, WorkbenchModule } from "./workbench";
 
 const VSCODE = new URL(__WEBCODE_VSCODE_PATH__, document.baseURI).href;
@@ -56,8 +59,11 @@ if (!embed) setUpBrowserIntegration();
 const tab = withPod ? await holdPod(podId) : undefined;
 
 // ?repo= / ?template=: the project's folder is what the workbench opens; the page's URL becomes that folder's, so that a
-// reload opens it as it is (the workbench clones or creates it: openFromUrl.ts).
-const project = withPod ? openFromUrl(params, WORKSPACE_ROOT) : undefined;
+// reload opens it as it is (the workbench clones or creates it: openFromUrl.ts). A project of files, from the embed's
+// SDK (embedSession.ts) or handed to this page by another site (?import=, handoffStore.ts), is written by the page.
+const importId = withPod && !embed ? params.get("import") : null;
+const given = embed ? embedSession.files : importId ? await takeHandoff(importId).catch(() => undefined) : undefined;
+const project = !withPod ? undefined : given ? filesProject(given.name, WORKSPACE_ROOT, importId?.slice(0, 4)) : openFromUrl(params, WORKSPACE_ROOT);
 if (project) {
 	history.replaceState(history.state, "", urlWithFolder(new URL(location.href), project.folder));
 	params.set("folder", project.folder);
@@ -188,7 +194,11 @@ async function main(): Promise<void> {
 	const opened = workspaceProvider.workspace && "folderUri" in workspaceProvider.workspace ? (workspaceProvider.workspace.folderUri as { path: string }).path : WORKSPACE_ROOT;
 	const serverFiles = pod ? serverTreeFiles() : undefined;
 	// The project's folder exists before the workbench reads it (the workbench's pod is this one): it is filled in later.
-	const workbenchPod = pod && project ? pod.then(async (p) => { await p.fs.mkdir(project.folder, { recursive: true }).catch(() => {}); return p; }) : pod;
+	const workbenchPod = pod && project ? pod.then(async (p) => {
+		await p.fs.mkdir(project.folder, { recursive: true }).catch(() => {});
+		if (given) await writeProjectFiles(p.fs, project.folder, given.files);
+		return p;
+	}) : pod;
 	if (import.meta.env.DEV) (globalThis as { webcodeServerFiles?: unknown }).webcodeServerFiles = serverFiles;
 	const options: ConstructionOptions = {
 		commands: [
@@ -242,9 +252,11 @@ async function main(): Promise<void> {
 		},
 		...(embed?.themeType ? { initialColorTheme: { themeType: embed.themeType } } : {}),
 		// Read by the workbench's IWebCodeService (src/vs/workbench/services/webcode).
-		webcode: workbenchPod ? { pod: workbenchPod, podId, workspaceRoot: opened, readOnlyTrees: serverFiles ? [serverFiles] : [], remoteEnvironment: { appRoot: SERVER_APP_ROOT }, openFromUrl: project, env: terminalEnv(), previewPage: new URL("preview.html", document.baseURI).href, storage: workbenchPod.then((p) => test?.podStorage ?? podStorage(p)), constrainedDevice: constrainedDevice(), embed: embed && { files: embed.files.map((f) => opened + "/" + f), sidebar: embed.sidebar, terminal: embed.terminal } } : undefined,
+		webcode: workbenchPod ? { pod: workbenchPod, podId, workspaceRoot: opened, readOnlyTrees: serverFiles ? [serverFiles] : [], remoteEnvironment: { appRoot: SERVER_APP_ROOT }, openFromUrl: project, env: terminalEnv(), previewPage: new URL("preview.html", document.baseURI).href, storage: workbenchPod.then((p) => test?.podStorage ?? podStorage(p)), constrainedDevice: constrainedDevice(), embed: embed && { files: embed.files.map((f) => opened + "/" + f), sidebar: embed.sidebar, terminal: embed.terminal, onPreview: (p: { port: number; url: string }) => embedSession.onPreview(p) } } : undefined,
 	};
 	workbench.create(document.body, options);
+	// The embed's SDK drives the pod and the workbench from now on (embedChannel.ts).
+	if (embed && workbenchPod) embedSession.attach({ pod: workbenchPod, folder: opened, executeCommand: (id, ...args) => workbench.commands.executeCommand(id, ...args) });
 	// For tests (?e2e) and the console under vite dev: the workbench's commands, and its URI class.
 	if (import.meta.env.DEV || params.has("e2e")) (globalThis as { webcodeWorkbench?: unknown }).webcodeWorkbench = { commands: workbench.commands, URI: workbench.URI };
 }

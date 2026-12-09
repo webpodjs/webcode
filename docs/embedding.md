@@ -1,6 +1,6 @@
 # Embedding WebCode
 
-Another site can show a project in WebCode on its pages: an `<iframe>` of WebCode's embed page, `/embed/`, with the project and what to show in its URL. The embed runs as WebCode does, a Linux pod in the browser (no server), in the site's own storage. A JavaScript SDK to drive it (files, commands, previews) comes later: [design/embedding.md](design/embedding.md), "Phases".
+Another site can show a project in WebCode on its pages: an `<iframe>` of WebCode's embed page, `/embed/`, with the project and what to show in its URL, or the same made and driven by a small JavaScript SDK (its files, commands, previews, problems: "The SDK", below). The embed runs as WebCode does, a Linux pod in the browser (no server), in the site's own storage. The design, and what comes next: [design/embedding.md](design/embedding.md).
 
 ```html
 <iframe
@@ -40,6 +40,8 @@ Otherwise the frame shows the project's name and **Open in WebCode**: WebCode in
 | `install` | `auto`, `never` or `prompt`: installing a project's dependencies (`webcode.openFromUrl.installDependencies`, [open-from-url.md](open-from-url.md)) |
 | `autostart` | `1`: start at once; otherwise the embed waits for a click on Start |
 | `pod` | the pod's name (letters, digits, `.`, `_`, `-`; up to 40): a site's embeds with the same one share a pod. It is always the embed's own pod, `embed-<a hash of the embedding site's origin>-<name>` |
+| `files` | the project's files come from the SDK (below): the embed waits for them |
+| `origins` | the origins (comma-separated) of the pages that may drive the embed with the SDK; by default any page that frames it |
 
 ## What an embed is
 
@@ -51,17 +53,45 @@ Otherwise the frame shows the project's name and **Open in WebCode**: WebCode in
 - **Its project only**: Open Folder and Open Recent open nothing else; no start page, no Install App.
 - **Only `/embed/` is framed**: the app's other pages send `Content-Security-Policy: frame-ancestors 'none'` (`deploy/app/_headers`, `deploy/app/src/worker.js`).
 
-The page is `web/embed/index.html` with `web/src/embed.ts` (the isolation check, the placeholders), which loads the app's `web/src/main.ts` with the embed's options (`web/src/embedOptions.ts`); the workbench's side is in `contrib/webcode/browser/webcodeOpenFromUrl.ts` (`options.webcode.embed`).
+The page is `web/embed/index.html` with `web/src/embed.ts` (the isolation check, the placeholders, the SDK's channel: `embedChannel.ts`), which loads the app's `web/src/main.ts` with the embed's options (`web/src/embedOptions.ts`, `embedSession.ts`); the workbench's side is in `contrib/webcode/browser/webcodeOpenFromUrl.ts` (`options.webcode.embed`: the layout, the files, the terminal) and `webcodeEmbed.ts` (the SDK's problems, editors and previews).
+
+## The SDK
+
+`sdk/` (`@webpodjs/webcode-sdk`, not on npm yet) is one ES module without dependencies; WebCode serves the same at `/embed/sdk.js`, of the same version as its embed page:
+
+```js
+import { embed, open } from "https://webpod.top/embed/sdk.js";
+
+const vm = await embed(document.getElementById("demo"), {
+  project: { files: { "package.json": "...", "src/main.ts": "..." }, name: "demo" },  // or { repo, ref }, { template, name }, { folder }
+  openFile: ["src/main.ts"], view: "both", theme: "dark", clickToStart: true,
+});
+await vm.fs.writeFile("src/main.ts", "console.log(1)");
+const text = await vm.fs.readFile("src/main.ts");              // readFile(path, null): the bytes
+const run = vm.run("npm", ["test"]);                            // { output: ReadableStream<string>, exit: Promise<number | null>, kill() }
+vm.onPreview(({ port, url }) => console.log(port, url));        // the ports forwarded as previews, the earlier ones first
+const problems = await vm.diagnostics();                        // [{ path, line, column, severity, message, source }]
+await vm.editor.open("README.md", { line: 3 });
+vm.destroy();
+```
+
+- **`embed(element, options)`** puts the iframe in the element's place (`allow="cross-origin-isolated; clipboard-read; clipboard-write"`) and resolves once the embed is connected. Its options are the parameters above: `project`, `openFile`, `view`, `theme`, `sidebar`, `terminal`, `readonly`, `install`, `clickToStart` (default `true`), `pod`; and `origin` (WebCode's, default `https://webpod.top`), `width`, `height`. `embedUrl(options)` is the iframe's URL, for a page that writes the iframe itself.
+- **The VM's calls wait until the embed has started** (Start, or `clickToStart: false`): the pod and the editor are there then. Paths are relative to the project's folder (an absolute one must be in it); nothing outside it is read or written. Errors are `EmbedError`s, with the pod's errno name as `code` (`ENOENT`, `EACCES` for a path outside the folder). `run` starts a process of the pod (`pod.spawn`) in the folder (or `cwd`); a shell command is `run("sh", ["-c", "..."])`.
+- **The channel**: the SDK waits for the embed page's `ready` message, then gives it a `MessagePort` (`MessageChannel`). The embed page takes a port from its parent window only, and from the origins of `origins` when the URL lists them; it answers nothing else. When the frame loads again (Reload Window), the SDK connects again.
+- **A project of files** (`project: { files, name }`, `files=1` in the URL): the SDK gives the files once connected, before the embed starts (Start waits for them). The page writes them into `/workspace/<name>` before the workbench reads the folder, unless the folder has files already (an earlier visit's, with the user's changes). Its pod is named after a hash of the name and the files: other files, another pod. Up to 10,000 files, 64 MB.
+- **`open(project)`** opens the project in WebCode in a tab of its own, the user's own WebCode, which the site has no hold on afterwards. A repository or a template goes by URL. Files go through the handoff page, `/embed/handoff.html`: WebCode's page cuts itself off from its opener (`Cross-Origin-Opener-Policy`), the handoff page does not; it tells its opener it is ready, takes the files it posts, keeps them in the app origin's IndexedDB and becomes WebCode's page with `?import=<id>` (`web/src/handoff.ts`, `handoffStore.ts`), which writes them into a new folder of the user's pod, `/workspace/<name>-<4 hex digits>`, recorded as not trusted as a project a link makes ([workspace-trust.md](workspace-trust.md)). Call `open()` on a click (browsers open tabs on a user's gesture), from a page without `Cross-Origin-Opener-Policy: same-origin`: that header cuts the page off from the tab it opens too. An embed of files does the same for its own Open in WebCode.
 
 ## Security
 
-Any site can frame `/embed/`. What keeps the user's own WebCode, and other sites' embeds, out of its reach:
+Any site can frame `/embed/` and drive it with the SDK. What keeps the user's own WebCode, and other sites' embeds, out of its reach:
 
 - **Its pods are its own.** An embed's pod is `embed-<a hash of the embedding site's origin>-<name>` (`web/src/embedOptions.ts`): `pod=default` is the embed's `default`, never the user's `default` or another of their pods; and another site's embed of the same name is another pod, also in a browser that does not partition a frame's storage (the user turned it off). The embedding site is the top-level page's origin where the browser says it (`location.ancestorOrigins`: Chromium, Safari), else the parent's (`document.referrer`; with `Referrer-Policy: no-referrer`, such sites share one name). Browsers partition by default (Chrome, Firefox, Safari): the embed's pods and settings are in the site's partition, apart from the user's WebCode.
+- **The channel is the parent's.** The embed page takes the SDK's port from `window.parent` only; `origins` narrows the parent origins it takes it from, and widens nothing. What the SDK reads and writes is in the project's folder of the embed's pod.
 - **No sign-in**: nothing an embed has gives access to the user's accounts.
-- **Workspace Trust**: nothing of the project runs (installs, a `terminal` command, tasks) until the user trusts it in the embed.
-- **Only `/embed/` is framed**: the app's other pages refuse framing (`frame-ancestors 'none'`).
+- **Workspace Trust**: nothing of the project runs (installs, a `terminal` command, tasks) until the user trusts it in the embed; `vm.run` is the site's own command, in the site's own pod.
+- **A handoff asks the user.** The handoff page shows which site gives the project and how many files, and imports nothing until the user chooses Open there (a click on WebCode's page, which the site cannot make): a site cannot import files into the user's WebCode by itself. They go into a new folder of the user's pod, under Workspace Trust.
+- **Only `/embed/` is framed**: the app's other pages refuse framing (`frame-ancestors 'none'`), as does the handoff page.
 
 ## Trying it locally
 
-`npm run dev` and `vite preview` (in `web/`) serve `/embed/` with the deployed app's headers but `Document-Isolation-Policy`: their execution origin (WebPod's Vite plugin, until WebPod 0.5) does not send it, and its frame would not be isolated in a page that is not. Locally, the embedding page is isolated, in every browser. The local execution origin lets the app's own origins frame it, `localhost` and `127.0.0.1` on the server's port: put the embedding page on the other name than the embed's, as `test/e2e/embed.mjs` does (a page of `http://localhost:<port>` that frames `http://127.0.0.1:<port>/embed/`).
+`npm run dev` and `vite preview` (in `web/`) serve `/embed/` with the deployed app's headers but `Document-Isolation-Policy`: their execution origin (WebPod's Vite plugin, until WebPod 0.5) does not send it, and its frame would not be isolated in a page that is not. Locally, the embedding page is isolated, in every browser. The local execution origin lets the app's own origins frame it, `localhost` and `127.0.0.1` on the server's port: put the embedding page on the other name than the embed's, as `test/e2e/embed.mjs` and `embed-sdk.mjs` do (a page of `http://localhost:<port>` that frames `http://127.0.0.1:<port>/embed/`).

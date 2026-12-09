@@ -100,6 +100,9 @@ jobs:
       - name: Page tests
         run: npm test --prefix web
 
+      - name: SDK tests
+        run: npm test --prefix sdk
+
       - name: Server package and page
         run: |
           set -o pipefail
@@ -158,6 +161,11 @@ jobs:
         working-directory: test/e2e
         timeout-minutes: 8
         run: node embed.mjs
+
+      - name: Embed SDK test (embed(), vm.fs, vm.run, problems, editors, open())
+        working-directory: test/e2e
+        timeout-minutes: 8
+        run: node embed-sdk.mjs
 
       # Not failing the job: a large repository (TypeScript's, 70,000 files) cloned from GitHub, and timings to compare
       # from run to run; they go into the job summary and the smoke-results artifact.

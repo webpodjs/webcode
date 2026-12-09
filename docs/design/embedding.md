@@ -1,6 +1,6 @@
 # Embedding WebCode (design draft)
 
-Status: accepted; built in phases ("Phases", below). Phase 1 is built: [../embedding.md](../embedding.md). It describes how another site could put WebCode on its pages: an `<iframe>` with URL parameters, a small JavaScript SDK over `postMessage`, and what the browser's isolation and storage rules allow.
+Status: accepted; built in phases ("Phases", below). Phases 1 and 2 are built: [../embedding.md](../embedding.md). It describes how another site could put WebCode on its pages: an `<iframe>` with URL parameters, a small JavaScript SDK over `postMessage`, and what the browser's isolation and storage rules allow.
 
 ## Goals
 
@@ -118,7 +118,7 @@ When the iframe cannot be isolated, or the site prefers it, `open(project)` open
 
 **1. The iframe** (first): `/embed/` and its URL parameters (section 1), the embed profile (no sign-in, Workspace Trust on, the gallery off, `/embed/` the only frameable page, `frame-ancestors 'none'` on the others), click to start, a pod id of its own per embed (`embed-<a hash of the project's parameters>`, unless `pod` names one: the same project opens the same pod again, rather than leaving a pod behind at every visit until phase 3's temporary pods), and the isolation check: in an isolated parent with `allow="cross-origin-isolated"` the embed runs; otherwise it shows the placeholder with "Open in WebCode", which opens the same project in a tab (`repo`, `template`: by URL only). `/embed/` sends `Document-Isolation-Policy`: WebPod's execution origins send it too (all versions), so that in Chromium the embed runs on any site. No SDK yet: a site writes the iframe itself.
 
-**2. The SDK** (section 2): the package, `embed()`, the MessagePort channel and `web/src/embed.ts` (`vm.fs`, `vm.run`, `vm.onPreview`, `vm.diagnostics`, `vm.editor`), projects from `files`, `open()` and the handoff page (section 3).
+**2. The SDK** (section 2): the package, `embed()`, the MessagePort channel and `web/src/embed.ts` (`vm.fs`, `vm.run`, `vm.onPreview`, `vm.diagnostics`, `vm.editor`), projects from `files`, `open()` and the handoff page (section 3). As built: a project of files has the pod of a hash of its name and files (the same files, the same pod, with the user's changes); `open()` puts the files into a new folder of the user's own pod (as `?repo=` does), not a new pod; the handoff needs an opener without `Cross-Origin-Opener-Policy: same-origin`.
 
 **3. With WebPod 0.5**: temporary pods (no persistence, removed by `destroy()` with `Pod.deleteStorage`), one running embed a page (measured), `pod` partitions listed and cleared.
 
@@ -128,4 +128,4 @@ When the iframe cannot be isolated, or the site prefers it, `open(project)` open
 - WebPod: an ephemeral pod (no persistence, removed on `destroy()`) for embeds, instead of ids that leave partitions behind.
 - Memory: one running embed a page is a guess; measure two.
 - Whether the full app should stay frameable for sites that are isolated and want everything (with sign-in off).
-- The SDK's package name and where it lives (this repository, `sdk/`).
+- The SDK's package name and where it lives: answered. `@webpodjs/webcode-sdk` in `sdk/`, also served by WebCode at `/embed/sdk.js`.

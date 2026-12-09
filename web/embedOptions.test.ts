@@ -4,7 +4,8 @@
  *--------------------------------------------------------------------------------------------*/
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { embedOptions, embedPodId, openInWebCodeUrl } from "./src/embedOptions.ts";
+import { inFolder } from "./src/embedChannel.ts";
+import { embedOptions, embedPodId, filesPodName, openInWebCodeUrl } from "./src/embedOptions.ts";
 
 const SITE = "https://docs.example";
 const options = (query: string, embedder = SITE) => embedOptions(new URLSearchParams(query), embedder);
@@ -73,4 +74,25 @@ test("Open in WebCode: the project by URL in the app", () => {
   assert.equal(openInWebCodeUrl(new URLSearchParams("repo=github.com/o/r&ref=dev&theme=light&file=a.js&pod=x"), "https://app.example/"), "https://app.example/?repo=github.com%2Fo%2Fr&ref=dev");
   assert.equal(openInWebCodeUrl(new URLSearchParams("template=vite-react&name=app&autostart=1"), "https://app.example/"), "https://app.example/?template=vite-react&name=app");
   assert.equal(openInWebCodeUrl(new URLSearchParams("folder=/workspace/x"), "https://app.example/"), "https://app.example/");
+});
+
+test("a project of files: its pod's name from its name and files, whatever their order", () => {
+  const a = filesPodName("demo", { "a.js": "1", "b.js": new Uint8Array([2]) });
+  assert.match(a, /^files-[0-9a-z]+$/);
+  assert.equal(options("files=1&pod=" + a).podName, a);
+  assert.equal(filesPodName("demo", { "b.js": new Uint8Array([2]), "a.js": "1" }), a);
+  assert.notEqual(filesPodName("demo", { "a.js": "1", "b.js": new Uint8Array([3]) }), a);
+  assert.notEqual(filesPodName("other", { "a.js": "1", "b.js": new Uint8Array([2]) }), a);
+  // A path and its contents are told apart.
+  assert.notEqual(filesPodName("demo", { a: "bc" }), filesPodName("demo", { ab: "c" }));
+});
+
+test("the SDK's paths: in the project's folder only", () => {
+  assert.equal(inFolder("/workspace/p", "src/a.js"), "/workspace/p/src/a.js");
+  assert.equal(inFolder("/workspace/p", "./src//a.js"), "/workspace/p/src/a.js");
+  assert.equal(inFolder("/workspace/p", "."), "/workspace/p");
+  assert.equal(inFolder("/workspace/p", "/workspace/p/b"), "/workspace/p/b");
+  for (const bad of ["../q", "a/../../q", "/workspace/q", "/workspace/pq", "/etc/passwd", "/"]) {
+    assert.throws(() => inFolder("/workspace/p", bad), (e: { code?: string }) => e.code === "EACCES", bad);
+  }
 });

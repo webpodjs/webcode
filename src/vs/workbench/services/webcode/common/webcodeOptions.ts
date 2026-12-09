@@ -188,12 +188,18 @@ export interface IWebCodeEmbed {
 	 * once the project is there and the folder is trusted, in place of the offer to install the project's dependencies.
 	 */
 	readonly terminal?: boolean | string;
+	/** Called with each port the workbench forwards as a preview (the embed's SDK, `vm.onPreview`). */
+	readonly onPreview?: (preview: { readonly port: number; readonly url: string }) => void;
 }
 
-/** `?repo=` (a git repository to clone into `dir`) or `?template=` (a template to make in `dir`); `folder` is opened. */
+/**
+ * `?repo=` (a git repository to clone into `dir`) or `?template=` (a template to make in `dir`); `folder` is opened.
+ * `files`: a project of files that the page has written into `dir` already (the embed's SDK, a handoff).
+ */
 export type IWebCodeOpenFromUrl =
 	| { readonly kind: 'repo'; readonly url: string; readonly host: string; readonly owner: string; readonly name: string; readonly ref?: string; readonly path?: string; readonly dir: string; readonly folder: string }
-	| { readonly kind: 'template'; readonly template: string; readonly name: string; readonly dir: string; readonly folder: string };
+	| { readonly kind: 'template'; readonly template: string; readonly name: string; readonly dir: string; readonly folder: string }
+	| { readonly kind: 'files'; readonly name: string; readonly dir: string; readonly folder: string };
 
 /**
  * ripgrep as WebPod's tool package (`wpm install rg`) through host node: its launcher run by
