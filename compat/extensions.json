@@ -36,11 +36,13 @@
       "location": "host",
       "reason": "The web build only offers basic language features",
       "knownIssues": [
-        "Python interpreters run in the guest (emulated)",
+        "The pod's Pythons are WebPod's on the host (compat/tools.json). It would report Pyodide's python as invalid (its sys.executable is a .mjs file): WebCode's default interpreter is python3.15, CPython's WASI build, which has no pip, so what pip installs (Pyodide's) is not its",
+        "Test discovery fails: it reads the results from a FIFO (mkfifo, net.Socket({ fd })), which host processes cannot open (ERR_INVALID_FD_TYPE)",
+        "No Pylance on Open VSX: use basedpyright for language features",
         "The environment locator (python-env-tools) is a native binary that runs in the guest"
       ],
       "checkedVersion": "2026.10.0",
-      "status": "reviewed",
+      "status": "tested",
       "replacements": [
         "astral-sh.ty or a WebAssembly build of ty for type checking",
         "charliermarsh.ruff with a WebAssembly ruff"
@@ -55,7 +57,13 @@
         "terminalDataWriteEvent",
         "terminalExecuteCommandEvent",
         "testObserver"
-      ]
+      ],
+      "wpmTools": [
+        "python3.15"
+      ],
+      "settings": {
+        "python.defaultInterpreterPath": "python3.15"
+      }
     },
     {
       "id": "ms-python.debugpy",
@@ -65,6 +73,7 @@
       "location": "host",
       "reason": "Node only",
       "knownIssues": [
+        "On python3.15 (CPython's WASI build) the adapter starts but stops at initialize: a thread blocked reading stdin holds up the other threads' output; Pyodide's python has no threads",
         "Debug adapters and debuggees that are native run in the guest (emulated)"
       ],
       "checkedVersion": "2026.6.0",
@@ -772,7 +781,13 @@
       "location": "host",
       "reason": "Node only",
       "checkedVersion": "1.40.2",
-      "status": "scanned"
+      "status": "tested",
+      "settings": {
+        "basedpyright.importStrategy": "useBundled"
+      },
+      "knownIssues": [
+        "With its default importStrategy (fromEnvironment) and without ms-python.python, activation fails (\"Python extension is not installed\"): WebCode's default is useBundled"
+      ]
     },
     {
       "id": "Angular.ng-template",

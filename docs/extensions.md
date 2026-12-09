@@ -131,7 +131,7 @@ written by hand, from the report.
 | `Dart-Code.flutter` | main | host | Node only |  |  |
 | `DavidAnson.vscode-markdownlint` | browser, main | web | Browser entry point |  |  |
 | `dbaeumer.vscode-eslint` | main | host | Node only; ESLint runs in the Node extension host |  |  |
-| `detachhead.basedpyright` | main | host | Node only |  |  |
+| `detachhead.basedpyright` | main | host | Node only | With its default importStrategy (fromEnvironment) and without ms-python.python, activation fails ("Python extension is not installed"): WebCode's default is useBundled |  |
 | `devsense.composer-php-vscode` | main | host | Node only | Debug adapters and debuggees that are native run in the guest (emulated) |  |
 | `devsense.intelli-php-vscode` | main | host | Node only | Debug adapters and debuggees that are native run in the guest (emulated); Not published for alpine-x64 (the pod's platform) |  |
 | `devsense.phptools-vscode` | main | host | Node only | Bundled native binaries run in the guest (emulated): out/server/devsense.php.ls; Debug adapters and debuggees that are native run in the guest (emulated) |  |
@@ -163,8 +163,8 @@ written by hand, from the report.
 | `MS-CEINTL.vscode-language-pack-zh-hans` | none | web | Declarative (no code) |  |  |
 | `ms-dotnettools.vscode-dotnet-runtime` | main | host | Node only |  |  |
 | `ms-python.black-formatter` | main | host | Node only |  |  |
-| `ms-python.debugpy` | main | host | Node only | Debug adapters and debuggees that are native run in the guest (emulated) |  |
-| `ms-python.python` | browser, main | host | The web build only offers basic language features | Python interpreters run in the guest (emulated); The environment locator (python-env-tools) is a native binary that runs in the guest | astral-sh.ty or a WebAssembly build of ty for type checking; charliermarsh.ruff with a WebAssembly ruff |
+| `ms-python.debugpy` | main | host | Node only | On python3.15 (CPython's WASI build) the adapter starts but stops at initialize: a thread blocked reading stdin holds up the other threads' output; Pyodide's python has no threads; Debug adapters and debuggees that are native run in the guest (emulated) |  |
+| `ms-python.python` | browser, main | host | The web build only offers basic language features | The pod's Pythons are WebPod's on the host (compat/tools.json). It would report Pyodide's python as invalid (its sys.executable is a .mjs file): WebCode's default interpreter is python3.15, CPython's WASI build, which has no pip, so what pip installs (Pyodide's) is not its; Test discovery fails: it reads the results from a FIFO (mkfifo, net.Socket({ fd })), which host processes cannot open (ERR_INVALID_FD_TYPE); No Pylance on Open VSX: use basedpyright for language features; The environment locator (python-env-tools) is a native binary that runs in the guest | wpm: python3.15; astral-sh.ty or a WebAssembly build of ty for type checking; charliermarsh.ruff with a WebAssembly ruff |
 | `ms-python.vscode-python-envs` | main | host | Node only |  |  |
 | `ms-toolsai.jupyter` | browser, main | web | Browser entry point | The web build connects to remote Jupyter servers only; local kernels need Python and ZeroMQ (native) in the guest |  |
 | `ms-toolsai.jupyter-keymap` | none | web | Declarative (no code) |  |  |
