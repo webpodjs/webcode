@@ -13,8 +13,8 @@
   },
   "devDependencies": {
     "@types/node": "^24.19.4",
-    "@webpodjs/sdk": "0.4.3-rc.2",
-    "@webpodjs/vite-plugin": "0.4.3-rc.2",
+    "@webpodjs/sdk": "0.4.3-rc.3",
+    "@webpodjs/vite-plugin": "0.4.3-rc.3",
     "typescript": "^5.9.3",
     "vite": "^8.4.2"
   }
