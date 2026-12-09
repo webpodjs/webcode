@@ -3,16 +3,18 @@
  *  Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { runWhenWindowIdle } from '../../../../base/browser/dom.js';
+import { addDisposableListener, runWhenWindowIdle } from '../../../../base/browser/dom.js';
 import { mainWindow } from '../../../../base/browser/window.js';
 import { Disposable } from '../../../../base/common/lifecycle.js';
 import { Schemas } from '../../../../base/common/network.js';
 import { generateUuid } from '../../../../base/common/uuid.js';
 import { Extensions as ConfigurationExtensions, IConfigurationRegistry } from '../../../../platform/configuration/common/configurationRegistry.js';
+import { CommandsRegistry } from '../../../../platform/commands/common/commands.js';
 import { IContextKeyService } from '../../../../platform/contextkey/common/contextkey.js';
 import { IFileService } from '../../../../platform/files/common/files.js';
 import { IInstantiationService } from '../../../../platform/instantiation/common/instantiation.js';
 import { ILogService } from '../../../../platform/log/common/log.js';
+import { IStorageService, StorageScope, StorageTarget } from '../../../../platform/storage/common/storage.js';
 import { Registry } from '../../../../platform/registry/common/platform.js';
 import { ITerminalBackendRegistry, TerminalExtensions } from '../../../../platform/terminal/common/terminal.js';
 import { ITunnelService } from '../../../../platform/tunnel/common/tunnel.js';
@@ -28,7 +30,7 @@ import { DEFAULT_RIPGREP_COMMAND, getWebCodeOptions, webPodAuthority } from '../
 import { PodRipgrep, WebPodSearchResultProvider } from '../common/webPodSearch.js';
 import { WebPodTerminalBackend } from '../common/webPodTerminalBackend.js';
 import { watchPodPorts } from '../common/webPodPorts.js';
-import { WebPodTunnelProvider } from '../common/webPodTunnel.js';
+import { IPreviewPort, IPreviewPorts, WebPodTunnelProvider } from '../common/webPodTunnel.js';
 
 /**
  * Registers the pod's search, terminals and forwarded ports with the workbench when the page gives it
@@ -47,6 +49,7 @@ class WebCodeRemoteServicesContribution extends Disposable implements IWorkbench
 		@IRemoteExplorerService remoteExplorerService: IRemoteExplorerService,
 		@IContextKeyService contextKeyService: IContextKeyService,
 		@IFileService fileService: IFileService,
+		@IStorageService private readonly storageService: IStorageService,
 		@ILogService logService: ILogService,
 	) {
 		super();
@@ -87,9 +90,33 @@ class WebCodeRemoteServicesContribution extends Disposable implements IWorkbench
 		}, () => { });
 		if (!environmentService.options?.tunnelProvider) {
 			contextKeyService.createKey(forwardedPortsFeaturesEnabled.key, true);
-			this._register(tunnelService.setTunnelProvider(new WebPodTunnelProvider(options.pod)));
+			const tunnels = new WebPodTunnelProvider(options.pod, this.previewPorts(options.podId));
+			this._register(addDisposableListener(mainWindow, 'pagehide', () => tunnels.willUnload()));
+			this._register(tunnelService.setTunnelProvider(tunnels));
+			tunnels.restorePreviews().catch(error => logService.warn('[webcode] serving the previews of the last load again', error));
+			// A preview's address of the earlier load, at its address now (a restored Simple Browser asks).
+			this._register(CommandsRegistry.registerCommand('webcode.currentPreviewUrl', (_accessor, url: unknown) => typeof url === 'string' ? tunnels.currentPreviewUrl(url) : undefined));
 			remoteExplorerService.setTunnelInformation({ features: { elevation: false, public: false, privacyOptions: [], protocol: false } });
 		}
+	}
+
+	/** The pod's forwarded ports, in the browser's storage: their previews are served again on the next load. */
+	private previewPorts(podId: string): IPreviewPorts {
+		const key = 'webcode.previewPorts.' + podId;
+		const get = (): IPreviewPort[] => {
+			try {
+				const ports: unknown = JSON.parse(this.storageService.get(key, StorageScope.APPLICATION, '[]'));
+				return Array.isArray(ports) ? ports.filter((p): p is IPreviewPort => Number.isInteger(p?.port) && p.port > 0 && p.port < 65536 && typeof p.url === 'string') : [];
+			} catch {
+				return [];
+			}
+		};
+		const store = (ports: IPreviewPort[]) => this.storageService.store(key, JSON.stringify(ports), StorageScope.APPLICATION, StorageTarget.MACHINE);
+		return {
+			get,
+			set: (port, url) => store([...get().filter(p => p.port !== port), { port, url }]),
+			delete: port => store(get().filter(p => p.port !== port)),
+		};
 	}
 }
 

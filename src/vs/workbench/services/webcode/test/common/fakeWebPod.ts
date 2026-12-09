@@ -228,13 +228,15 @@ export class FakeWebPod implements IWebPod {
 	readonly fs = new FakeWebPodFs();
 	readonly spawns: IFakeSpawn[] = [];
 	readonly exposed: number[] = [];
+	readonly exposeOptions: ({ startRetry?: number | boolean } | undefined)[] = [];
 	readonly unexposed: number[] = [];
 	readonly listeners = { listen: new Set<(e: IWebPodListen) => void>(), close: new Set<(e: IWebPodListen) => void>() };
 	onSpawn: (spawn: IFakeSpawn) => void = s => s.exit(0);
 
 	readonly net = {
-		expose: async (port: number) => {
+		expose: async (port: number, options?: { startRetry?: number | boolean }) => {
 			this.exposed.push(port);
+			this.exposeOptions.push(options);
 			return `https://preview-${port}.example/`;
 		},
 		unexpose: (port: number) => {
