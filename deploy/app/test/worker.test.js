@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fillDisplayNames, handleGallery, rewriteUrls } from "../src/gallery.js";
+import { cacheTtl, fillDisplayNames, handleGallery, memoryCache, rewriteUrls } from "../src/gallery.js";
 import worker from "../src/worker.js";
 
 const APP = "https://app.example";
@@ -49,22 +49,78 @@ test("extensionquery: POST forwarded with its body and allowed headers; asset UR
   assert.equal(r.headers.get("Access-Control-Allow-Origin"), "*");
 });
 
-test("a version's files are cached for a week, with the query string kept", async () => {
+test("a version's files are kept by browsers for good, with the query string kept", async () => {
   const u = upstream({ "/vscode/asset/esbenp/prettier-vscode/12.4.0/Microsoft.VisualStudio.Services.Icons.Default": { body: "PNG", type: "image/png", headers: { "Set-Cookie": "x=y" } } });
   const r = await handleGallery(req("/_gallery/vscode/asset/esbenp/prettier-vscode/12.4.0/Microsoft.VisualStudio.Services.Icons.Default?redirect=true"), u);
   assert.equal(r.status, 200);
   assert.equal(await r.text(), "PNG");
-  assert.equal(r.headers.get("Cache-Control"), "public, max-age=604800");
+  assert.equal(r.headers.get("Cache-Control"), "public, max-age=31536000, immutable");
   assert.equal(r.headers.get("Set-Cookie"), null);
   assert.equal(u.calls[0].url, "https://open-vsx.org/vscode/asset/esbenp/prettier-vscode/12.4.0/Microsoft.VisualStudio.Services.Icons.Default?redirect=true");
-  assert.deepEqual(u.calls[0].init.cf, { cacheEverything: true, cacheTtl: 604800 });
+  assert.equal(r.headers.get("X-WebCode-Cache"), null);
 });
 
-test("latest and the search API are not cached as immutable", async () => {
+const VSIX = "/vscode/asset/esbenp/prettier-vscode/12.4.0/Microsoft.VisualStudio.Services.VSIXPackage";
+
+test("the cache: a version's files for 30 days, then from the cache; a range or a conditional request goes upstream", async () => {
+  const u = upstream({ [VSIX]: { body: "PK-zip", type: "application/octet-stream" } });
+  const puts = [];
+  const cache = memoryCache();
+  const spy = { match: (r) => cache.match(r), put: async (r, res) => { puts.push([r.url, res.headers.get("Cache-Control")]); await cache.put(r, res); } };
+  const first = await handleGallery(req("/_gallery" + VSIX + "?targetPlatform=universal"), { ...u, cache: spy });
+  assert.equal(first.headers.get("X-WebCode-Cache"), "miss");
+  assert.equal(await first.text(), "PK-zip");
+  assert.deepEqual(puts, [[APP + "/_gallery" + VSIX + "?targetPlatform=universal", "public, max-age=2592000"]]);
+  const second = await handleGallery(req("/_gallery" + VSIX + "?targetPlatform=universal"), { ...u, cache: spy });
+  assert.equal(second.headers.get("X-WebCode-Cache"), "hit");
+  assert.equal(second.headers.get("Cache-Control"), "public, max-age=31536000, immutable");
+  assert.equal(await second.text(), "PK-zip");
+  assert.equal(u.calls.length, 1);
+  // Another platform's package is another key; a range and a revalidation go upstream, not kept.
+  await handleGallery(req("/_gallery" + VSIX + "?targetPlatform=alpine-x64"), { ...u, cache: spy });
+  await handleGallery(req("/_gallery" + VSIX + "?targetPlatform=universal", { headers: { range: "bytes=0-1" } }), { ...u, cache: spy });
+  await handleGallery(req("/_gallery" + VSIX + "?targetPlatform=universal", { headers: { "if-none-match": "\"e\"" } }), { ...u, cache: spy });
+  assert.equal(u.calls.length, 4);
+  assert.equal(puts.length, 2);
+});
+
+test("the cache: queries by their body and the latest versions for 5 minutes; errors are not kept", async () => {
+  const u = upstream({ "/vscode/gallery/extensionquery": { body: '{"results":[]}' }, "/vscode/gallery/a/b/latest": { body: "{}" } });
+  const cache = memoryCache();
+  const waited = [];
+  const query = (body) => handleGallery(req("/_gallery/vscode/gallery/extensionquery", { method: "POST", headers: { "content-type": "application/json" }, body }), { ...u, cache, waitUntil: (p) => waited.push(p) });
+  assert.equal((await query('{"filters":[1]}')).headers.get("X-WebCode-Cache"), "miss");
+  await Promise.all(waited);
+  assert.equal((await query('{"filters":[1]}')).headers.get("X-WebCode-Cache"), "hit");
+  assert.equal((await query('{"filters":[2]}')).headers.get("X-WebCode-Cache"), "miss");
+  assert.equal(u.calls.length, 2);
+  assert.equal(cacheTtl("POST", "/vscode/gallery/extensionquery"), 300);
+  assert.equal(cacheTtl("GET", "/vscode/gallery/a/b/latest"), 300);
+  assert.equal(cacheTtl("GET", "/api/esbenp/prettier-vscode/12.4.0/file/esbenp.prettier-vscode-12.4.0.vsix"), 2592000);
+  assert.equal(cacheTtl("GET", "/vscode/item"), 0);
+  const missing = await handleGallery(req("/_gallery/vscode/gallery/c/d/latest"), { ...u, cache });
+  assert.equal(missing.status, 404);
+  assert.equal((await handleGallery(req("/_gallery/vscode/gallery/c/d/latest"), { ...u, cache })).headers.get("X-WebCode-Cache"), "miss");
+});
+
+test("memoryCache: an answer for its max-age, none too large, the oldest out first", async () => {
+  const cache = memoryCache(40);
+  const key = (n) => new Request("https://app.example/" + n);
+  const answer = (body, age = 60) => new Response(body, { headers: { "Cache-Control": "public, max-age=" + age } });
+  for (let n = 1; n <= 5; n++) await cache.put(key(n), answer("012345678" + n));
+  assert.equal(await cache.match(key(1)), undefined);
+  assert.equal(await (await cache.match(key(5))).text(), "0123456785");
+  assert.equal(await (await cache.match(key(2))).text(), "0123456782");
+  await cache.put(key(6), answer("x".repeat(11)));
+  assert.equal(await cache.match(key(6)), undefined);
+  await cache.put(key(7), answer("x", 0));
+  assert.equal(await cache.match(key(7)), undefined);
+});
+
+test("latest and the search API are not kept by browsers as immutable", async () => {
   const u = upstream({ "/api/esbenp/prettier-vscode/latest": { body: "{}", headers: { "Cache-Control": "no-cache, public" } } });
   const r = await handleGallery(req("/_gallery/api/esbenp/prettier-vscode/latest"), u);
   assert.equal(r.headers.get("Cache-Control"), "no-cache, public");
-  assert.equal(u.calls[0].init.cf, undefined);
 });
 
 test("unknown paths 404, wrong methods 405, preflight 204, oversized queries 413, upstream down 502", async () => {

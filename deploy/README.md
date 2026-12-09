@@ -19,7 +19,8 @@ directory); the other two are webpod's, shared with every webpod app.
   blocked; COEP `credentialless` would allow them, but Safari does not support it. The app's Worker proxies the
   gallery under `/_gallery` (same-origin) and rewrites the asset URLs in the gallery's answers to point there
   (`app/src/gallery.js`). product.json points `extensionsGallery` at `/_gallery/vscode/...`. The same module serves
-  `/_gallery` in the Vite dev server.
+  `/_gallery` in the Vite dev server. It keeps answers in the zone's cache (`caches.default`: a version's files 30
+  days, queries 5 minutes; `docs/extensions.md`, "Gallery"), which works on a custom domain, not on workers.dev.
 - **Webviews and the web worker extension host** must run on another site than the app (upstream uses
   `{{uuid}}.vscode-cdn.net`, which only has Microsoft's commits). product.json:
 
