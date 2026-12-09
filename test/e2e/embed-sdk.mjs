@@ -57,6 +57,8 @@ try {
     window.vm = await window.sdk.embed("demo", { project: { files, name: "demo" }, openFile: ["index.js"], clickToStart: false, terminal: false, origin: app, height: 760 });
     window.previews = [];
     window.vm.onPreview((p) => window.previews.push(p));
+    // At once, before the workbench is restored: the call waits for the start, then the workbench's command is there.
+    window.early = window.vm.editor.open("README.md").then(() => "opened", (e) => e.message);
     const iframe = document.getElementById("demo");
     return { tag: iframe.tagName, src: iframe.src, allow: iframe.allow };
   }, { files: FILES, app: APP });
@@ -69,6 +71,8 @@ try {
   check("the project's pod is its files' own, of the embedding site", /^embed-[0-9a-z]+-files-[0-9a-z]+$/.test(podId) && /[?&]pod=files-[0-9a-z]+/.test(frame.url()) && !/[?&]files=/.test(frame.url()) && /folder=%2Fworkspace%2Fdemo/.test(frame.url()), podId + " " + frame.url());
   const tab = await frame.locator(".tabs-container .tab", { hasText: "index.js" }).first().waitFor({ timeout: 60000 }).then(() => true, () => false);
   check("the files are in the pod's folder before the workbench reads it; openFile opens one", tab);
+  const early = await page.evaluate(() => window.early);
+  check("vm.editor.open at once: it waits for the start", early === "opened", early);
 
   // vm.fs: the project's folder only.
   const fs = await page.evaluate(async () => {

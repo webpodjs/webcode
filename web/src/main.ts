@@ -85,7 +85,13 @@ async function loadWorkbench(): Promise<WorkbenchModule> {
 	}
 	// Chromium, on a slow network: once the page's own fetch has it all (from the HTTP cache then).
 	if (workbenchScript && !(await workbenchScript.fast)) await workbenchScript.loaded;
-	return import(/* @vite-ignore */ WORKBENCH_SCRIPT);
+	// Once more if it fails, as a download of its own (a module's URL that failed fails again): in Chromium, where the
+	// HTTP cache cannot keep the script (an in-memory cache: incognito windows, Playwright's contexts), one of the two
+	// that read the same download fails with ERR_CACHE_WRITE_FAILURE, the page's fetch or this import.
+	return import(/* @vite-ignore */ WORKBENCH_SCRIPT).catch((e) => {
+		console.warn("[webcode] the workbench's script, once more:", e);
+		return import(/* @vite-ignore */ WORKBENCH_SCRIPT + "?again");
+	});
 }
 const workbenchModule = loadWorkbench();
 // Whether the network is fast. Outside Chromium: the workbench is in within 5 s (its 5 MB at about 13-16 Mbit/s or more,

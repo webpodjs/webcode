@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<!-- An example of a site's page with WebCode in it (docs/embedding.md, "An example"): a project of files embedded with
+     the SDK, which WebCode serves at /embed/sdk.js, and the page driving it: a command run in the pod, a file written and
+     opened, the editor's problems, the project opened in WebCode in a tab of its own. Its server runs in a terminal of
+     the embed once the user trusts the folder (terminal: "npm start"), and shows beside the editor; the page gets its
+     address (vm.onPreview). Serve it from any origin (serve.mjs). ?webcode=<origin>: WebCode's, https://webpod.top by
+     default. -->
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>WebCode embed example</title>
+	<style>
+		body { margin: 0; height: 100vh; display: flex; flex-direction: column; font: 14px system-ui, sans-serif; color: #222; }
+		header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid #ddd; }
+		#status { color: #666; }
+		#webcode { flex: 1; min-height: 0; }
+		#log { height: 160px; margin: 0; padding: 8px 12px; overflow: auto; background: #1e1e1e; color: #ddd; font: 12px ui-monospace, monospace; white-space: pre-wrap; }
+	</style>
+</head>
+<body>
+	<header>
+		<strong>WebCode embed example</strong>
+		<button id="run" disabled>Run index.js</button>
+		<button id="greet" disabled>Change the greeting</button>
+		<button id="problems" disabled>Problems</button>
+		<button id="open" disabled>Open in WebCode</button>
+		<span id="status">Loading WebCode's SDK…</span>
+	</header>
+	<div id="webcode"></div>
+	<pre id="log"></pre>
+	<script type="module">
+		const origin = new URL(location.href).searchParams.get("webcode") ?? "https://webpod.top";
+		const $ = (id) => document.getElementById(id);
+		const status = (text) => ($("status").textContent = text);
+		const { embed, open } = await import(new URL("/embed/sdk.js", origin).href).catch((e) => {
+			status("WebCode's SDK did not load from " + origin + ": " + e.message);
+			throw e;
+		});
+
+		const project = {
+			name: "hello",
+			files: {
+				"package.json": JSON.stringify({ name: "hello", private: true, scripts: { start: "node server.js" } }, null, 2) + "\n",
+				"index.js": 'const greeting = "Hello";\nconsole.log(greeting + " from the pod, Node " + process.version);\n',
+				"server.js": 'require("node:http").createServer((req, res) => res.end("Hello from the pod\\n")).listen(3000, () => console.log("listening on http://localhost:3000"));\n',
+				"README.md": "# hello\n\nA project of files, given by the page that embeds WebCode.\n",
+			},
+		};
+		const log = (text) => {
+			$("log").append(text);
+			$("log").scrollTop = $("log").scrollHeight;
+		};
+		const failed = (e) => log("error: " + (e.code ? e.code + ": " : "") + e.message + "\n");
+
+		/** Runs a command of the pod: its output into the log, then its exit code. */
+		async function run(command, args) {
+			log("$ " + [command, ...args].join(" ") + "\n");
+			const child = vm.run(command, args);
+			const reader = child.output.getReader();
+			for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) log(chunk.value);
+			log("(exit " + (await child.exit) + ")\n");
+		}
+
+		// The iframe in #webcode's place; it waits for a click on Start (clickToStart), and the VM's calls with it.
+		const vm = await embed("webcode", { project, openFile: ["index.js", "README.md"], terminal: "npm start", view: "both", origin, height: "100%" }).catch((e) => {
+			status(e.message);
+			throw e;
+		});
+		status("Connected: Start in the frame boots the pod.");
+		vm.fs.stat("package.json").then(() => status("Started. Trust the folder in the frame to run npm start: the server."), failed);
+		vm.onPreview(({ port, url }) => log("preview of port " + port + ": " + url + "\n"));
+		for (const id of ["run", "greet", "problems", "open"]) $(id).disabled = false;
+
+		$("run").onclick = () => run("node", ["index.js"]).catch(failed);
+		$("greet").onclick = async () => {
+			try {
+				const text = await vm.fs.readFile("index.js");
+				const greeting = text.includes('"Hello"') ? "Hi" : "Hello";
+				await vm.fs.writeFile("index.js", text.replace(/"(Hello|Hi)"/, JSON.stringify(greeting)));
+				await vm.editor.open("index.js", { line: 1 });
+				log("index.js says " + greeting + " now\n");
+			} catch (e) {
+				failed(e);
+			}
+		};
+		$("problems").onclick = async () => {
+			try {
+				const problems = await vm.diagnostics();
+				log(problems.length ? problems.map((p) => p.path + ":" + p.line + ":" + p.column + " " + p.severity + " " + p.message + "\n").join("") : "no problems\n");
+			} catch (e) {
+				failed(e);
+			}
+		};
+		// WebCode in a tab of its own, with the files (its handoff page asks the user first). Not from a cross-origin
+		// isolated page: Cross-Origin-Opener-Policy cuts it off from the tab.
+		$("open").onclick = () => open(project, { origin }).then(() => log("WebCode has the project in its tab\n"), failed);
+		if (crossOriginIsolated) {
+			$("open").disabled = true;
+			$("open").title = "open() needs a page that is not cross-origin isolated";
+		}
+	</script>
+</body>
+</html>

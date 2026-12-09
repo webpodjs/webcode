@@ -140,6 +140,7 @@ app. A deploy replaces a site's files: a tab still open on the former commit los
 Afterwards `dist/web` is the deployment's page, not one for `vite preview`: `node scripts/build.mjs embedder` makes
 the local one again.
 
-CI (`.github/workflows/build.yml`): Run workflow with `deploy: production` deploys the build at its end, with the
-repository's `CLOUDFLARE_API_TOKEN` (Workers Scripts and Routes: Edit, for the account and the two zones) and
-`CLOUDFLARE_ACCOUNT_ID` secrets; pushes and pull requests never deploy.
+CI (`.github/workflows/build.yml`): Run workflow with `deploy: production` (or `staging`) deploys the build at its end,
+with the repository's `CLOUDFLARE_API_TOKEN` (Workers Scripts and Routes: Edit, for the account and the two zones) and
+`CLOUDFLARE_ACCOUNT_ID` secrets; a push to `develop` whose build passed is deployed to staging (the `deploy-staging`
+job: docs/contributing/release.md, "Staging"); other pushes and pull requests never deploy.
