@@ -142,6 +142,9 @@ async function checkTerminal(page) {
   // The shell's prompt first.
   await waitFor(page, "the shell's prompt", () => (document.querySelector(".terminal-wrapper .xterm-rows")?.textContent ?? "").trim().length > 0, 60000);
   await page.locator(".terminal-wrapper .xterm").first().click();
+  // The keys go to the terminal once it has the focus: in WebKit it took it after the first keys had gone (the shell
+  // got "ke-$((6*7))" of "echo smoke-$((6*7))").
+  await waitFor(page, "the terminal's focus", () => document.activeElement?.classList.contains("xterm-helper-textarea") ?? false, 10000);
   // What the terminal shows, for a failure's message: whether the keys reached the shell (its echo) or the output
   // did not come.
   const screen = () => evaluateWithin(page, () => (document.querySelector(".terminal-wrapper .xterm-rows")?.textContent ?? "").replace(/\s+/g, " ").trim().slice(-300));
