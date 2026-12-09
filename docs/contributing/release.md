@@ -71,6 +71,24 @@ Then check production: the start page's footer and Help > About show the version
 (`webpodexec.top/webpod/v<WebPod version>/`) and the previews' (`*.webpodsandbox.top`) are WebPod's, versioned:
 a release that moves to another WebPod version needs that version deployed there first.
 
+## Staging
+
+Every push to `develop` whose build passed is deployed to staging (`staging.webpod.top`, its frames on
+`*.webpodjs.com/stg/`: deploy/README.md, "Deploy") by the build workflow's `deploy-staging` job, from that build's
+`webcode-dist` (`sh deploy/deploy.sh --env staging`). One deploy runs at a time; a newer push's waits for it. Run
+workflow with `deploy: staging` deploys a branch's build there by hand. Production stays by hand, from a tag (above).
+
+The job needs two secrets of the repository (Settings, Secrets and variables, Actions; or `gh secret set <name> -R
+webpodjs/webcode`), or of its `staging` environment; without them it deploys nothing and leaves a warning:
+
+- `CLOUDFLARE_API_TOKEN`: a token of WebCode's Cloudflare account (My Profile, API Tokens, Create Token, the "Edit
+  Cloudflare Workers" template), its account resources that account and its zone resources the zones `webpod.top` and
+  `webpodjs.com` (Workers Scripts: Edit on the account, Workers Routes: Edit on the zones). Staging's Worker is a Custom
+  Domain of `webpod.top`: if attaching it fails for want of a permission, add DNS: Edit on `webpod.top`.
+- `CLOUDFLARE_ACCOUNT_ID`: the account's id (Workers & Pages, on the right).
+
+Run workflow with `deploy: production` uses the same secrets.
+
 ## Roll back
 
 A deploy replaces each site's files, and the app's page asks the cdn for the frames of its own commit: the app and the

@@ -11,7 +11,7 @@ on:
       deploy:
         description: "After the build, deploy it (deploy/deploy.sh; needs the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets)"
         type: choice
-        options: [none, production]
+        options: [none, staging, production]
         default: none
 
 concurrency:
@@ -214,8 +214,8 @@ jobs:
       - name: Pack
         run: tar -C dist -czf webcode-dist.tar.gz web exec server server-pack manifest.json
 
-      # Asked for by hand only (Run workflow, deploy: production): webpod.top and *.webpodjs.com (deploy/README.md,
-      # "Deploy"). It builds the page again with the deployment's addresses, after the pack above.
+      # Asked for by hand (Run workflow, deploy: production or staging): webpod.top and *.webpodjs.com, or staging
+      # (deploy/README.md, "Deploy"). It builds the page again with the deployment's addresses, after the pack above.
       - name: Deploy
         if: github.event_name == 'workflow_dispatch' && inputs.deploy != 'none'
         env:
@@ -266,3 +266,55 @@ jobs:
           else
             gh release create "$GITHUB_REF_NAME" "$asset" SHA256SUMS --verify-tag --title "WebCode $version" --notes-file notes.md $pre
           fi
+
+  # develop's build, once it passed: staging (staging.webpod.top and its frames, *.webpodjs.com/stg/; deploy/README.md,
+  # "Deploy"), from the build's webcode-dist. Production is deployed by hand, from a tag (docs/contributing/release.md).
+  # Without the Cloudflare secrets (a fork, or before they are set) it deploys nothing and says so.
+  deploy-staging:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-24.04
+    environment: staging
+    # One deploy at a time, in the order of the pushes; a newer push's waits (the one waiting before it is dropped).
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Cloudflare secrets
+        id: secrets
+        run: |
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "set=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning title=Staging not deployed::the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets are not set (docs/contributing/release.md, \"Staging\")"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.secrets.outputs.set == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.secrets.outputs.set == 'true'
+        with:
+          node-version: 24
+
+      - name: WebPod assets
+        if: steps.secrets.outputs.set == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: web/.webpod
+          key: webpod-${{ hashFiles('web/webpod.json') }}
+
+      - uses: actions/download-artifact@v4
+        if: steps.secrets.outputs.set == 'true'
+        with:
+          name: webcode-dist
+
+      - name: Deploy staging
+        if: steps.secrets.outputs.set == 'true'
+        run: |
+          mkdir -p dist && tar -xzf webcode-dist.tar.gz -C dist && rm webcode-dist.tar.gz
+          sh deploy/deploy.sh --env staging
+          echo "Deployed $(node -p 'require("./dist/manifest.json").commit') to https://staging.webpod.top/" >> "$GITHUB_STEP_SUMMARY"
