@@ -39,9 +39,12 @@ export class WebPodTunnelProvider implements ITunnelProvider {
 	/** The ports of the earlier load, by port: their URL then. */
 	private readonly restored: Map<number, string>;
 	private readonly exposing = new Map<number, Promise<string>>();
+	/** The restored ports the workbench has not forwarded again yet (its restored forwarded ports, at startup). */
+	private readonly unchecked: Set<number>;
 
 	constructor(private readonly pod: Promise<IWebPod>, private readonly previews?: IPreviewPorts) {
 		this.restored = new Map((previews?.get() ?? []).map(p => [p.port, p.url]));
+		this.unchecked = new Set(this.restored.keys());
 	}
 
 	/** The page goes away: tunnels disposed from now on stay in the list of previews. */
@@ -93,7 +96,12 @@ export class WebPodTunnelProvider implements ITunnelProvider {
 		}
 		try {
 			const pod = await this.pod;
-			// Forwarded again from the earlier load (the workbench restores forwarded ports): its server may not run yet.
+			// The workbench forwards again the ports of the earlier load: one whose server did not run again stays
+			// unforwarded (the Ports view would offer the address of a server that is gone); once it listens, it is
+			// forwarded as any other. Its preview is served all the same (restorePreviews), for a restored editor.
+			if (this.unchecked.delete(port) && pod.net.listening && !(await pod.net.listening()).some(l => l.port === port)) {
+				return undefined;
+			}
 			const url = await pod.net.expose(port, this.restored.has(port) ? { startRetry: RESTORED_START_RETRY } : undefined);
 			this.previews?.set(port, url);
 			return {

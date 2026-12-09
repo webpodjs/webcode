@@ -7,8 +7,10 @@ import { addDisposableListener, runWhenWindowIdle } from '../../../../base/brows
 import { mainWindow } from '../../../../base/browser/window.js';
 import { Disposable } from '../../../../base/common/lifecycle.js';
 import { Schemas } from '../../../../base/common/network.js';
+import { URI } from '../../../../base/common/uri.js';
 import { generateUuid } from '../../../../base/common/uuid.js';
 import { Extensions as ConfigurationExtensions, IConfigurationRegistry } from '../../../../platform/configuration/common/configurationRegistry.js';
+import { localize } from '../../../../nls.js';
 import { CommandsRegistry } from '../../../../platform/commands/common/commands.js';
 import { IContextKeyService } from '../../../../platform/contextkey/common/contextkey.js';
 import { IFileService } from '../../../../platform/files/common/files.js';
@@ -17,12 +19,13 @@ import { ILogService } from '../../../../platform/log/common/log.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../platform/storage/common/storage.js';
 import { Registry } from '../../../../platform/registry/common/platform.js';
 import { ITerminalBackendRegistry, TerminalExtensions } from '../../../../platform/terminal/common/terminal.js';
-import { ITunnelService } from '../../../../platform/tunnel/common/tunnel.js';
+import { IOpenerService } from '../../../../platform/opener/common/opener.js';
+import { extractLocalHostUriMetaDataForPortMapping, ITunnelService } from '../../../../platform/tunnel/common/tunnel.js';
 import { IWorkspaceContextService } from '../../../../platform/workspace/common/workspace.js';
 import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
 import { IBrowserWorkbenchEnvironmentService } from '../../../services/environment/browser/environmentService.js';
 import { IRemoteExplorerService } from '../../../services/remote/common/remoteExplorerService.js';
-import { forwardedPortsFeaturesEnabled } from '../../../services/remote/common/tunnelModel.js';
+import { forwardedPortsFeaturesEnabled, TunnelSource } from '../../../services/remote/common/tunnelModel.js';
 import { QueryBuilder } from '../../../services/search/common/queryBuilder.js';
 import { ISearchService, SearchProviderType } from '../../../services/search/common/search.js';
 import { ITerminalInstanceService } from '../../terminal/browser/terminal.js';
@@ -47,6 +50,7 @@ class WebCodeRemoteServicesContribution extends Disposable implements IWorkbench
 		@ITerminalInstanceService terminalInstanceService: ITerminalInstanceService,
 		@ITunnelService tunnelService: ITunnelService,
 		@IRemoteExplorerService remoteExplorerService: IRemoteExplorerService,
+		@IOpenerService openerService: IOpenerService,
 		@IContextKeyService contextKeyService: IContextKeyService,
 		@IFileService fileService: IFileService,
 		@IStorageService private readonly storageService: IStorageService,
@@ -97,6 +101,22 @@ class WebCodeRemoteServicesContribution extends Disposable implements IWorkbench
 			// A preview's address of the earlier load, at its address now (a restored Simple Browser asks).
 			this._register(CommandsRegistry.registerCommand('webcode.currentPreviewUrl', (_accessor, url: unknown) => typeof url === 'string' ? tunnels.currentPreviewUrl(url) : undefined));
 			remoteExplorerService.setTunnelInformation({ features: { elevation: false, public: false, privacyOptions: [], protocol: false } });
+			// http://localhost:<port>/ is the pod's port: opened (a terminal's link, the Simple Browser, openExternal,
+			// asExternalUri) at its preview, the port forwarded first if it is not yet. As the desktop does for a remote.
+			this._register(openerService.registerExternalUriResolver({
+				resolveExternalUri: async (uri, resolveOptions) => {
+					const local = resolveOptions?.allowTunneling ? extractLocalHostUriMetaDataForPortMapping(uri) : undefined;
+					if (!local) {
+						return undefined;
+					}
+					const tunnel = await remoteExplorerService.forward({ remote: { host: 'localhost', port: local.port }, source: { source: TunnelSource.User, description: localize('webcode.tunnel.opened', "Opened") } });
+					if (!tunnel || typeof tunnel === 'string') {
+						return undefined;
+					}
+					const preview = URI.parse(tunnel.localAddress);
+					return { resolved: preview.with({ path: preview.path.replace(/\/$/, '') + uri.path, query: uri.query, fragment: uri.fragment }), dispose: () => { } };
+				},
+			}));
 		}
 	}
 

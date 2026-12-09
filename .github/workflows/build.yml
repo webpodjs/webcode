@@ -3,6 +3,8 @@ name: build
 on:
   push:
     branches: [main, develop]
+    # A release (docs/contributing/release.md): the build of the tag, attached to its GitHub Release (the release job).
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -24,6 +26,14 @@ jobs:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
+
+      # A tag names WebCode's version (product/product.json's webcodeVersion): v<version>.
+      - name: Release version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          version=$(node -p "require('./product/product.json').webcodeVersion")
+          [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "::error title=Release version::the tag is $GITHUB_REF_NAME, product/product.json's webcodeVersion is $version"; exit 1; }
+          [ -f "docs/release-notes/$version.md" ] || { echo "::error title=Release version::no docs/release-notes/$version.md"; exit 1; }
 
       # The checkout, its node_modules and the builds take most of a runner's disk.
       - name: Free disk space
@@ -198,3 +208,39 @@ jobs:
           name: webcode-dist
           path: webcode-dist.tar.gz
           retention-days: 7
+
+  # A tag's build, once it passed: a GitHub Release of the tag with the build (webcode-dist, as deploy/deploy.sh takes
+  # it) and the release notes. It deploys nothing (docs/contributing/release.md, "Deploy").
+  release:
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: webcode-dist
+
+      - name: GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          asset="webcode-$version-dist.tar.gz"
+          mv webcode-dist.tar.gz "$asset"
+          sha256sum "$asset" > SHA256SUMS
+          notes="docs/release-notes/$version.md"
+          cp "$notes" notes.md
+          if [ -f "docs/release-notes/$version.zh-CN.md" ]; then
+            printf '\n---\n\n[中文版](https://github.com/%s/blob/%s/docs/release-notes/%s.zh-CN.md)\n' "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" "$version" >> notes.md
+          fi
+          # A version with a pre-release part (0.2.0-rc.1) is a pre-release.
+          case "$version" in *-*) pre=--prerelease ;; *) pre= ;; esac
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$asset" SHA256SUMS --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$asset" SHA256SUMS --verify-tag --title "WebCode $version" --notes-file notes.md $pre
+          fi

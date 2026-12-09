@@ -18,7 +18,7 @@ import { ILogService } from '../../../../platform/log/common/log.js';
 import { INotificationService } from '../../../../platform/notification/common/notification.js';
 import { IProgressService, ProgressLocation } from '../../../../platform/progress/common/progress.js';
 import { IWorkspaceContextService } from '../../../../platform/workspace/common/workspace.js';
-import { HasWebFileSystemAccess, RemoteNameContext, ResourceContextKey } from '../../../common/contextkeys.js';
+import { RemoteNameContext, ResourceContextKey } from '../../../common/contextkeys.js';
 import { ExplorerFolderContext } from '../../files/common/files.js';
 import { IWebCodeService } from '../../../services/webcode/browser/webcodeService.js';
 import { unzipInPod } from '../../../services/webcode/common/podUnzip.js';
@@ -189,15 +189,17 @@ registerAction2(class ImportZip extends Action2 {
 	}
 });
 
-interface IDirectoryHandle {
-	readonly kind: 'directory';
-	readonly name: string;
-	values(): AsyncIterable<IDirectoryHandle | IFileHandle>;
-}
-interface IFileHandle {
-	readonly kind: 'file';
-	readonly name: string;
-	getFile(): Promise<File>;
+/** Asks for a folder with the browser's file picker: its files, each with its path below the folder's parent. */
+function pickFolder(): Promise<File[] | undefined> {
+	return new Promise(resolve => {
+		const input = document.createElement('input');
+		input.type = 'file';
+		input.webkitdirectory = true;
+		input.multiple = true;
+		input.addEventListener('change', () => resolve(input.files ? [...input.files] : undefined));
+		input.addEventListener('cancel', () => resolve(undefined));
+		input.click();
+	});
 }
 
 registerAction2(class ImportLocalFolder extends Action2 {
@@ -206,41 +208,41 @@ registerAction2(class ImportLocalFolder extends Action2 {
 			id: 'webcode.importLocalFolder',
 			title: localize2('webcode.importLocalFolder', "Import Local Folder..."),
 			f1: true,
-			precondition: ContextKeyExpr.and(RemoteNameContext.isEqualTo('webpod'), HasWebFileSystemAccess),
-			menu: { id: MenuId.ExplorerContext, group: '5b_importexport', order: 27, when: ContextKeyExpr.and(PodFolderContext, HasWebFileSystemAccess) },
+			precondition: RemoteNameContext.isEqualTo('webpod'),
+			menu: { id: MenuId.ExplorerContext, group: '5b_importexport', order: 27, when: PodFolderContext },
 		});
 	}
 
-	async run(accessor: ServicesAccessor, resource?: unknown): Promise<void> {
+	async run(accessor: ServicesAccessor, resource?: unknown, picked?: unknown): Promise<void> {
 		const folder = targetFolder(accessor, resource);
-		const picker = (globalThis as { showDirectoryPicker?: () => Promise<IDirectoryHandle> }).showDirectoryPicker;
-		if (!folder || !picker) {
+		if (!folder) {
 			return;
 		}
 		const progressService = accessor.get(IProgressService);
 		const notificationService = accessor.get(INotificationService);
 		const fs = (await podOf(accessor)).fs;
-		let dir: IDirectoryHandle;
-		try {
-			dir = await picker();
-		} catch {
-			return; // the picker was dismissed
+		// Files given (tests), else the browser's folder picker (an input's: every browser has it, and it asks for
+		// nothing more than the choice; File System Access's picker asked again, and in Chrome on macOS copied nothing).
+		const files = Array.isArray(picked) && picked.every(f => f instanceof File) ? picked as File[] : await pickFolder();
+		if (!files?.length) {
+			return;
 		}
-		const into = posix.join(folder.path, dir.name);
+		const name = (files[0].webkitRelativePath || files[0].name).split('/')[0];
 		let cancelled = false;
-		const count = await progressService.withProgress({ location: ProgressLocation.Notification, title: localize('webcode.importingFolder', "Copying {0} into the pod", dir.name), cancellable: true }, async progress => {
-			async function* files(handle: IDirectoryHandle, rel: string): AsyncGenerator<{ path: string; data: () => Promise<Uint8Array> }> {
-				for await (const child of handle.values()) {
-					const path = rel ? rel + '/' + child.name : child.name;
-					if (child.kind === 'directory') {
-						yield* files(child, path);
-					} else {
-						yield { path, data: async () => new Uint8Array(await (await child.getFile()).arrayBuffer()) };
+		try {
+			const count = await progressService.withProgress({ location: ProgressLocation.Notification, title: localize('webcode.importingFolder', "Copying {0} into the pod", name), cancellable: true }, async progress => {
+				async function* entries() {
+					for (const file of files!) {
+						yield { path: file.webkitRelativePath || file.name, data: async () => new Uint8Array(await file.arrayBuffer()) };
 					}
 				}
+				return writeInto(fs, folder.path, entries(), done => progress.report({ message: localize('webcode.copiedOf', "{0} of {1} files", done, files!.length), increment: REPORT_EVERY * 100 / files!.length }), () => cancelled);
+			}, () => { cancelled = true; });
+			notificationService.info(localize('webcode.importedFolder', "Copied {0} files into {1}.", count, posix.join(folder.path, name)));
+		} catch (error) {
+			if (!isCancellationError(error)) {
+				notificationService.error(localize('webcode.importFolderFailed', "Copying {0} into the pod failed: {1}", name, error instanceof Error ? error.message : String(error)));
 			}
-			return writeInto(fs, into, files(dir, ''), done => progress.report({ message: localize('webcode.copiedFiles', "{0} files", done) }), () => cancelled);
-		}, () => { cancelled = true; });
-		notificationService.info(localize('webcode.importedFolder', "Copied {0} files into {1}.", count, into));
+		}
 	}
 });

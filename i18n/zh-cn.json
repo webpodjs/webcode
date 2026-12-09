@@ -32,7 +32,19 @@
 		"webcode.welcome.newFolderInvalid": "可以使用字母、数字、“.”、“_”和“-”。",
 		"webcode.welcome.showOnStartupSetting": "窗口打开时没有通过地址打开项目（?folder=、?repo=、?template=）且没有编辑器时，显示 WebCode 的起始页。",
 		"webcode.welcome.command": "WebCode: 起始页",
-		"webcode.welcome.sameSite": "此 pod 运行在 WebCode 自己站点上的执行源里：其中运行的代码（npm 包、扩展）与 WebCode 同站，存储和 cookie 的隔离因此变弱；它可以为 {0} 设置 cookie。WebCode 本身不使用 cookie。"
+		"webcode.welcome.sameSite": "此 pod 运行在 WebCode 自己站点上的执行源里：其中运行的代码（npm 包、扩展）与 WebCode 同站，存储和 cookie 的隔离因此变弱；它可以为 {0} 设置 cookie。WebCode 本身不使用 cookie。",
+		"webcode.welcome.preview": "预览版",
+		"webcode.welcome.previewNotice": "WebCode 是公开预览版：有些功能与桌面版 VS Code 不同，有些还不能用。已知限制",
+		"webcode.welcome.limitDebug": "调试的程序运行在 pod 里（即这个标签页中），而不是你的电脑上；不支持调试浏览器（Chrome、Edge）。",
+		"webcode.welcome.limitPython": "没有 Pylance（它不在 Open VSX 上）：Python 的语言功能由 basedpyright 或 ty 提供。",
+		"webcode.welcome.limitGallery": "扩展只来自 Open VSX，不来自 Visual Studio Marketplace；有些扩展还不能在 pod 中运行。",
+		"webcode.welcome.limitSearch": "在大型仓库（数万个文件）中全文搜索较慢。",
+		"webcode.welcome.limitCrash": "标签页关闭或崩溃前不到一秒写入的文件可能丢失：保存后请稍等片刻。",
+		"webcode.welcome.limitPhone": "手机和平板有专门的布局，但尚未在真机上验证。",
+		"webcode.welcome.limitSameSite": "pod 运行在与 WebCode 不同站点的执行源里；同站执行源默认关闭。",
+		"webcode.welcome.version": "WebCode {0}（预览版）· VS Code {1}",
+		"webcode.welcome.releaseNotes": "发行说明",
+		"webcode.welcome.reportIssue": "报告问题"
 	},
 	"vs/workbench/services/extensions/browser/extensionService": {
 		"webcode.typeScriptServerPlugins.reload": "{0} 提供 TypeScript 服务器插件，它们随 TypeScript 在 Node 扩展宿主中启动：重新加载窗口即可启用。",

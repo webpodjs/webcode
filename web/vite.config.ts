@@ -20,11 +20,11 @@ const VSCODE_WEB = resolve(process.env.WEBCODE_VSCODE_WEB ?? join(ROOT, "lib", "
 // A build's workbench goes under vscode/<commit>/ (WEBCODE_COMMIT, from scripts/build.mjs), so that its files can be
 // cached for good (deploy/app/_headers); without it, and under the dev server, under vscode/.
 const VSCODE_PATH = process.env.WEBCODE_COMMIT ? "vscode/" + process.env.WEBCODE_COMMIT + "/" : "vscode/";
-/** The web workbench's commit and version: the build's (dist/manifest.json, scripts/build.mjs; WEBCODE_COMMIT). */
+/** The web workbench's commit and (VS Code's) version: the build's (dist/manifest.json, scripts/build.mjs; WEBCODE_COMMIT). */
 function workbenchBuild(): { commit?: string; version?: string } {
   const file = join(ROOT, "dist", "manifest.json");
   const manifest = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
-  return { commit: process.env.WEBCODE_COMMIT ?? manifest.commit, version: manifest.version };
+  return { commit: process.env.WEBCODE_COMMIT ?? manifest.commit, version: manifest.vscodeVersion };
 }
 // The packed server (server/pack.mjs), served and shipped under /webcode-server/ with npm's tree.
 const SERVER_PACK = resolve(process.env.WEBCODE_SERVER_PACK ?? join(ROOT, "dist", "server-pack"));

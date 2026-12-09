@@ -20,4 +20,5 @@ git-identity-prompt.diff
 extension-update-target-platform.diff
 port-forward-errors.diff
 simple-browser-restored-preview.diff
+webcode-version.diff
 workspace-trust-own-folder.diff

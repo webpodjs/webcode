@@ -197,8 +197,11 @@ suite('WebPod ports', () => {
 		assert.strictEqual(await second.currentPreviewUrl('https://preview-5173.example/app/?q=1#top'), 'https://new-5173.example/app/?q=1#top');
 		assert.strictEqual(await second.currentPreviewUrl('https://example.com/'), undefined);
 		assert.deepStrictEqual(kept, [{ port: 5173, url: 'https://new-5173.example/' }]);
-		// The workbench forwards it again (its restored forwarded ports): still waiting for its server; a new port not.
-		await second.forwardPort({ remoteAddress: { host: 'localhost', port: 5173 } });
+		// The workbench forwards it again (its restored forwarded ports): its server does not run, so it stays unforwarded.
+		assert.strictEqual(await second.forwardPort({ remoteAddress: { host: 'localhost', port: 5173 } }), undefined);
+		// Once it listens (the workbench forwards it then), it is; a new port as before.
+		next.listeningPorts = [{ port: 5173, address: '::', runner: 'host' } as never];
+		assert.ok(await second.forwardPort({ remoteAddress: { host: 'localhost', port: 5173 } }));
 		await second.forwardPort({ remoteAddress: { host: 'localhost', port: 8080 } });
 		assert.deepStrictEqual(next.exposeOptions, [{ startRetry: RESTORED_START_RETRY }, { startRetry: RESTORED_START_RETRY }, undefined]);
 	});
