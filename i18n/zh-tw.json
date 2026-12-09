@@ -49,5 +49,18 @@
 	"vs/workbench/services/extensions/browser/extensionService": {
 		"webcode.typeScriptServerPlugins.reload": "{0} 提供 TypeScript 伺服器外掛程式，它們隨 TypeScript 在 Node 擴充功能主機中啟動：重新載入視窗即可啟用。",
 		"webcode.typeScriptServerPlugins.reloadWindow": "重新載入視窗"
+	},
+	"vs/workbench/contrib/webcode/browser/webcodePodStorage": {
+		"webcode.podStorage.locked": "這個 pod 的儲存空間被它的另一個分頁或視窗佔用。請關閉這個 pod 的其他分頁，然後重新載入本頁。",
+		"webcode.podStorage.noOpfs": "瀏覽器沒有給本頁提供檔案儲存空間（無痕視窗，或本網站的儲存空間被封鎖或清除）。關閉分頁前請先下載你的工作；在一般視窗中會被保存。",
+		"webcode.podStorage.stalled": "瀏覽器為本網站提供的儲存空間沒有回應。請重新載入；如果再次發生，請先下載你的工作，再清除本網站的資料。",
+		"webcode.podStorage.memory": "本網站的瀏覽器儲存空間對它不可用（{0}）。關閉分頁前請先下載你的工作。",
+		"webcode.podStorage.workspaceLost": "此分頁的 /workspace 不會被保存：{0}",
+		"webcode.podStorage.dataLost": "此分頁的 pod 不會保存它的其他檔案（安裝的工具、/root、pod 中 WebCode 的設定）：{0}",
+		"webcode.podStorage.download": "將 /workspace 下載為 Zip",
+		"webcode.podStorage.reload": "重新載入",
+		"webcode.podStorage.statusWorkspace": "/workspace 未保存",
+		"webcode.podStorage.statusData": "pod 未保存",
+		"webcode.podStorage.statusName": "Pod 儲存空間"
 	}
 }
