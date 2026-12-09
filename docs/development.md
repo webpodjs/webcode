@@ -102,6 +102,7 @@ The pure parts of WebCode's extensions have tests that run on Node itself: `node
 - a terminal runs a command;
 - search finds a file's text;
 - F5 on a Node program stops on its `debugger` statement, the session stays paused for 30 s and Continue runs the program to its end ([debugging.md](debugging.md));
+- on an emulated phone (iPhone 15, in a browser of its own) the narrow layout: the editor area alone, the Explorer in its place, the editor area back when a file opens ([phone.md](phone.md));
 - a third load, with `?repo=` of a small public GitHub repository (cloned through the preview's `/_proxy`): its folder opens in Restricted Mode and the clone's files come into the explorer ([open-from-url.md](open-from-url.md)).
 
 ```sh
