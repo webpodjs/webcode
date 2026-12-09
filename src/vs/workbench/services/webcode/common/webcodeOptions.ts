@@ -159,6 +159,11 @@ export interface IWebCodeOptions {
 	 * WebPod does not say): the workbench tells the user (contrib/webcode/browser/webcodePodStorage.ts).
 	 */
 	readonly storage?: Promise<IWebCodePodStorage | null>;
+	/**
+	 * A phone, a tablet or a device of 4 GB of memory or less (the page's `constrainedDevice`): the workbench starts less
+	 * on its own there (a repository folder's git extension: once the Source Control view opens, webcodeGit.ts).
+	 */
+	readonly constrainedDevice?: boolean;
 }
 
 /**

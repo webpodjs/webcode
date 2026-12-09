@@ -21,7 +21,9 @@
 // closed idle connections between host processes and the guest after 10 s) and runs on to its end; on a phone's screen
 // (another browser, emulating one), the narrow layout: the side bar in the editor area's place, and back; a pod's storage as WebPod can
 // report it (kept only in memory, not confirmed). Then a third load, with ?repo=: the repository's folder opens in Restricted Mode and
-// the clone's files come into the explorer (/workspace, its parent, is trusted by then); trusted, it stays so over a reload. Timings are milliseconds from the navigation's start, in the page.
+// the clone's files come into the explorer (/workspace, its parent, is trusted by then); trusted, it stays so over a reload. A fourth
+// load, of a repository folder: git starts on its own (its branch in the status bar) and the Source Control view lists the
+// change. Timings are milliseconds from the navigation's start, in the page.
 import { spawn } from "node:child_process";
 import { createHash, X509Certificate } from "node:crypto";
 import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -310,6 +312,28 @@ async function checkOpenFromUrl(page) {
   await waitFor(page, REPO.folder + " out of Restricted Mode after the reload (still in it)", () => !/Restricted Mode/.test(document.querySelector(".monaco-workbench .part.statusbar")?.textContent ?? ""), 60000);
 }
 
+// A repository folder (under /workspace, trusted), loaded: the git extension starts in the pod's Node extension host
+// on its own (contrib/webcode/browser/webcodeGit.ts): its branch in the status bar (a desktop's, not a constrained
+// device's), and the Source Control view lists its change, not "Scanning folder for Git repositories..." for good.
+const SCM_REPO = "/workspace/scm-repo";
+
+async function checkSourceControl(page) {
+  await page.evaluate(async (dir) => {
+    const pod = await globalThis.webcodePod;
+    // A repository as git init leaves it, without git.
+    for (const d of ["objects/info", "objects/pack", "refs/heads", "refs/tags"]) await pod.fs.mkdir(dir + "/.git/" + d, { recursive: true });
+    await pod.fs.writeFile(dir + "/.git/HEAD", "ref: refs/heads/main\n");
+    await pod.fs.writeFile(dir + "/.git/config", "[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n");
+    await pod.fs.writeFile(dir + "/hello.txt", "hello\n");
+  }, SCM_REPO);
+  await sleep(2000);
+  await page.goto(opt.url + "?pod=" + POD + "&e2e&folder=" + encodeURIComponent(SCM_REPO));
+  await waitFor(page, "the repository's folder", () => [...document.querySelectorAll(".explorer-folders-view .monaco-list-row")].some((r) => r.textContent.trim() === "hello.txt"), 120000);
+  await waitFor(page, "the repository's branch in the status bar (the git extension started on its own)", () => /\bmain\b/.test(document.querySelector(".monaco-workbench .part.statusbar")?.textContent ?? ""), 120000);
+  await page.evaluate(() => globalThis.webcodeWorkbench.commands.executeCommand("workbench.view.scm"));
+  await waitFor(page, "the repository's change in the Source Control view", () => [...document.querySelectorAll(".scm-view .monaco-list-row")].some((r) => /hello\.txt/.test(r.textContent)), 60000);
+}
+
 let result = { checks: {} };
 let failed = false;
 
@@ -423,6 +447,7 @@ async function main() {
   await step("storageError", () => checkStorage(context, POD + "-storage-error", { podBootError: { code: "EIO", message: "the pod's storage could not be confirmed (a test)" } }, storageError));
   await step("unreadablePod", () => checkStorage(context, POD + "-unreadable", { podBootError: { code: "EIO", message: "EUCLEAN: " + POD + "-unreadable: its metadata log cannot be read, but there is data in it: not opened, and nothing in it changed or deleted (a test)" } }, unreadablePod));
   await step("openFromUrl", () => checkOpenFromUrl(page), { network: true });
+  await step("sourceControl", () => checkSourceControl(page));
   await finish();
 
   // The results so far, also when the test runs out of time (reason): the page's log and a screenshot, if the page
