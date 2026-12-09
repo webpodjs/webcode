@@ -5,23 +5,20 @@
  *--------------------------------------------------------------------------------------------*/
 // A pod's web server in the workbench: a server in the pod is forwarded from the Ports view, which lists it with
 // its preview's address and process; Preview in Editor shows the page in the Simple Browser (a webview, under
-// the page's cross-origin isolation) and Open in Browser in a new tab. Serves dist/web with vite preview unless
-// --no-serve. Previews are on WebPod's preview origins (webpodsandbox.top): the test needs the network.
+// the page's cross-origin isolation) and Open in Browser in a new tab. Serves dist/web with vite preview (serve.mjs)
+// unless --no-serve. Previews are on WebPod's preview origins (webpodsandbox.top): the test needs the network.
 //
-//   node test/e2e/preview.mjs [--no-serve] [--url <page>] [--executable <chromium>] [--ignore-https-errors]
+//   node test/e2e/preview.mjs [--no-serve --url <page>] [--executable <chromium>] [--ignore-https-errors]
 //
 // --ignore-https-errors: behind a TLS intercepting proxy (no timings are taken here).
-import { spawn } from "node:child_process";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { chromium } from "playwright";
+import { servePreview } from "./serve.mjs";
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const { values: opt } = parseArgs({
   options: {
     serve: { type: "boolean", default: true },
-    url: { type: "string", default: "http://127.0.0.1:8080/" },
+    url: { type: "string" },
     executable: { type: "string" },
     "ignore-https-errors": { type: "boolean", default: false },
   },
@@ -36,20 +33,14 @@ const check = (name, ok, detail = "") => {
   if (!ok) failures.push(name);
 };
 
-let server;
-if (opt.serve) {
-  server = spawn(process.execPath, [join(ROOT, "web", "node_modules", "vite", "bin", "vite.js"), "preview", "--host", "127.0.0.1", "--port", "8080", "--strictPort", "--outDir", join(ROOT, "dist", "web")], { cwd: join(ROOT, "web"), stdio: ["ignore", "pipe", "inherit"] });
-  await new Promise((resolve, reject) => {
-    server.stdout.on("data", (d) => /Local:/.test(String(d)) && resolve());
-    server.on("exit", (code) => reject(new Error("vite preview exited " + code)));
-  });
-}
+const server = opt.serve ? await servePreview(8110) : undefined;
+const pageUrl = server ? server.url : opt.url ?? "http://127.0.0.1:8080/";
 
 const browser = await chromium.launch({ executablePath: opt.executable });
 try {
   const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, ignoreHTTPSErrors: opt["ignore-https-errors"] });
   const page = await context.newPage();
-  const url = new URL(opt.url);
+  const url = new URL(pageUrl);
   url.searchParams.set("pod", "preview-check");
   url.searchParams.set("e2e", "");
   await page.goto(url.href, { waitUntil: "domcontentloaded" });
@@ -102,10 +93,7 @@ try {
   if (failures.length) await page.screenshot({ path: "preview-failure.png" });
 } finally {
   await browser.close();
-  if (server) {
-    server.kill();
-    await new Promise((resolve) => server.once("exit", resolve));
-  }
+  await server?.stop();
 }
 if (failures.length) {
   console.error(failures.length + " failed: " + failures.join(", "));
