@@ -138,6 +138,20 @@ test("unknown paths 404, wrong methods 405, preflight 204, oversized queries 413
   assert.equal(down.status, 502);
 });
 
+test("a connection dropped in a JSON answer is asked for once more; twice is a 502", async () => {
+  let calls = 0;
+  const cut = () => new Response(new ReadableStream({ start: (c) => { c.enqueue(new TextEncoder().encode('{"res')); c.error(new TypeError("terminated")); } }), { headers: { "Content-Type": "application/json" } });
+  const flaky = async (_url, init) => (++calls === 1 ? cut() : new Response(new Uint8Array(init.body).length ? '{"results":[]}' : "", { headers: { "Content-Type": "application/json" } }));
+  const r = await handleGallery(req("/_gallery/vscode/gallery/extensionquery", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }), { fetch: flaky });
+  assert.equal(r.status, 200);
+  assert.equal(await r.text(), '{"results":[]}');
+  assert.equal(calls, 2);
+  calls = 0;
+  const failed = await handleGallery(req("/_gallery/vscode/gallery/a/b/latest"), { fetch: async () => (calls++, cut()) });
+  assert.equal(failed.status, 502);
+  assert.equal(calls, 2);
+});
+
 test("HEAD has no body; a custom upstream is used as is", async () => {
   const u = upstream({ "/vscode/unpkg/a/b/1.0.0/extension/package.json": { body: "{}" } });
   const r = await handleGallery(req("/_gallery/vscode/unpkg/a/b/1.0.0/extension/package.json", { method: "HEAD" }), { ...u, upstream: "https://mirror.example/" });
