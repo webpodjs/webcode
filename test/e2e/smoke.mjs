@@ -285,17 +285,19 @@ async function main() {
   try {
     result.manifest = JSON.parse(readFileSync(join(ROOT, "dist", "manifest.json"), "utf8"));
   } catch { /* no dist/manifest.json: --url elsewhere */ }
-  const step = async (name, fn) => {
+  // A check that needs the internet (network: true) is reported, but its failure does not fail the test: GitHub
+  // or the proxy being slow is not WebCode's regression.
+  const step = async (name, fn, { network = false } = {}) => {
     if (finishing) return;
     const t = Date.now();
     try {
       const value = await fn();
       result.checks[name] = { ok: true, ms: Date.now() - t, ...(value !== undefined && value !== true ? { value } : {}) };
     } catch (e) {
-      failed = true;
+      if (!network) failed = true;
       const marks = (await evaluateWithin(page, () => globalThis.__smoke.marks)) ?? {};
       const why = ["webWorkerHostStuck", "webWorkerHostCrashed"].filter((m) => m in marks).map((m) => m + " at " + marks[m] + " ms");
-      result.checks[name] = { ok: false, ms: Date.now() - t, error: e.message + (why.length ? " (" + why.join(", ") + ")" : "") };
+      result.checks[name] = { ok: false, ms: Date.now() - t, error: e.message + (why.length ? " (" + why.join(", ") + ")" : ""), ...(network ? { network: true } : {}) };
       await Promise.race([page.screenshot({ path: "smoke-" + name + ".png" }).catch(() => {}), sleep(10000)]);
     }
     console.error((result.checks[name].ok ? "ok   " : "FAIL ") + name + " (" + result.checks[name].ms + " ms)" + (result.checks[name].error ? ": " + result.checks[name].error : ""));
@@ -325,7 +327,7 @@ async function main() {
   await step("search", () => checkSearch(page));
   await step("debug", () => checkDebug(page));
   await step("phone", () => checkPhone(type));
-  await step("openFromUrl", () => checkOpenFromUrl(page));
+  await step("openFromUrl", () => checkOpenFromUrl(page), { network: true });
   await finish();
 
   // The results so far, also when the test runs out of time (reason): the page's log and a screenshot, if the page
@@ -359,7 +361,7 @@ function report() {
   const summary = [
     "### WebCode smoke test (" + result.browser + " " + result.version + ")",
     "",
-    ...(failedChecks.length ? ["> [!WARNING]", "> **" + failedChecks.length + " failed:** " + failedChecks.map(([k, v]) => k + " (" + v.error + ")").join("; "), ""] : []),
+    ...(failedChecks.length ? ["> [!WARNING]", "> **" + failedChecks.length + " failed:** " + failedChecks.map(([k, v]) => k + (v.network ? " [network: does not fail the test]" : "") + " (" + v.error + ")").join("; "), ""] : []),
     "| load | " + MARKS.join(" | ") + " |",
     "|---|" + MARKS.map(() => "---").join("|") + "|",
     "| cold | " + row("cold") + " |",
@@ -367,7 +369,7 @@ function report() {
     "",
     "| check | result | time |",
     "|---|---|---|",
-    ...Object.entries(result.checks).map(([k, v]) => "| " + k + " | " + (v.ok ? "ok" : "**failed**: " + v.error) + " | " + v.ms + " ms |"),
+    ...Object.entries(result.checks).map(([k, v]) => "| " + k + " | " + (v.ok ? "ok" : (v.network ? "failed (network, does not fail the test): " : "**failed**: ") + v.error) + " | " + v.ms + " ms |"),
     "",
     "Times are from the navigation's start, in the page; on a CI runner they show trends, not real-world startup.",
     "",

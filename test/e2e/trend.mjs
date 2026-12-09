@@ -36,7 +36,8 @@ const entries = opt.result.filter((f) => existsSync(f)).map((f) => {
     ref: process.env.GITHUB_REF_NAME ?? "",
     run: process.env.GITHUB_RUN_ID ?? "",
     browser: r.browser,
-    ok: Object.values(r.checks ?? {}).every((c) => c.ok),
+    // Checks that need the internet (smoke.mjs: network) do not make a run's timings unusable.
+    ok: Object.values(r.checks ?? {}).every((c) => c.ok || c.network),
     cold: pick("cold"),
     warm: pick("warm"),
   };
