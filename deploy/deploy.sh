@@ -34,7 +34,9 @@ if [ ! -d "$root/lib/vscode-web" ]; then
 fi
 
 version=$(node -p 'require(process.argv[1]).version' "$root/web/webpod.json")
-export VITE_WEBCODE_FRAMES="${WEBCODE_FRAMES:-https://{{uuid}}.webpodjs.com/{{quality}}/{{commit}}}"
+# (the default apart: its braces would end the ${...:-...})
+frames='https://{{uuid}}.webpodjs.com/{{quality}}/{{commit}}'
+export VITE_WEBCODE_FRAMES="${WEBCODE_FRAMES:-$frames}"
 export WEBCODE_EXEC_URL="${WEBCODE_EXEC_URL:-https://webpodexec.top/webpod/v$version/}"
 echo "deploy: frames $VITE_WEBCODE_FRAMES, execution origin $WEBCODE_EXEC_URL"
 # The page with these addresses (the workbench and the server stay as they are; dist/web is then the deployment's, not
