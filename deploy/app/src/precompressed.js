@@ -4,7 +4,8 @@
 // Files staged as their precompressed copies only (build.sh: a compressible file over 16 MiB, where Workers static
 // assets take files up to 25 MiB): <path>.br and <path>.gz, no <path>, so that a request for <path> comes to the
 // Worker. It answers with the copy the request's Accept-Encoding takes, its bytes as they are (Content-Encoding, the
-// Workers runtime's encodeBody "manual"), or the gzip copy decompressed for a client that takes neither.
+// Workers runtime's encodeBody "manual"), or the gzip copy decompressed for a client that takes neither. (Cloudflare hands
+// the Worker an Accept-Encoding with br, and its edge decodes the Brotli copy for a client that takes no Brotli.)
 
 /** Content types of the files that can be staged so (build.sh's compressible ones), by extension. */
 const TYPES = {
