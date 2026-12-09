@@ -21,7 +21,9 @@ rm -rf "$here/app/dist" "$here/cdn/dist"
 mkdir -p "$here/app/dist/public"
 cp -R "$dist/web/." "$here/app/dist/public/"
 # Cloudflare compresses the assets itself (by Content-Type) and does not serve precompressed copies: they stay out.
-find "$here/app/dist/public" -type f \( -name '*.br' -o -name '*.gz' \) -delete
+# Only the copies: a .br or .gz next to the file it compresses (the server's tree chunks, server-tree.<hash>.gz, are
+# files of their own).
+find "$here/app/dist/public" -type f \( -name '*.br' -o -name '*.gz' \) -exec sh -c 'for f; do [ -e "${f%.*}" ] && rm "$f"; done; true' sh {} +
 rm -rf "$here/app/dist/public/webpod/images"
 cp "$here/app/_headers" "$here/app/dist/public/_headers"
 

@@ -268,8 +268,10 @@ export default defineConfig(({ command }) => ({
       engine: join(WEBPOD, "engine"),
       images: { "node-fast": join(WEBPOD, "images", "node-fast") },
       hostExec: { dir: join(WEBPOD, "host-exec"), tree: join(WEBPOD, "npm-tree.bin") },
-      // Its build: the files of the execution origin, a site of its own when deployed.
-      executionOrigin: { outDir: process.env.WEBCODE_EXEC_OUT_DIR ?? "dist-exec" },
+      // Its build: the files of the execution origin, a site of its own when deployed. WEBCODE_EXEC_URL: the deployed
+      // execution origin a build boots its pods in (deploy/README.md: webpodexec.top's files of this WebPod version);
+      // unset, the one vite preview serves.
+      executionOrigin: { outDir: process.env.WEBCODE_EXEC_OUT_DIR ?? "dist-exec", ...(process.env.WEBCODE_EXEC_URL ? { url: process.env.WEBCODE_EXEC_URL } : {}) },
     }),
     process.env.WEBCODE_SOURCES ? vscodeSources({ root: ROOT, vscodeWeb: VSCODE_WEB, serveDir }) : vscodeWeb(),
     languages({ root: ROOT, web: VSCODE_WEB, path: VSCODE_PATH, build: workbenchBuild }),

@@ -49,6 +49,11 @@ directory); the other two are webpod's, shared with every webpod app.
   extension sends). `GITHUB_CLIENT_ID` in `wrangler.toml` is WebCode's app (the dev server uses the same one;
   `WEBCODE_GITHUB_CLIENT_ID` overrides it); empty, the proxy answers 503.
 
+- **No cookies.** The app's Worker neither reads nor sets a cookie, and its proxies drop the client's cookies and the
+  upstreams' `Set-Cookie` (their tests check it); it must stay so. A pod's code is on another site than the app, but
+  with the same-site execution origin (`exec.webpod.top`, an option) it is on webpod.top's site, where it could set
+  cookies for `webpod.top` (cookie tossing): harmless only while nothing of WebCode's depends on cookies.
+
 ## Compression
 
 The build writes a Brotli and a gzip copy next to each compressible file (`scripts/precompress.mjs`), about a fifth of the size: the workbench's 26 MB main bundle is 5 MB as Brotli, the server's read-only tree 101 MB as 21 MB. `vite preview` sends them to requests that accept them. Cloudflare's static assets do not serve such copies: the edge compresses by `Content-Type` (text, JavaScript, JSON, SVG, WebAssembly), so `build.sh` leaves them out. It does not compress `application/octet-stream`, the server's trees: those are to be compressed by the pack itself.
@@ -70,6 +75,42 @@ open `http://localhost:8788/`.
 
 ## Deploy
 
-Each directory deploys with `npx wrangler deploy` (workers.dev at first). The production domains, their wildcard
-DNS record and route for the cdn origin, and Workers Builds are set up once the domains are chosen; the steps are the
-same as webpodjs/webpod-sandbox's (wildcard route, Universal SSL for one label).
+Production is four sites:
+
+| Origin | Where | Configured in |
+|---|---|---|
+| App | `https://webpod.top` (Worker `webcode-app`, a Custom Domain) | `app/wrangler.toml` `[env.production]` |
+| Webview / extension host | `https://<frame>.webpodjs.com` (Worker `webcode-cdn`, the route `*.webpodjs.com/*` and a wildcard DNS record) | `cdn/wrangler.toml` `[env.production]`; the page's `VITE_WEBCODE_FRAMES` |
+| Execution | `https://webpodexec.top/webpod/v<version>/`, webpodjs/webpod-exec's (another site, for every webpod app) | the page's `WEBCODE_EXEC_URL`; `PROXY_ORIGINS` |
+| Previews | `https://<id>.webpodsandbox.top`, the SDK's default | nothing |
+
+The cdn origin is another site than the app (webpodjs.com, WebPod's site), with names of one label under it, which
+Universal SSL covers (`*.cdn.webpod.top` would be the app's site, and two labels need Advanced Certificate Manager).
+Another domain is a change of `VITE_WEBCODE_FRAMES` (`WEBCODE_FRAMES` for deploy.sh) and of the cdn's route.
+
+Once, in the Cloudflare account: a DNS record `*` in the webpodjs.com zone (`AAAA 100::`, proxied) for the frames'
+names, and a route `www.webpodjs.com/*` to WebPod's site's Worker (`webpod-home`): `www` is a Custom Domain of it, and
+the cdn's wildcard route would otherwise take it (a route comes before a Custom Domain; `webpodjs.com` itself is not
+under the wildcard). webpod.top's Custom Domain moves from the former demo's Worker (webpodjs/webpod-examples, `webpod-top`):
+detach it there first (Workers & Pages, the Worker, Settings, Domains & Routes), then deploy the app.
+
+From a build of the repository (`node scripts/build.mjs`, with `dist/` and `lib/vscode-web`), or CI's `webcode-dist`
+artifact unpacked into `dist/` of a checkout of its commit (`tar -xzf webcode-dist.tar.gz -C dist`), logged in with
+`npx wrangler login` or `CLOUDFLARE_API_TOKEN`:
+
+```sh
+sh deploy/deploy.sh --env production cdn # the frames on *.webpodjs.com (touches no app)
+sh deploy/deploy.sh app                  # the app on workers.dev (wrangler.toml's top level), to try it first
+sh deploy/deploy.sh --env production     # both: webpod.top and *.webpodjs.com
+```
+
+It builds the page again with the deployment's addresses (`VITE_WEBCODE_FRAMES`, by default
+`https://{{uuid}}.webpodjs.com/{{quality}}/{{commit}}`; `WEBCODE_EXEC_URL`, by default webpodexec.top's files of
+`web/webpod.json`'s WebPod version), stages the sites (`build.sh`), runs their tests and deploys the cdn, then the
+app. A deploy replaces a site's files: a tab still open on the former commit loses its frames until it is reloaded.
+Afterwards `dist/web` is the deployment's page, not one for `vite preview`: `node scripts/build.mjs embedder` makes
+the local one again.
+
+CI (`.github/workflows/build.yml`): Run workflow with `deploy: production` deploys the build at its end, with the
+repository's `CLOUDFLARE_API_TOKEN` (Workers Scripts and Routes: Edit, for the account and the two zones) and
+`CLOUDFLARE_ACCOUNT_ID` secrets; pushes and pull requests never deploy.
