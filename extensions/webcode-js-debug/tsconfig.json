@@ -3,10 +3,6 @@
 	"compilerOptions": {
 		"rootDir": "./src",
 		"outDir": "./out",
-		"lib": [
-			"ES2024",
-			"WebWorker"
-		],
 		"types": []
 	},
 	"include": [
