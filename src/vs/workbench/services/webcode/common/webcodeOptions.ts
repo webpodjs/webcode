@@ -164,6 +164,8 @@ export interface IWebCodeOptions {
 	 * on its own there (a repository folder's git extension: once the Source Control view opens, webcodeGit.ts).
 	 */
 	readonly constrainedDevice?: boolean;
+	/** The page is WebCode's embed page (`/embed/`), in another site's frame: what its URL asks for (docs/embedding.md). */
+	readonly embed?: IWebCodeEmbed;
 }
 
 /**
@@ -173,6 +175,19 @@ export interface IWebCodeOptions {
 export interface IWebCodePodStorage {
 	readonly workspace: '' | 'locked' | 'no-opfs' | 'shared' | 'stalled' | string;
 	readonly data: '' | 'locked' | 'memory' | 'stalled' | string;
+}
+
+/** What an embed's URL asks of the workbench (`?file=`, `?sidebar=`, `?terminal=`). */
+export interface IWebCodeEmbed {
+	/** Files to open (absolute paths in the pod) once the project is there; the first one is focused. */
+	readonly files: readonly string[];
+	/** `false`: the side bar hidden. */
+	readonly sidebar: boolean;
+	/**
+	 * `false`: the panel closed; `true`: a terminal of the folder shown; a command: run in a terminal of the folder
+	 * once the project is there and the folder is trusted, in place of the offer to install the project's dependencies.
+	 */
+	readonly terminal?: boolean | string;
 }
 
 /** `?repo=` (a git repository to clone into `dir`) or `?template=` (a template to make in `dir`); `folder` is opened. */

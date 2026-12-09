@@ -154,6 +154,11 @@ jobs:
         timeout-minutes: 5
         run: node files.mjs
 
+      - name: Embed test (the embed page in another origin's page, its parameters)
+        working-directory: test/e2e
+        timeout-minutes: 8
+        run: node embed.mjs
+
       # Not failing the job: a large repository (TypeScript's, 70,000 files) cloned from GitHub, and timings to compare
       # from run to run; they go into the job summary and the smoke-results artifact.
       - name: Large repository check (Explorer, Quick Open, search, git, file events, memory)

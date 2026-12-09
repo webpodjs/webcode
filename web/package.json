@@ -9,7 +9,7 @@
     "build": "node scripts/fetch-webpod.mjs && node scripts/fetch-languages.mjs && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "node --test languages.test.ts openFromUrl.test.ts podStorage.test.ts execOrigin.test.ts"
+    "test": "node --test languages.test.ts openFromUrl.test.ts podStorage.test.ts execOrigin.test.ts embedOptions.test.ts"
   },
   "devDependencies": {
     "@types/node": "^24.19.4",

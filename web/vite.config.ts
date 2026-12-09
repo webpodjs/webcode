@@ -53,7 +53,7 @@ const MIME: Record<string, string> = {
 export function cacheControl(path: string): string {
   if (/^\/vscode\/[0-9a-f]{40}\/|^\/assets\/|^\/webcode-server\/server-tree\.[0-9a-f]+\.gz$/.test(path)) return "public, max-age=31536000, immutable";
   // The pages are not stored (no back-forward cache in WebKit, which would keep a page frozen with its pod open).
-  return path === "/" || path.endsWith(".html") ? "no-store" : "no-cache";
+  return path.endsWith("/") || path.endsWith(".html") ? "no-store" : "no-cache";
 }
 
 function serveDir(prefix: string, dir: string): Connect.NextHandleFunction {
@@ -239,6 +239,26 @@ function proxies(): Plugin {
   };
 }
 
+/**
+ * Framing, as deployed (deploy/app/_headers, worker.js): the embed page (/embed/) is the one page of the app that other
+ * sites may frame (their isolated pages: Cross-Origin-Resource-Policy); the app's other pages refuse it. Their HTML
+ * only: under the dev server and vite preview the workbench's frames are served from this server too, on names under
+ * localhost.
+ */
+function framing(): Plugin {
+  const middleware: Connect.NextHandleFunction = (req, res, next) => {
+    const path = (req.url ?? "/").split("?")[0];
+    if (path.startsWith("/embed/")) res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+    else if (path === "/" || /^\/[^/]+\.html$/.test(path)) res.setHeader("Content-Security-Policy", "frame-ancestors 'none'");
+    next();
+  };
+  return {
+    name: "webcode:framing",
+    configureServer: (server) => void server.middlewares.use(middleware),
+    configurePreviewServer: (server) => void server.middlewares.use(middleware),
+  };
+}
+
 /** vite preview sends a build's files with the Cache-Control they have when deployed. */
 function cacheHeaders(): Plugin {
   return {
@@ -255,7 +275,11 @@ function cacheHeaders(): Plugin {
 export default defineConfig(({ command }) => ({
   server: { port: 8080 },
   preview: { port: 8080 },
-  build: { target: "es2022" },
+  build: {
+    target: "es2022",
+    // The app's page and the embed page (embed/index.html, docs/embedding.md).
+    rolldownOptions: { input: { main: resolve(import.meta.dirname, "index.html"), embed: resolve(import.meta.dirname, "embed", "index.html") } },
+  },
   define: {
     __WEBCODE_VSCODE_PATH__: JSON.stringify(command === "build" ? VSCODE_PATH : "vscode/"),
     // A deployment's execution origin on WebCode's own site (deploy/README.md, src/execOrigin.ts; set by deploy.sh):
@@ -266,6 +290,7 @@ export default defineConfig(({ command }) => ({
   },
   plugins: [
     cacheHeaders(),
+    framing(),
     // First: its middleware sends the isolation headers, for vscodeWeb's files too.
     webpod({
       engine: join(WEBPOD, "engine"),
