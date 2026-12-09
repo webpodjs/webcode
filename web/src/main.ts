@@ -88,9 +88,9 @@ const fastNetwork = workbenchScript?.fast ?? Promise.race([
 // screen wait for them all: the pod boots once the workbench is there.
 let pod: Promise<Pod> | undefined;
 // Where the pods run (execOrigin.ts): the build's execution origin, or the one on WebCode's own site where the build has
-// one (in Safari and on iPhone and iPad by default, WEBCODE_EXEC_SAME_SITE): WebPod refuses that one unless told, as its code could then
-// set cookies for WebCode's site; the start page says so (webcodeExecSameSite). ?execOrigin=same-site|cross-site: for
-// tests only (with ?e2e).
+// one (in Safari and on iPhone and iPad by default, WEBCODE_EXEC_SAME_SITE): WebPod refuses that one unless told, as its
+// code could then set cookies for WebCode's site; the start page says so (webcodeExecSameSite).
+// ?execOrigin=same-site|cross-site: for tests only (with ?e2e).
 const execution = chooseExecutionOrigin(__WEBCODE_EXEC_SAME_SITE__, navigator, location.hostname, params.has("e2e") ? params.get("execOrigin") : null);
 if (execution.sameSite) {
 	Pod.allowSameSiteExecutionOrigin = true;
