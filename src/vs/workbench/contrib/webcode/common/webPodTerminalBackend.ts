@@ -174,6 +174,8 @@ export class WebPodPty extends Disposable implements ITerminalChildProcess {
 
 	private process: IWebPodProcess | undefined;
 	private writer: WritableStreamDefaultWriter<Uint8Array> | undefined;
+	/** What was typed before the process was there (the pod still booting): written to it once it is. */
+	private pending: Uint8Array[] | undefined = [];
 	private readonly encoder = new TextEncoder();
 	private exited = false;
 
@@ -200,6 +202,10 @@ export class WebPodPty extends Disposable implements ITerminalChildProcess {
 		const proc = pod.spawn(this.executable, this.args, { cwd: this.cwd, env: this.env, pty: { cols: this.cols, rows: this.rows } });
 		this.process = proc;
 		this.writer = proc.stdin.getWriter();
+		for (const bytes of this.pending ?? []) {
+			this.writer.write(bytes).catch(() => { });
+		}
+		this.pending = undefined;
 		let pid: number;
 		try {
 			pid = await proc.pid;
@@ -250,7 +256,15 @@ export class WebPodPty extends Disposable implements ITerminalChildProcess {
 	}
 
 	input(data: string): void {
-		this.writer?.write(this.encoder.encode(data)).catch(() => { });
+		this.write(this.encoder.encode(data));
+	}
+
+	private write(bytes: Uint8Array): void {
+		if (this.writer) {
+			this.writer.write(bytes).catch(() => { });
+		} else {
+			this.pending?.push(bytes);
+		}
 	}
 
 	sendSignal(signal: string): void {
@@ -264,7 +278,7 @@ export class WebPodPty extends Disposable implements ITerminalChildProcess {
 		for (let i = 0; i < data.length; i++) {
 			bytes[i] = data.charCodeAt(i) & 0xff;
 		}
-		await this.writer?.write(bytes);
+		this.write(bytes);
 	}
 
 	resize(cols: number, rows: number): void {
