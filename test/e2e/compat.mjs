@@ -93,7 +93,8 @@ function samplesFor(manifest) {
   for (const e of manifest.activationEvents ?? []) {
     if (!e.startsWith("workspaceContains:")) continue;
     const pattern = e.slice("workspaceContains:".length).replace(/^\*\*\//, "");
-    if (!/[*?[{]/.test(pattern)) files[pattern] = pattern.endsWith(".json") ? "{}\n" : "\n";
+    // A file name ("workspaceContains:/" is the folder itself, not a file).
+    if (!/[*?[{]/.test(pattern) && pattern && !pattern.endsWith("/")) files[pattern] = pattern.endsWith(".json") ? "{}\n" : "\n";
   }
   return { files, open };
 }
