@@ -167,8 +167,9 @@ suite('WebCode pod extensions', () => {
 		assert.ok(await fileService.exists(remote(ext + '/pub.web-1.1.0-alpine-x64/bin/server')));
 		// node would unpack in the guest (this fake pod): stopped, and the page unpacks: executables keep their mode
 		// (written through the pod), other files go through the file service; the archive itself was written first.
-		assert.deepStrictEqual(spawns, [{ cwd: ext, killed: true }, { cwd: ext, killed: true }]);
-		const written = [...modes].filter(([p]) => !p.endsWith('.vsix'));
+		assert.strictEqual(spawns.length, 2);
+		assert.ok(spawns.every(s => s.killed && s.cwd?.startsWith(ext + '/.')), JSON.stringify(spawns));
+		const written = [...modes].filter(([p]) => !p.endsWith('.zip'));
 		assert.deepStrictEqual(written.map(([, mode]) => mode), [0o755, 0o755]);
 		assert.ok(written.every(([p]) => p.endsWith('/bin/server')));
 		assert.strictEqual(await fileService.exists(remote(ext + '/pub.web-1.0.0')), false);

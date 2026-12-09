@@ -27,6 +27,7 @@ import { Disposable } from '../../../../base/common/lifecycle.js';
 import { IBrowserWorkbenchEnvironmentService } from '../../environment/browser/environmentService.js';
 import { getWebCodeOptions, IWebCodeOptions, IWebPod, webPodAuthority } from '../common/webcodeOptions.js';
 import { WEBCODE_REMOTE_ENVIRONMENT_DEFAULTS } from '../common/webcodeRemoteEnvironment.js';
+import { unzipInPod } from '../common/podUnzip.js';
 import { readZip } from '../common/zip.js';
 
 /** `IWorkbenchConstructionOptions.webcodeExtensions`: what the page tells the workbench about extensions. */
@@ -57,37 +58,6 @@ export interface IPodExtension {
 }
 
 class PodExtensionsProfileScanner extends AbstractExtensionsProfileScannerService { }
-
-/**
- * Unpacks extension/ of a VSIX (argv[1]) into a folder (argv[2]) with node's zlib, keeping the Unix modes, refusing
- * paths out of the folder, making each folder once (each call is a round trip to the pod's file system); prints the
- * files' size. Stored and deflated entries, no ZIP64 (as readZip).
- */
-const UNPACK_SCRIPT = [
-	`const fs = require('fs'), path = require('path'), zlib = require('zlib');`,
-	`const [file, dir] = process.argv.slice(1), b = fs.readFileSync(file);`,
-	`let e = b.length - 22; while (e >= 0 && b.readUInt32LE(e) !== 0x06054b50) e--;`,
-	`if (e < 0) throw new Error('not a zip archive');`,
-	`let p = b.readUInt32LE(e + 16), size = 0; const n = b.readUInt16LE(e + 10), root = path.resolve(dir), made = new Set();`,
-	`for (let i = 0; i < n; i++) {`,
-	`  if (b.readUInt32LE(p) !== 0x02014b50) throw new Error('corrupt central directory');`,
-	`  const madeBy = b.readUInt16LE(p + 4) >> 8, method = b.readUInt16LE(p + 10), csize = b.readUInt32LE(p + 20), nl = b.readUInt16LE(p + 28);`,
-	`  const xl = b.readUInt16LE(p + 30), cl = b.readUInt16LE(p + 32), attrs = b.readUInt32LE(p + 38), off = b.readUInt32LE(p + 42);`,
-	`  const name = b.toString('utf8', p + 46, p + 46 + nl); p += 46 + nl + xl + cl;`,
-	`  if (!name.startsWith('extension/') || name.endsWith('/')) continue;`,
-	`  const target = path.resolve(root, name.slice('extension/'.length));`,
-	`  if (!target.startsWith(root + path.sep)) continue;`,
-	`  const start = off + 30 + b.readUInt16LE(off + 26) + b.readUInt16LE(off + 28), raw = b.subarray(start, start + csize);`,
-	`  const data = method === 8 ? zlib.inflateRawSync(raw) : method === 0 ? raw : null;`,
-	`  if (!data) throw new Error('unsupported compression method ' + method + ': ' + name);`,
-	`  const mode = (madeBy === 3 || madeBy === 19) ? (attrs >>> 16) & 0o7777 : 0;`,
-	`  const parent = path.dirname(target);`,
-	`  if (!made.has(parent)) { fs.mkdirSync(parent, { recursive: true }); made.add(parent); }`,
-	`  fs.writeFileSync(target, data, mode ? { mode } : undefined);`,
-	`  size += data.length;`,
-	`}`,
-	`process.stdout.write(String(size));`,
-].join('\n');
 
 /**
  * The pod's extensions, read and written in the page through the file service (the pod's file system), in the
@@ -213,7 +183,7 @@ export class PodExtensions {
 
 		await this.fileService.createFolder(temp);
 		try {
-			let size = await this.unpackInPod(vsix, temp.path).catch(e => {
+			let size = await unzipInPod(await this.pod, vsix, temp.path, { prefix: 'extension/' }).then(r => r.size, e => {
 				this.logService.warn('[webcode] unpacking in the pod failed, unpacking in the page', e);
 				return undefined;
 			});
@@ -264,36 +234,6 @@ export class PodExtensions {
 			await this.deleteFolder(old.location);
 		}
 		return extension;
-	}
-
-	/**
-	 * Unpacks the VSIX's extension/ folder into `dir` with a host process of the pod: one write of the archive and one
-	 * process, instead of a round trip to the pod a file (thousands for some extensions). Resolves to the files' size.
-	 */
-	private async unpackInPod(vsix: Uint8Array, dir: string): Promise<number> {
-		const pod = await this.pod;
-		const archive = dir + '.vsix';
-		await pod.fs.writeFile(archive, vsix);
-		try {
-			// In the extensions folder: node runs on the host in the folders host processes share (the workspace, the
-			// home folder), elsewhere in the guest, emulated, slower than the page.
-			const p = pod.spawn('node', ['-e', UNPACK_SCRIPT, archive, dir], { cwd: posix.dirname(dir) });
-			if (p.runner !== 'host') {
-				await p.kill().catch(() => undefined);
-				throw new Error(`node would run in the ${p.runner ?? 'guest'}, not on the host`);
-			}
-			const [out, err, status] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exit]);
-			if (status.code !== 0) {
-				throw new Error(`unpacking exited with ${status.code ?? status.signal}: ${err.trim().slice(0, 500)}`);
-			}
-			return Number(out.trim()) || 0;
-		} finally {
-			try {
-				await pod.fs.rm(archive, { force: true });
-			} catch {
-				// a leftover archive in the extensions folder: hidden (a dot name), not listed in extensions.json
-			}
-		}
 	}
 
 	/** Removes an extension from `extensions.json` and deletes its folder. */
