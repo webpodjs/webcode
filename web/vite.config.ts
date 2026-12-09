@@ -209,9 +209,18 @@ function proxies(): Plugin {
             : isAuth
               ? await handleGitHubAuth(request, { clientId: process.env.WEBCODE_GITHUB_CLIENT_ID ?? WEBCODE_GITHUB_CLIENT_ID })
               : await handleImage(request)) ?? new Response("not found\n", { status: 404 });
+        // Read whole before the status goes out: an upstream that drops the connection midway is a 502.
+        let data: Buffer;
+        try {
+          data = Buffer.from(await response.arrayBuffer());
+        } catch {
+          res.statusCode = 502;
+          res.setHeader("Content-Type", "text/plain; charset=utf-8");
+          return res.end("upstream failed\n");
+        }
         res.statusCode = response.status;
         response.headers.forEach((v, k) => res.setHeader(k, v));
-        res.end(Buffer.from(await response.arrayBuffer()));
+        res.end(data);
       } catch (e) {
         next(e);
       }
