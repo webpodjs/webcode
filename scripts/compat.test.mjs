@@ -11,6 +11,13 @@ test("extensionKind: only Node-side extensions with a browser entry point need a
   assert.deepEqual(extensionKind(list), { "b.both": ["workspace", "-web"] });
 });
 
+test("extensionKind: the table's replaces the computed one (a UI extension run in the pod); only known kinds", () => {
+  const ui = { ...e("p.pdf", ["main"], "host"), extensionKind: ["workspace"] };
+  assert.deepEqual(extensionKind(entries({ extensions: [ui, e("b.both", ["browser", "main"], "host")] })), { "p.pdf": ["workspace"], "b.both": ["workspace", "-web"] });
+  assert.throws(() => entries({ extensions: [{ ...ui, extensionKind: ["local"] }] }), /extensionKind/);
+  assert.throws(() => entries({ extensions: [{ ...ui, extensionKind: [] }] }), /extensionKind/);
+});
+
 test("entries: validated and sorted", () => {
   assert.deepEqual(entries({ extensions: [e("b.x", [], "web"), e("A.y", [], "web")] }).map((x) => x.id), ["A.y", "b.x"]);
   assert.throws(() => entries({ extensions: [e("nodot", [], "web")] }), /publisher\.name/);

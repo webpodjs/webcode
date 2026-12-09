@@ -31,6 +31,7 @@ export function entries(table) {
     if (e.location === "host" && !e.entryPoints.includes("main")) throw new Error(`${where}: runs in the Node extension host without a main entry point`);
     for (const k of ["knownIssues", "wpmTools"]) if (e[k] !== undefined && !Array.isArray(e[k])) throw new Error(`${where}: ${k} must be an array`);
     if (e.settings !== undefined && (typeof e.settings !== "object" || Array.isArray(e.settings))) throw new Error(`${where}: settings must be an object`);
+    if (e.extensionKind !== undefined && (!Array.isArray(e.extensionKind) || !e.extensionKind.length || e.extensionKind.some((k) => !["ui", "workspace", "web"].includes(k)))) throw new Error(`${where}: extensionKind must list "ui", "workspace" or "web"`);
     if (e.apiProposals !== undefined && (!Array.isArray(e.apiProposals) || e.apiProposals.some((p) => typeof p !== "string" || p.includes("@")))) throw new Error(`${where}: apiProposals must be proposal names, without versions`);
     out.push(e);
   }
@@ -40,11 +41,15 @@ export function entries(table) {
 /**
  * product.json's extensionKind. The web worker extension host comes first for every extension with a browser entry
  * point (a patch of the workbench); product.json lists the ones of those that must run in the Node extension host.
- * The others need no entry: without a browser entry point an extension runs in the Node extension host anyway.
+ * The others need no entry: without a browser entry point an extension runs in the Node extension host anyway, unless
+ * its manifest says "ui" (a local one, which WebCode has not): the table's extensionKind replaces the manifest's then.
  */
 export function extensionKind(list) {
   const kinds = {};
-  for (const e of list) if (e.location === "host" && e.entryPoints.includes("browser")) kinds[e.id] = ["workspace", "-web"];
+  for (const e of list) {
+    if (e.extensionKind) kinds[e.id] = [...e.extensionKind];
+    else if (e.location === "host" && e.entryPoints.includes("browser")) kinds[e.id] = ["workspace", "-web"];
+  }
   return kinds;
 }
 
