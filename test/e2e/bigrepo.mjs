@@ -277,3 +277,9 @@ try {
   if (!opt.profile) rmSync(profile, { recursive: true, force: true });
   await server?.stop();
 }
+// A step that did not come to its end (-1) or did not see what it waited for fails the check.
+const failed = Object.entries(result.steps).filter(([, v]) => v.ms === -1 || v.ok === false || (v.code !== undefined && v.code !== 0 && !opt.install)).map(([k]) => k);
+if (failed.length) {
+  console.error(failed.length + " failed: " + failed.join(", "));
+  process.exitCode = 1;
+}
