@@ -236,11 +236,13 @@ async function checkPhone(type) {
 // which a link cannot set), in a page of its own: a tab whose /workspace is kept only in memory says so (a status bar
 // entry, a notification with Download as Zip); a pod whose storage WebPod could not confirm (EIO) is not opened, and the
 // page says that nothing was deleted, with Try again.
-async function checkStorage(context, test, check) {
+// A pod of each check's own: a page just closed may still hold its pod's lock (one tab per pod), and the next page would
+// offer to take the pod over.
+async function checkStorage(context, pod, test, check) {
   const page = await context.newPage();
   try {
     await page.addInitScript((t) => { globalThis.webcodeTest = t; }, test);
-    await page.goto(opt.url + "?pod=" + POD + "-storage&e2e");
+    await page.goto(opt.url + "?pod=" + pod + "&e2e");
     return await check(page);
   } finally {
     await page.close();
@@ -268,7 +270,7 @@ const unreadablePod = async (page) => {
   await waitFor(page, "a new pod's page", (old) => {
     const pod = new URL(location.href).searchParams.get("pod");
     return !!pod && pod !== old && pod.startsWith(old + "-");
-  }, 30000, POD + "-storage");
+  }, 30000, POD + "-unreadable");
 };
 
 // ?repo= of a small public repository (through the preview's /_proxy): the page opens its folder (?folder=), the
@@ -398,9 +400,9 @@ async function main() {
   await step("search", () => checkSearch(page));
   await step("debug", () => checkDebug(page));
   await step("phone", () => checkPhone(type));
-  await step("storageNotice", () => checkStorage(context, { podStorage: { workspace: "no-opfs", data: "" } }, storageNotice));
-  await step("storageError", () => checkStorage(context, { podBootError: { code: "EIO", message: "the pod's storage could not be confirmed (a test)" } }, storageError));
-  await step("unreadablePod", () => checkStorage(context, { podBootError: { code: "EIO", message: "EUCLEAN: " + POD + "-storage: its metadata log cannot be read, but files are in it: not opened, and nothing in it changed or deleted (a test)" } }, unreadablePod));
+  await step("storageNotice", () => checkStorage(context, POD + "-storage", { podStorage: { workspace: "no-opfs", data: "" } }, storageNotice));
+  await step("storageError", () => checkStorage(context, POD + "-storage-error", { podBootError: { code: "EIO", message: "the pod's storage could not be confirmed (a test)" } }, storageError));
+  await step("unreadablePod", () => checkStorage(context, POD + "-unreadable", { podBootError: { code: "EIO", message: "EUCLEAN: " + POD + "-unreadable: its metadata log cannot be read, but there is data in it: not opened, and nothing in it changed or deleted (a test)" } }, unreadablePod));
   await step("openFromUrl", () => checkOpenFromUrl(page), { network: true });
   await finish();
 
