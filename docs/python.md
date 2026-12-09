@@ -13,7 +13,7 @@ The `node-fast` image has no Python. WebCode registers two of WebPod's tool pack
 
 WebPod's `docs/tools.md` (in webpodjs/webpod, "cpython" and "pyodide") lists what each one can and cannot do.
 
-The guest can have a Python of its own too: `apk add python3 py3-pip`. Alpine's package server (`dl-cdn.alpinelinux.org`) sends no CORS headers, so the pod's network reaches it through the app's CORS proxy (`/_proxy`, `deploy/app/src/proxy/alpine.js`), GET only and cached. That Python is emulated, though: about 100 to 180 times as slow as native code (below), and its `pip` fails to download (`Connection broken: OSError(22, 'Invalid argument')`).
+The guest can have a Python of its own too: `apk add python3 py3-pip`. Alpine's package server (`dl-cdn.alpinelinux.org`) sends no CORS headers, so the pod's network reaches it through the app's CORS proxy (`/_proxy`, `deploy/app/src/proxy/alpine.js`), GET only and cached. That Python is emulated, though: about 100 to 180 times as slow as native code (below), and its `pip` fails to download (`Connection broken: OSError(22, 'Invalid argument')`). What `apk` installs is gone the next time the pod opens, unless the setting `webcode.pod.keepSystemChanges` is on ([architecture.md](architecture.md), "Reopening a pod").
 
 ## Speed
 

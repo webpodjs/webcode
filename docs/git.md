@@ -53,7 +53,7 @@ Every git command the WebAssembly build runs costs about 650 ms to start in such
 
 The package's manifest sends some of git to the guest's own git (`docs/tools.md` in webpodjs/webpod, "git"): `submodule`, `maintenance`, `credential` typed as a command, `lfs`, `send-email`, `request-pull`, `difftool`, `mergetool`, `filter-branch`, `subtree`, `instaweb`, `help`, `--help`, signed commits, merges and tags (`-S`, `-s`, `-u`) and `rebase -i`. The extension uses `submodule update` (Update Submodules) and signing when `git.enableCommitSigning` is on. In a pod without the guest's git these exit 127 and say why. To have them:
 
-- `apk add git` in a terminal (the guest's git, emulated): the commands above run there, the rest stays on the WebAssembly build;
+- `apk add git` in a terminal (the guest's git, emulated; its packages come through the app's proxy, `deploy/app/src/proxy/alpine.js`, and are gone the next time the pod opens unless `webcode.pod.keepSystemChanges` is on: [architecture.md](architecture.md), "Reopening a pod"): the commands above run there, the rest stays on the WebAssembly build;
 - or `"git.path": "/usr/bin/git"` in the remote settings: all of the extension's git runs in the guest (slower: the table above).
 
 External clean and smudge filters (`filter.<driver>.clean`, Git LFS's) fail on the WebAssembly build. File modes: a file git creates is not executable (`chmod +x` it); the index's modes are kept.
