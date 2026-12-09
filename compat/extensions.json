@@ -654,7 +654,7 @@
       "checkedVersion": "2.111.0",
       "status": "tested",
       "knownIssues": [
-        "Needs node-pty, a native module, in the Node extension host"
+        "Loads VS Code's node-pty, which WebPod 0.4.1 on runs on a terminal of the guest's (before: activation fails)"
       ]
     },
     {
