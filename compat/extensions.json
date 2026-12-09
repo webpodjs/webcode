@@ -40,8 +40,7 @@
       "reason": "The web build only offers basic language features",
       "knownIssues": [
         "Python interpreters run in the guest (emulated)",
-        "The environment locator (python-env-tools) is a native binary that runs in the guest",
-        "Installing takes over 3 minutes: thousands of files written one by one to the pod's home, each a round trip to the guest"
+        "The environment locator (python-env-tools) is a native binary that runs in the guest"
       ],
       "checkedVersion": "2026.10.0",
       "status": "reviewed",
@@ -69,8 +68,7 @@
       "location": "host",
       "reason": "Node only",
       "knownIssues": [
-        "Debug adapters and debuggees that are native run in the guest (emulated)",
-        "Installing takes over 3 minutes: thousands of files written one by one to the pod's home"
+        "Debug adapters and debuggees that are native run in the guest (emulated)"
       ],
       "checkedVersion": "2026.6.0",
       "status": "tested",
@@ -296,7 +294,7 @@
       "location": "host",
       "reason": "Node only",
       "knownIssues": [
-        "Installing takes over 3 minutes (a large package, written file by file to the pod's home)"
+        "A very large package (356 MB, 13,519 files, 1 GB unpacked): installing takes minutes"
       ],
       "checkedVersion": "26.51201.41126",
       "status": "tested",
@@ -557,8 +555,7 @@
       "location": "host",
       "reason": "Node only",
       "knownIssues": [
-        "Debug adapters and debuggees that are native run in the guest (emulated)",
-        "Installing takes over 3 minutes (written file by file to the pod's home)"
+        "Debug adapters and debuggees that are native run in the guest (emulated)"
       ],
       "checkedVersion": "3.149.20261204",
       "status": "tested"
@@ -571,10 +568,7 @@
       "location": "host",
       "reason": "Node only",
       "checkedVersion": "3.149.20261204",
-      "status": "tested",
-      "knownIssues": [
-        "Installing takes over 3 minutes (written file by file to the pod's home)"
-      ]
+      "status": "tested"
     },
     {
       "id": "jlcodes.antigravity-cockpit",
@@ -605,7 +599,7 @@
       "location": "host",
       "reason": "Node only",
       "knownIssues": [
-        "Installing takes over 3 minutes (a large package, written file by file to the pod's home)"
+        "A large package (150 MB, 585 MB unpacked): installing takes about a minute"
       ],
       "checkedVersion": "7.8.40",
       "status": "tested"
