@@ -152,7 +152,7 @@ written by hand, from the report.
 | `jlcodes.antigravity-cockpit` | main | host | Node only |  |  |
 | `jmxgrog.vscode-nuget-package-manager` | main | host | Node only |  |  |
 | `kilocode.kilo-code` | main | host | Node only | A large package (150 MB, 585 MB unpacked): installing takes about a minute |  |
-| `llvm-vs-code-extensions.vscode-clangd` | main | host | Node only; downloads or runs a clangd binary | A native clangd runs in the guest (emulated); Downloading clangd from GitHub releases fails from the browser (no CORS) | clangd.path set to a WebAssembly clangd launcher |
+| `llvm-vs-code-extensions.vscode-clangd` | main | host | Node only; downloads or runs a clangd binary | A native clangd runs in the guest (emulated); Downloading clangd from GitHub releases goes through the app's CORS proxy (to retest) | clangd.path set to a WebAssembly clangd launcher |
 | `magicstack.MagicPython` | none | web | Declarative (no code) |  |  |
 | `mechatroner.rainbow-csv` | browser, main | web | Browser entry point |  |  |
 | `MermaidChart.vscode-mermaid-chart` | main | host | Node only |  |  |
