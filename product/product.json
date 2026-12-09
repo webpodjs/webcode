@@ -52,6 +52,10 @@
 		],
 		"tomoki1207.pdf": [
 			"workspace"
+		],
+		"Vue.volar": [
+			"workspace",
+			"-web"
 		]
 	},
 	"extensionEnabledApiProposals": {
