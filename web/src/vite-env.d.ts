@@ -3,8 +3,10 @@
 /** Where the workbench is, relative to the page: vscode/<commit>/ in a build (vite.config.ts), else vscode/. */
 declare const __WEBCODE_VSCODE_PATH__: string;
 
+/** The build's execution origin on WebCode's own site, and where it is used (vite.config.ts, execOrigin.ts). */
+declare const __WEBCODE_EXEC_SAME_SITE__: { url: string; where: string };
+
 /** The display languages of the build (vite.config.ts, languages.ts). */
-declare const __WEBCODE_EXEC_SAME_SITE__: boolean;
 declare const __WEBCODE_LANGUAGES__: { locale: string; label: string; extensionId: string }[];
 
 interface ImportMetaEnv {

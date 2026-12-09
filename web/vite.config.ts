@@ -258,9 +258,10 @@ export default defineConfig(({ command }) => ({
   build: { target: "es2022" },
   define: {
     __WEBCODE_VSCODE_PATH__: JSON.stringify(command === "build" ? VSCODE_PATH : "vscode/"),
+    // A deployment's execution origin on WebCode's own site (deploy/README.md, src/execOrigin.ts; set by deploy.sh):
+    // WEBCODE_EXEC_SAME_SITE_URL, and where it is used, WEBCODE_EXEC_SAME_SITE (ios, the default; all; none).
+    __WEBCODE_EXEC_SAME_SITE__: JSON.stringify({ url: process.env.WEBCODE_EXEC_SAME_SITE_URL ?? "", where: process.env.WEBCODE_EXEC_SAME_SITE ?? "ios" }),
     // The display languages of this build (languages.ts); none with the workbench from sources, which has no bundle.
-    // A deployment's execution origin on WebCode's own site (WEBCODE_EXEC_URL, deploy/README.md): set by deploy.sh.
-    __WEBCODE_EXEC_SAME_SITE__: JSON.stringify(process.env.WEBCODE_EXEC_SAME_SITE === "1"),
     __WEBCODE_LANGUAGES__: JSON.stringify(process.env.WEBCODE_SOURCES ? [] : displayLanguages(ROOT, VSCODE_WEB)),
   },
   plugins: [

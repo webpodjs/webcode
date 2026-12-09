@@ -15,6 +15,17 @@ resize listener on `visualViewport`).
 
 The smoke test checks the narrow layout on an emulated iPhone (`test/e2e/smoke.mjs`, `phone`).
 
+## Where the pods are kept on iPhone and iPad
+
+iOS's and iPadOS's WebKit, which every browser there uses, clears all the storage of a frame of another site when the
+browser ends (Safari quit, or ended by the system). WebPod's execution origin is such a frame (`webpodexec.top`): the
+pods would be gone at the next start. So on an iPhone or iPad (an iPhone, iPad or iPod in the user agent, or a Mac's
+with a touch screen, as iPadOS gives by default) the page runs its pods in the execution origin on WebCode's own site,
+`exec.webpod.top`, whose storage is first-party and is kept (`web/src/execOrigin.ts`; deploy/README.md, "The execution
+origin on iPhone and iPad"). The cost: the pods' code (npm packages, extensions) is then on webpod.top's site, where it
+could set cookies for it (WebCode uses none); the start page says so. A pod's files are in the storage of the execution
+origin it runs in: pods made in a desktop browser's `webpodexec.top` are not those of an iPad's `exec.webpod.top`.
+
 ## Not checked on a device yet
 
 Emulation (Playwright's iPhone and iPad profiles, Chromium and WebKit) shows the layout; these need a phone or the iOS

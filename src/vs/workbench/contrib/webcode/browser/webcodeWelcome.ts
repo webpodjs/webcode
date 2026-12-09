@@ -126,7 +126,7 @@ class WebCodeWelcomePage extends EditorPane {
 			localize('webcode.welcome.limitSearch', "Full-text search is slow in large repositories (tens of thousands of files)."),
 			localize('webcode.welcome.limitCrash', "A file written in the last tenth of a second or so before the tab closes or crashes can be lost."),
 			localize('webcode.welcome.limitPhone', "Phones and tablets have a layout of their own, not yet verified on real devices."),
-			localize('webcode.welcome.limitSameSite', "Pods run in an execution origin on another site than WebCode's; the same-site execution origin is off by default."),
+			localize('webcode.welcome.limitSameSite', "Pods run in an execution origin on another site than WebCode's; on iPhone and iPad, where iOS clears such a site's storage when the browser ends, in the one on WebCode's own site."),
 		]) {
 			append(limitations, $('li', undefined, text));
 		}

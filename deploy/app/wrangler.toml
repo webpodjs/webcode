@@ -21,8 +21,8 @@ GALLERY_UPSTREAM = "https://open-vsx.org"
 # The pods' CORS proxy (/_proxy) serves git's smart HTTP to these git hosts, comma-separated ("*.example.com": its
 # subdomains), and GitHub release downloads. The page routes the same hosts through it (VITE_WEBCODE_PROXY_GIT_HOSTS).
 PROXY_GIT_HOSTS = "github.com,gitlab.com,bitbucket.org"
-# The Origins that may use it, comma-separated: WebCode's execution origin, where the pods' net Workers make its
-# requests (the site dist/exec is deployed to). Empty: the proxy answers 403 to everything (it is not opened to any
+# The Origins that may use it, comma-separated: WebCode's execution origins, where the pods' net Workers make its
+# requests (the site dist/exec is deployed to, and the one on the app's own site that iPhones and iPads use). Empty: the proxy answers 403 to everything (it is not opened to any
 # site). Set it with the execution origin's domain: PROXY_ORIGINS = "https://<the execution origin's host>".
 PROXY_ORIGINS = ""
 # The client id of WebCode's GitHub OAuth app (device flow enabled) for GitHub sign-in (/_auth/github). Empty:
@@ -38,7 +38,7 @@ routes = [{ pattern = "webpod.top", custom_domain = true }]
 [env.production.vars]
 GALLERY_UPSTREAM = "https://open-vsx.org"
 PROXY_GIT_HOSTS = "github.com,gitlab.com,bitbucket.org"
-PROXY_ORIGINS = "https://webpodexec.top"
+PROXY_ORIGINS = "https://webpodexec.top,https://exec.webpod.top"
 GITHUB_CLIENT_ID = "Ov23limKQr0p5Njf9He6"
 
 # Staging: a Worker of its own, production's variables, on staging.webpod.top (webpod.top's site, as the same-site
@@ -52,5 +52,5 @@ routes = [{ pattern = "staging.webpod.top", custom_domain = true }]
 [env.staging.vars]
 GALLERY_UPSTREAM = "https://open-vsx.org"
 PROXY_GIT_HOSTS = "github.com,gitlab.com,bitbucket.org"
-PROXY_ORIGINS = "https://webpodexec.top"
+PROXY_ORIGINS = "https://webpodexec.top,https://exec.webpod.top"
 GITHUB_CLIENT_ID = "Ov23limKQr0p5Njf9He6"
