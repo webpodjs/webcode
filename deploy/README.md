@@ -84,13 +84,14 @@ Production is four sites:
 | Execution | `https://webpodexec.top/webpod/v<version>/`, webpodjs/webpod-exec's (another site, for every webpod app) | the page's `WEBCODE_EXEC_URL`; `PROXY_ORIGINS` |
 | Previews | `https://<id>.webpodsandbox.top`, the SDK's default | nothing |
 
-The cdn origin is another site than the app (webpodjs.com, WebPod's site, whose own names `webpodjs.com` and
-`www` are Custom Domains of its Worker and come before the route), with names of one label under it, which
+The cdn origin is another site than the app (webpodjs.com, WebPod's site), with names of one label under it, which
 Universal SSL covers (`*.cdn.webpod.top` would be the app's site, and two labels need Advanced Certificate Manager).
 Another domain is a change of `VITE_WEBCODE_FRAMES` (`WEBCODE_FRAMES` for deploy.sh) and of the cdn's route.
 
 Once, in the Cloudflare account: a DNS record `*` in the webpodjs.com zone (`AAAA 100::`, proxied) for the frames'
-names. webpod.top's Custom Domain moves from the former demo's Worker (webpodjs/webpod-examples, `webpod-top`):
+names, and a route `www.webpodjs.com/*` to WebPod's site's Worker (`webpod-home`): `www` is a Custom Domain of it, and
+the cdn's wildcard route would otherwise take it (a route comes before a Custom Domain; `webpodjs.com` itself is not
+under the wildcard). webpod.top's Custom Domain moves from the former demo's Worker (webpodjs/webpod-examples, `webpod-top`):
 detach it there first (Workers & Pages, the Worker, Settings, Domains & Routes), then deploy the app.
 
 From a build of the repository (`node scripts/build.mjs`, with `dist/` and `lib/vscode-web`), or CI's `webcode-dist`

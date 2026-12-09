@@ -10,8 +10,9 @@ compatibility_date = "2026-08-01"
 directory = "dist/public"
 html_handling = "none"
 
-# Every name under webpodjs.com but the ones the zone routes elsewhere (webpodjs.com and www: WebPod's site, Custom
-# Domains of their own, which come before routes). A wildcard DNS record (*) sends the names here.
+# Every name under webpodjs.com (a wildcard DNS record, *, sends them here) but webpodjs.com itself, WebPod's site. Its
+# www is a Custom Domain of WebPod's site too, which the wildcard route would take: the zone has a route of its own,
+# www.webpodjs.com/* to webpod-home, more specific, made once (README.md "Deploy").
 [env.production]
 name = "webcode-cdn"
 routes = [{ pattern = "*.webpodjs.com/*", zone_name = "webpodjs.com" }]
