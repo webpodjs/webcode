@@ -52,7 +52,7 @@ The stand-ins replace whole files of the packages, which fail the pack when they
 
 ### Running it
 
-`web/src/server.ts` (`contributeBootOptions`) fetches npm's tree and the server's chunks (the chunks are kept in the Cache API by hash: a second load reads them from there) and boots the pod with both as `hostExec.tree`. Once the pod is up, it starts the server as a host process:
+`web/src/server.ts` fetches the server's chunks from the page's start, in parallel with the pod's boot (they are kept in the Cache API by hash: a second load reads them from there). The pod boots with `waitFor: "host"` (`contributeBootOptions`): it is handed out once its host processes can run, the guest booting on, so neither the server nor the page's own services wait for the guest. Once the pod and the tree are both there, the page adds the tree to the pod's host processes, over the image's npm tree (`pod.hostExec.addTree(tree, { roots: ["/opt/webcode-server"] })`), and lets go of its copy. It then starts the server as a host process:
 
 ```
 node /opt/webcode-server/out/server-main.js --host 127.0.0.1 --port 8000 --without-connection-token
@@ -60,6 +60,12 @@ node /opt/webcode-server/out/server-main.js --host 127.0.0.1 --port 8000 --witho
 ```
 
 `/root/.webcode` is in the pod's home, which the pod keeps (settings, logs, `extensions/` with its `extensions.json`). `--force-disable-user-env` and `VSCODE_CLI=1` in its environment (the terminal host does not take the option): the login shell whose environment the server would read runs in the guest, slowly; the pod's environment is the one to use. No connection token: only the page that owns the pod reaches its ports. The server makes a log folder per start (`/root/.webcode/data/logs/<start time>`) and removes none: once it listens, the page removes those of earlier starts but the last three, in a host process of its own.
+
+On constrained devices (phones, tablets, 4 GB of memory or less; `?lazyServer` elsewhere, `?eagerServer` to start it at once) the page starts the server when the workbench first opens a connection other than its management one: the Node extension host's (which starts when a Node extension is needed, below) or a tunnel's. The management connection waits for it meanwhile (the workbench sets no time limit on that socket); files, search, terminals and the remote environment are the page's own (above). On iOS the page, the execution origin's frame and every Worker share one process, which the system limits. There no host Worker is booted ahead either (`hostExec.pool: 0`).
+
+### Reopening a pod
+
+The pod resumes the image's boot snapshot each time it opens (`bootSnapshotResume: "always"`), which is faster than booting Linux and keeps the guest's memory as small as on a first boot. What changes in the guest's root file system outside `/workspace`, `/root` (the pod's home) and `/tmp` is gone then: packages installed with `apk`, global npm packages, files in `/etc`. Everything WebCode keeps is in those three (the server's data and extensions, WebPod's tools in `/root/.webpod`, git's settings). The setting `webcode.pod.keepSystemChanges` (or `?keepSystem` for one load) turns it off: the pod then resumes the snapshot on its first boot only. The workbench copies the setting to the page's `localStorage`, which the page reads before it boots the pod (it boots before the workbench reads settings); a change applies at the next load. Without it, the terminals' shell reads `/root/.webcode/shell/env.sh` (`ENV`), where `apk` says once, the first time it installs, that its packages are gone the next time the pod opens.
 
 ### The connection
 

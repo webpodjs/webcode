@@ -2,7 +2,7 @@
 // pod.fs does not see, and the workbench reads some of it itself (the static contributions of the built-in extensions
 // the server runs: grammars, snippets, themes, icons). This reads them from the packed tree: its index
 // (server-tree-index.*.json) says where a file is, its chunks (kept in the Cache API by their hashes, as the page
-// fetched them for the pod) hold it. While the page still has the tree it gave the pod, that is read instead.
+// fetched them for the pod) hold it. While the page still has the tree (until it adds it to the pod), that is read instead.
 import { SERVER_APP_ROOT, chunkOffsets, decodeChunk, isChunk, serverManifest, serverTreeBytes, type ServerChunk, type ServerManifest } from "./server";
 
 const SERVER_URL = new URL("webcode-server/", document.baseURI).href;
@@ -25,11 +25,9 @@ function error(code: string, path: string): Error {
 	return Object.assign(new Error(code + ": " + path), { code });
 }
 
-/** The server's tree for `options.webcode.readOnlyTrees`, or undefined when the page has no packed server. */
-export function serverTreeFiles(): { root: string } & Record<string, unknown> | undefined {
-	const manifest = serverManifest();
-	if (!manifest) return undefined;
-	return createTreeFiles(manifest);
+/** The server's tree for `options.webcode.readOnlyTrees`. */
+export function serverTreeFiles(): { root: string } & Record<string, unknown> {
+	return createTreeFiles(serverManifest());
 }
 
 function createTreeFiles(manifestPromise: Promise<ServerManifest>) {

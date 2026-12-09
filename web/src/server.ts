@@ -1,15 +1,16 @@
 // The Node side of the editor: the VS Code server (REH) and its extension host as WebPod host processes.
 //
 // The server's files are a read-only tree for host processes (server/pack.mjs: server-tree.json and its chunks),
-// mounted at its prefix (/opt/webcode-server) next to npm's tree, the image's: the page fetches both (the chunks
-// kept in the Cache API by their hashes) and gives them to the pod at boot (hostExec.tree). Once the pod is up the
-// page starts the server, listening on a port of the pod, and the workbench connects to it through the pod
-// (pod-socket.ts).
+// mounted at its prefix (/opt/webcode-server) over npm's tree, the image's. The page fetches the chunks (kept in the
+// Cache API by their hashes) while the pod boots, and adds the tree to the pod's host processes once both are there
+// (pod.hostExec.addTree). It then starts the server, listening on a port of the pod; the workbench connects to it
+// through the pod (pod-socket.ts). The pod is handed out once its host processes can run (waitFor "host"): the server
+// does not wait for the guest.
 import type { Pod } from "@webpodjs/sdk";
 import { createPodWebSocketFactory } from "./pod-socket";
 import type { WebSocketFactory } from "./workbench";
 
-/** Where the page serves the packed server (server-tree.json, its chunks) and npm's tree (npm-tree.bin). */
+/** Where the page serves the packed server (server-tree.json, its chunks). */
 const SERVER_URL = new URL("webcode-server/", document.baseURI).href;
 /** The server's port in the pod. */
 const PORT = 8000;
@@ -81,24 +82,20 @@ async function fetchBytes(url: string): Promise<ArrayBuffer> {
 	return r.arrayBuffer();
 }
 
-/** npm's tree then the server's: one buffer, as hostExec.tree takes it (the tree's format is a list of entries). */
-async function loadTrees(): Promise<{ manifest: ServerManifest; tree: ArrayBuffer }> {
+/** The server's tree: its chunks' concatenation. */
+async function loadServerTree(): Promise<{ manifest: ServerManifest; tree: ArrayBuffer }> {
+	const t0 = performance.now();
 	const manifestUrl = new URL("server-tree.json", SERVER_URL).href;
-	const [manifest, npm] = await Promise.all([
-		fetch(manifestUrl, { cache: "no-cache" }).then((r) => {
-			if (!r.ok) throw new Error(manifestUrl + ": HTTP " + r.status + " (node server/pack.mjs)");
-			return r.json() as Promise<ServerManifest>;
-		}),
-		fetchBytes(new URL("npm-tree.bin", SERVER_URL).href),
-	]);
+	const r = await fetch(manifestUrl, { cache: "no-cache" });
+	if (!r.ok) throw new Error(manifestUrl + ": HTTP " + r.status + " (node server/pack.mjs)");
+	const manifest = (await r.json()) as ServerManifest;
 	if (manifest.prefix !== SERVER_APP_ROOT) throw new Error("the server is packed at " + manifest.prefix + ", the page expects " + SERVER_APP_ROOT);
 	const cache = await caches.open(CACHE).catch(() => undefined);
-	const out = new Uint8Array(npm.byteLength + manifest.size);
-	out.set(new Uint8Array(npm));
+	const out = new Uint8Array(manifest.size);
 	const offsets = chunkOffsets(manifest);
 	const urls = new Set<string>();
 	await Promise.all(manifest.chunks.map((c, i) => {
-		const at = npm.byteLength + offsets[i], url = new URL(c.url, manifestUrl).href;
+		const at = offsets[i], url = new URL(c.url, manifestUrl).href;
 		urls.add(url);
 		return (async () => {
 			// Kept as it came (checked then): either form.
@@ -114,24 +111,23 @@ async function loadTrees(): Promise<{ manifest: ServerManifest; tree: ArrayBuffe
 	// The index is kept with the chunks (serverFiles.ts); those of other builds go.
 	if (manifest.index) urls.add(new URL(manifest.index.url, manifestUrl).href);
 	for (const k of (await cache?.keys()) ?? []) if (!urls.has(k.url)) void cache!.delete(k);
+	log("tree of " + manifest.files + " files fetched in " + Math.round(performance.now() - t0) + " ms");
 	return { manifest, tree: out.buffer };
 }
 
-let trees: Promise<{ manifest: ServerManifest; tree: ArrayBuffer }> | undefined;
+/** The server's tree, fetched from the page's start, in parallel with the pod's boot; the page lets go of it once added. */
+let serverTree: Promise<{ manifest: ServerManifest; tree?: ArrayBuffer }> = loadServerTree();
+serverTree.catch(() => {});
 
-/**
- * The server's part of the tree the page gave the pod, while the page has it (it may give it away in a later
- * WebPod): undefined then.
- */
+/** The server's tree while the page has it: until it is added to the pod's host processes, undefined then. */
 export async function serverTreeBytes(): Promise<Uint8Array | undefined> {
-	const t = await trees?.catch(() => undefined);
-	if (!t || t.tree.byteLength < t.manifest.size) return undefined;
-	return new Uint8Array(t.tree, t.tree.byteLength - t.manifest.size, t.manifest.size);
+	const t = await serverTree.catch(() => undefined);
+	return t?.tree ? new Uint8Array(t.tree) : undefined;
 }
 
 /** The packed server's manifest, once the page has it. */
-export function serverManifest(): Promise<ServerManifest> | undefined {
-	return trees?.then((t) => t.manifest);
+export function serverManifest(): Promise<ServerManifest> {
+	return serverTree.then((t) => t.manifest);
 }
 
 /**
@@ -146,15 +142,69 @@ export function constrainedDevice(nav: Navigator & { deviceMemory?: number; user
 }
 
 /**
- * Adds the server's read-only tree (after npm's) to the pod's boot options. On constrained devices no host Worker is
- * booted ahead (hostExec.pool 0): each idle one holds a booted node, and on an iPhone the page's process is already
- * close to what the system lets a tab have; a process then starts a little later.
+ * Whether the pod keeps the changes made to its system (outside /workspace, $HOME and /tmp) from one load to the next:
+ * ?keepSystem, or the setting webcode.pod.keepSystemChanges, which the workbench copies to the page's storage (the page
+ * boots the pod before the workbench reads its settings).
  */
-export async function contributeBootOptions(options: Record<string, unknown>): Promise<Record<string, unknown>> {
-	trees = loadTrees();
-	const { tree } = await trees;
+export function keepSystemChanges(): boolean {
+	return params.has("keepSystem") || localStorage.getItem("webcode.pod.keepSystemChanges") === "1";
+}
+
+/**
+ * The server's boot options. The pod is handed out once its host processes can run (the server is one), and, unless it
+ * keeps its system's changes, it resumes its boot snapshot at each boot (faster: what WebCode keeps is in /workspace,
+ * $HOME and /tmp). On constrained devices no host Worker is booted ahead (hostExec.pool 0): each idle one holds a booted
+ * node, and on an iPhone the page's process is already close to what the system lets a tab have; a process then starts
+ * a little later.
+ */
+export function contributeBootOptions(options: Record<string, unknown>): Record<string, unknown> {
 	const hostExec = (options.hostExec ?? {}) as Record<string, unknown>;
-	return { ...options, hostExec: { ...(constrainedDevice() ? { pool: 0, poolBurst: 0 } : {}), ...hostExec, tree } };
+	return {
+		...options,
+		waitFor: "host",
+		bootSnapshotResume: keepSystemChanges() ? "first" : "always",
+		hostExec: { ...(constrainedDevice() ? { pool: 0, poolBurst: 0 } : {}), ...hostExec },
+	};
+}
+
+/** The terminals' shell startup file (sh's ENV), when the pod does not keep its system's changes. */
+export const SHELL_ENV_FILE = SERVER_DATA_DIR + "/shell/env.sh";
+const SHELL_ENV = `# WebCode: read by the terminals' shell (ENV). This pod resumes its boot snapshot each time it opens: what
+# changes outside /workspace, /root and /tmp is gone then. The first apk that installs says so once.
+apk() {
+	case "$1" in
+	add | del | upgrade | fix)
+		if [ ! -e ${SERVER_DATA_DIR}/shell/.apk-notice ]; then
+			printf '\\033[33mWebCode: packages installed with apk are gone the next time this pod opens. To keep them, turn on the setting webcode.pod.keepSystemChanges (or open the page with ?keepSystem).\\033[0m\\n' >&2
+			: > ${SERVER_DATA_DIR}/shell/.apk-notice
+		fi ;;
+	esac
+	command apk "$@"
+}
+`;
+
+/** The terminals' environment: ENV, when the pod does not keep its system's changes. */
+export function terminalEnv(): Record<string, string> | undefined {
+	return keepSystemChanges() ? undefined : { ENV: SHELL_ENV_FILE };
+}
+
+/** Writes the terminals' shell startup file (in the pod's home: the guest's, once it is up). */
+async function writeShellEnv(pod: Pod): Promise<void> {
+	if (keepSystemChanges()) return;
+	await pod.fs.mkdir(SERVER_DATA_DIR + "/shell", { recursive: true });
+	await pod.fs.writeFile(SHELL_ENV_FILE, SHELL_ENV);
+}
+
+/** Adds the server's tree to the pod's host processes, once both are there; the page then lets go of its copy. */
+async function addServerTree(pod: Pod): Promise<ServerManifest> {
+	const { manifest, tree } = await serverTree;
+	if (tree) {
+		const t0 = performance.now();
+		await pod.hostExec.addTree(tree, { roots: [SERVER_APP_ROOT] });
+		serverTree = Promise.resolve({ manifest });
+		log("tree added in " + Math.round(performance.now() - t0) + " ms");
+	}
+	return manifest;
 }
 
 /** Starts the server as a host process: resolves once it listens. */
@@ -219,8 +269,12 @@ export function createWebSocketFactory(pod: Promise<Pod>): WebSocketFactory | un
 	const lazy = !params.has("eagerServer") && (params.has("lazyServer") || constrainedDevice());
 	let wanted: (reason: string) => void = () => {};
 	const needed = lazy ? new Promise<void>((resolve) => { wanted = (reason) => { log("starting: " + reason); resolve(); }; }) : Promise.resolve();
-	const server = Promise.all([pod, needed]).then(async ([p]) => {
-		await startServer(p, await serverManifest()!);
+	// The tree goes to the pod as soon as both are there, also when the server waits: the page's copy goes then.
+	const tree = pod.then(addServerTree);
+	tree.catch(() => {});
+	void pod.then(writeShellEnv).catch((e) => console.warn("[webcode] terminals' shell startup file:", e));
+	const server = Promise.all([pod, needed, tree]).then(async ([p, , manifest]) => {
+		await startServer(p, manifest);
 		// After it started (its folder of this start exists), off the way of the connection.
 		void pruneServerLogs(p).catch((e) => console.warn("[webcode] server: removing old logs:", e));
 		return p;

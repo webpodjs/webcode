@@ -7,7 +7,7 @@ import type { Pod } from "@webpodjs/sdk";
 import { bootPod } from "virtual:webpod";
 import { createRemoteResourceProvider } from "./remoteResources";
 import { contributeRemoteServicesBootOptions } from "./remoteServices";
-import { SERVER_APP_ROOT, contributeBootOptions, createWebSocketFactory } from "./server";
+import { SERVER_APP_ROOT, contributeBootOptions, createWebSocketFactory, terminalEnv } from "./server";
 import { authOptions } from "./auth";
 import { browserCommands, setUpBrowserIntegration } from "./browser";
 import { extensionOptions } from "./extensions";
@@ -47,10 +47,9 @@ const remoteResourceProvider = podParam !== "off" ? createRemoteResourceProvider
 // The pod: it boots while the workbench loads.
 let pod: Promise<Pod> | undefined;
 if (podParam !== "off") {
-	// The server's read-only tree is a boot option: its download comes first (from the Cache API after the first load).
 	// ?podLog: all of WebPod's log (engine, FS and net Workers, host processes) on the console, not only warnings.
 	const onLog = params.has("podLog") ? { onLog: (level: string, text: string) => console.info("[webpod " + level + "] " + text) } : {};
-	pod = contributeBootOptions({ image: "node-fast", id: podId, hostExec: { node: true, ...onLog }, ...onLog }).then((o) => bootPod(contributeNetworkBootOptions(contributeToolsBootOptions(contributeRemoteServicesBootOptions(o)))));
+	pod = bootPod(contributeNetworkBootOptions(contributeToolsBootOptions(contributeRemoteServicesBootOptions(contributeBootOptions({ image: "node-fast", id: podId, hostExec: { node: true, ...onLog }, ...onLog })))));
 	// For tests (?e2e) and the console under vite dev.
 	if (import.meta.env.DEV || params.has("e2e")) (globalThis as { webcodePod?: Promise<Pod> }).webcodePod = pod;
 	const booting = pod;
@@ -131,7 +130,7 @@ async function main(): Promise<void> {
 			...extensions.configurationDefaults,
 		},
 		// Read by the workbench's IWebCodeService (src/vs/workbench/services/webcode).
-		webcode: workbenchPod ? { pod: workbenchPod, podId, workspaceRoot: opened, readOnlyTrees: serverFiles ? [serverFiles] : [], remoteEnvironment: { appRoot: SERVER_APP_ROOT }, openFromUrl: project } : undefined,
+		webcode: workbenchPod ? { pod: workbenchPod, podId, workspaceRoot: opened, readOnlyTrees: serverFiles ? [serverFiles] : [], remoteEnvironment: { appRoot: SERVER_APP_ROOT }, openFromUrl: project, env: terminalEnv() } : undefined,
 	};
 	workbench.create(document.body, options);
 	// For tests (?e2e) and the console under vite dev: the workbench's commands, and its URI class.
