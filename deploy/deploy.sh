@@ -2,7 +2,8 @@
 # Copyright (c) WebCode contributors.
 # Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
 #
-# Deploys WebCode's two sites (README.md, "Deploy") from a build of the repository (node scripts/build.mjs, dist/):
+# Deploys WebCode's two sites (README.md, "Deploy") from a build of the repository (node scripts/build.mjs, dist/, or
+# CI's webcode-dist artifact unpacked into dist/ of a checkout of the same commit):
 # builds the embed page again with the deployment's addresses (the frames' domain, the execution origin), stages the
 # sites (build.sh), runs their tests and deploys them with wrangler, the cdn first (the page points at its files).
 #
@@ -24,6 +25,13 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$sites" ] || sites="cdn app"
 [ -f "$root/dist/manifest.json" ] || { echo "no dist/manifest.json: build WebCode first (node scripts/build.mjs)" >&2; exit 1; }
+
+# A build's dist/ without its checkout (CI's webcode-dist artifact): the page is built on the workbench in dist/web.
+commit=$(node -p 'require(process.argv[1]).commit' "$root/dist/manifest.json")
+if [ ! -d "$root/lib/vscode-web" ]; then
+  [ -d "$root/dist/web/vscode/$commit" ] || { echo "no lib/vscode-web and no dist/web/vscode/$commit" >&2; exit 1; }
+  mkdir -p "$root/lib" && cp -R "$root/dist/web/vscode/$commit" "$root/lib/vscode-web"
+fi
 
 version=$(node -p 'require(process.argv[1]).version' "$root/web/webpod.json")
 export VITE_WEBCODE_FRAMES="${WEBCODE_FRAMES:-https://{{uuid}}.webpodjs.com/{{quality}}/{{commit}}}"

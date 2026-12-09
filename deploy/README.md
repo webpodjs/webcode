@@ -93,7 +93,8 @@ Once, in the Cloudflare account: a DNS record `*` in the webpodjs.com zone (`AAA
 names. webpod.top's Custom Domain moves from the former demo's Worker (webpodjs/webpod-examples, `webpod-top`):
 detach it there first (Workers & Pages, the Worker, Settings, Domains & Routes), then deploy the app.
 
-From a build of the repository (`node scripts/build.mjs`, with `dist/` and `lib/vscode-web`), logged in with
+From a build of the repository (`node scripts/build.mjs`, with `dist/` and `lib/vscode-web`), or CI's `webcode-dist`
+artifact unpacked into `dist/` of a checkout of its commit (`tar -xzf webcode-dist.tar.gz -C dist`), logged in with
 `npx wrangler login` or `CLOUDFLARE_API_TOKEN`:
 
 ```sh
