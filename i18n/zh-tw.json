@@ -62,6 +62,8 @@
 		"webcode.podStorage.reload": "重新載入",
 		"webcode.podStorage.statusWorkspace": "/workspace 未保存",
 		"webcode.podStorage.statusData": "pod 未保存",
-		"webcode.podStorage.statusName": "Pod 儲存空間"
+		"webcode.podStorage.statusName": "Pod 儲存空間",
+		"webcode.podStorage.deleted": "瀏覽器刪除了這個 pod 的檔案（上次開啟於 {0}）：/workspace 和 pod 的其他內容都從空白開始。原因可能是清除了網站資料，也可能是 Safari 的防追蹤機制刪除了 {1}（你沒有直接造訪過的網站）的儲存空間。若要保留工作，請推送到遠端存放庫或下載為 Zip。",
+		"webcode.podStorage.executionSite": "pod 執行所在的網站"
 	}
 }
