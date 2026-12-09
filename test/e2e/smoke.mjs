@@ -39,6 +39,8 @@ const { values: opt } = parseArgs({
     timeout: { type: "string", default: "180" },
     // The whole test: past it, the results so far are written and the test fails.
     total: { type: "string", default: "600" },
+    // WebPod's whole log (?podLog), kept per load and written out when a load fails. Default: in WebKit.
+    "pod-log": { type: "boolean" },
     ca: { type: "string", multiple: true, default: [] },
   },
   allowNegative: true,
@@ -49,7 +51,7 @@ const MARKS = ["workbench", "podReady", "serverListening", "remoteConnected", "e
 
 // What the page logs, and the DOM, as marks in the page's own clock.
 const MARKER = () => {
-  const marks = (globalThis.__smoke = { marks: {}, log: [] });
+  const marks = (globalThis.__smoke = { marks: {}, log: [], podLog: [] });
   const mark = (name) => { if (!(name in marks.marks)) marks.marks[name] = Math.round(performance.now()); };
   const rules = [
     [/^\[webcode\] pod .* ready/, "podReady"],
@@ -68,6 +70,7 @@ const MARKER = () => {
       for (const [re, name] of rules) if (re.test(text)) mark(name);
       // Errors, and WebCode's own messages, for the results.
       if ((level === "error" || /\[webcode\]/.test(text)) && marks.log.length < 200) marks.log.push(Math.round(performance.now()) + " " + text.replace(/%c/g, "").slice(0, 300));
+      if (/^\[webpod /.test(text) && marks.podLog.length < 5000) marks.podLog.push(Math.round(performance.now()) + " " + text.slice(0, 500));
       return original.apply(this, args);
     };
   }
@@ -283,7 +286,8 @@ async function main() {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message.slice(0, 300)));
   if (process.env.SMOKE_VERBOSE) page.on("console", (m) => console.error("[page] " + m.text().replace(/%c/g, "").replace(/\s+/g, " ").slice(0, 300)));
-  const url = opt.url + "?pod=" + POD + "&e2e";
+  const podLog = opt["pod-log"] ?? opt.browser === "webkit";
+  const url = opt.url + "?pod=" + POD + "&e2e" + (podLog ? "&podLog" : "");
   result = { ...result, browser: opt.browser, version: browser.version(), errors };
   try {
     result.manifest = JSON.parse(readFileSync(join(ROOT, "dist", "manifest.json"), "utf8"));
@@ -302,6 +306,18 @@ async function main() {
       const why = ["webWorkerHostStuck", "webWorkerHostCrashed"].filter((m) => m in marks).map((m) => m + " at " + marks[m] + " ms");
       result.checks[name] = { ok: false, ms: Date.now() - t, error: e.message + (why.length ? " (" + why.join(", ") + ")" : ""), ...(network ? { network: true } : {}) };
       await Promise.race([page.screenshot({ path: "smoke-" + name + ".png" }).catch(() => {}), sleep(10000)]);
+      if (podLog && /Load$/.test(name)) {
+        // The load's WebPod log, and the pod's boot timeline if it got that far.
+        const dump = await evaluateWithin(page, async () => {
+          const pod = await Promise.race([globalThis.webcodePod, new Promise((r) => setTimeout(() => r(undefined), 2000))]).catch(() => undefined);
+          return { podLog: globalThis.__smoke.podLog, timeline: pod?.backend?.timeline ?? null };
+        }, undefined, 15000);
+        if (dump) {
+          const file = "smoke-podlog-" + opt.browser + "-" + name + ".txt";
+          writeFileSync(file, dump.podLog.join("\n") + "\n\n--- pod.backend.timeline\n" + JSON.stringify(dump.timeline, null, 1) + "\n");
+          console.error("smoke: " + name + ": WebPod's log in " + file + " (" + dump.podLog.length + " lines)");
+        }
+      }
     }
     console.error((result.checks[name].ok ? "ok   " : "FAIL ") + name + " (" + result.checks[name].ms + " ms)" + (result.checks[name].error ? ": " + result.checks[name].error : ""));
   };
