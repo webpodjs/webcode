@@ -10,7 +10,7 @@ export const restricted = (page) => page.evaluate(() => /Restricted Mode/.test(d
 
 /**
  * Trusts the open folder: Manage Workspace Trust (workbench.trust.manage), the editor's Trust button, then the editor
- * closed. Resolves once the status bar no longer shows Restricted Mode.
+ * closed. Resolves once the status bar no longer shows Restricted Mode and the answer is kept.
  */
 export async function trustFolder(page, timeout = 60000) {
   const deadline = Date.now() + timeout;
@@ -26,6 +26,9 @@ export async function trustFolder(page, timeout = 60000) {
   await button.first().click();
   await until("the end of Restricted Mode", async () => !(await restricted(page)));
   await page.evaluate(() => globalThis.webcodeWorkbench.commands.executeCommand("workbench.action.closeActiveEditor"));
+  // The workbench writes the answer to its storage (IndexedDB) a little later (its storage's flush delay, 100 ms, and
+  // the write): a reload right away loses it (Chromium aborts the write at unload, a DOMException in the log).
+  await page.waitForTimeout(1500);
 }
 
 /** Answers a trust request dialog (a terminal's, a task's) with "Trust Folder & Continue", if one is open. */
