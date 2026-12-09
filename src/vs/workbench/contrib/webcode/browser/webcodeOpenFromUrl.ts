@@ -210,9 +210,12 @@ class WebCodeOpenFromUrlContribution extends Disposable implements IWorkbenchCon
 			await clear(pod, project.dir, project.path?.split('/') ?? []);
 		}
 		const title = project.owner + '/' + project.name + (project.ref ? '@' + project.ref : '');
-		let result = await this.cloneOnce(pod, project, git, title, undefined);
+		// Signed in with GitHub already (sign-ins last, web/src/secrets.ts): the clone goes with it at once, never
+		// without credentials, which GitHub limits (RATE_LIMITED).
+		const signedIn = project.host === 'github.com' ? await this.gitHubSession() : undefined;
+		let result = await this.cloneOnce(pod, project, git, title, signedIn);
 		const rateLimited = RATE_LIMITED.test(result.output);
-		if (result.code !== 0 && !result.cancelled && (AUTH_FAILURE.test(result.output) || rateLimited) && project.host === 'github.com') {
+		if (!signedIn && result.code !== 0 && !result.cancelled && (AUTH_FAILURE.test(result.output) || rateLimited) && project.host === 'github.com') {
 			const token = await this.askGitHub(title, rateLimited);
 			if (token) {
 				result = await this.cloneOnce(pod, project, git, title, token);
@@ -298,11 +301,21 @@ class WebCodeOpenFromUrlContribution extends Disposable implements IWorkbenchCon
 		}, () => onCancel());
 	}
 
+	/** The token of a GitHub sign-in of the GitHub extension's scopes, if there is one; nothing is asked. */
+	private async gitHubSession(): Promise<string | undefined> {
+		try {
+			return (await this.authenticationService.getSessions('github', GITHUB_SCOPES))[0]?.accessToken;
+		} catch (e) {
+			this.logService.info('[webcode] no GitHub sign-in for the clone', e);
+			return undefined;
+		}
+	}
+
 	/** A GitHub token with access to private repositories, from the user's sign-in (asked for when there is none). */
 	private async askGitHub(title: string, rateLimited: boolean): Promise<string | undefined> {
 		const signIn = localize('webcode.clone.signIn', "Sign in with GitHub");
 		const message = rateLimited
-			? localize('webcode.clone.rateLimited', "GitHub turned down the clone of {0} without signing in (too many requests without credentials): sign in to clone it.", title)
+			? localize('webcode.clone.rateLimited', "GitHub limits requests without credentials from here and turned down the clone of {0}: sign in with GitHub to clone it (signed in, the limit does not apply).", title)
 			: localize('webcode.clone.private', "{0} could not be cloned without signing in: it may be private.", title);
 		const choice = await new Promise<boolean>(resolve => {
 			this.notificationService.prompt(Severity.Info, message, [
