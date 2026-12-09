@@ -245,8 +245,9 @@ async function checkOpenFromUrl(page) {
   await trustFolder(page);
   await page.reload();
   await waitFor(page, "the folder after the reload", (file) => [...document.querySelectorAll(".explorer-folders-view .monaco-list-row")].some((r) => r.textContent.trim() === file), 120000, REPO.file);
-  await sleep(2000);
-  if (await restricted(page)) throw new Error(REPO.folder + " is in Restricted Mode again after the reload");
+  // The workbench works out the folder's trust once the pod's remote connection is up, after the explorer has its
+  // files: Restricted Mode until then.
+  await waitFor(page, REPO.folder + " out of Restricted Mode after the reload (still in it)", () => !/Restricted Mode/.test(document.querySelector(".monaco-workbench .part.statusbar")?.textContent ?? ""), 60000);
 }
 
 let result = { checks: {} };
