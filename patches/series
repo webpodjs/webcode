@@ -20,3 +20,4 @@ git-identity-prompt.diff
 extension-update-target-platform.diff
 port-forward-errors.diff
 simple-browser-restored-preview.diff
+workspace-trust-own-folder.diff

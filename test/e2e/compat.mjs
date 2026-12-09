@@ -17,6 +17,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { chromium } from "playwright";
+import { trustFolder } from "./trust.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const { values: opt } = parseArgs({
@@ -163,6 +164,8 @@ async function run(browser, base, id) {
     await page.goto(url.href);
     await waitFor(page, "the workbench", () => !!globalThis.webcodeWorkbench && !!document.querySelector(".monaco-workbench .part.editor"));
     await page.evaluate(() => globalThis.webcodePod);
+    // As a user would before working in /workspace: trusted (an extension without Restricted Mode support does not run before).
+    await trustFolder(page);
     await page.evaluate(async (files) => {
       const pod = await globalThis.webcodePod;
       for (const [name, text] of Object.entries(files)) {

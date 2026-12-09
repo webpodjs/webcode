@@ -21,6 +21,8 @@
 		"webcode.welcome.what": "VS Code 的 Web 版，配一个在浏览器里运行的 Linux 环境（WebPod 的 pod）：终端、Node、git 和扩展都在其中运行。",
 		"webcode.welcome.whereTitle": "代码在哪里运行",
 		"webcode.welcome.where": "都在这个浏览器标签页里。你启动的服务器在单独的预览源上打开，访问不到 WebCode 的存储。",
+		"webcode.welcome.trustTitle": "受限模式",
+		"webcode.welcome.trust": "文件夹打开时处于受限模式：在你信任它之前，WebCode 不会运行其中的代码（任务、调试、git、需要信任的扩展）。在状态栏的“受限模式”或横幅的“管理”里信任它。打开终端前也会先询问。",
 		"webcode.welcome.dataTitle": "数据存在哪里",
 		"webcode.welcome.data": "在这个网站的浏览器存储里，每个 pod 一份。WebCode 没有保存你项目的服务器；git 和扩展市场的请求经 WebCode 的代理转发，代理不保存任何内容。",
 		"webcode.welcome.clearTitle": "如何清除",
@@ -31,5 +33,9 @@
 		"webcode.welcome.showOnStartupSetting": "窗口打开时没有通过地址打开项目（?folder=、?repo=、?template=）且没有编辑器时，显示 WebCode 的起始页。",
 		"webcode.welcome.command": "WebCode: 起始页",
 		"webcode.welcome.sameSite": "此 pod 运行在 WebCode 自己站点上的执行源里：其中运行的代码（npm 包、扩展）与 WebCode 同站，存储和 cookie 的隔离因此变弱；它可以为 {0} 设置 cookie。WebCode 本身不使用 cookie。"
+	},
+	"vs/workbench/services/extensions/browser/extensionService": {
+		"webcode.typeScriptServerPlugins.reload": "{0} 提供 TypeScript 服务器插件，它们随 TypeScript 在 Node 扩展宿主中启动：重新加载窗口即可启用。",
+		"webcode.typeScriptServerPlugins.reloadWindow": "重新加载窗口"
 	}
 }

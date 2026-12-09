@@ -36,11 +36,8 @@ When an anonymous clone from GitHub fails for want of credentials (GitHub answer
 
 ## Workspace Trust
 
-A repository's files can be code that runs as soon as an extension reads them (an ESLint or Prettier configuration in JavaScript), and the pod has the user's other projects and credentials. So the folders that came from a URL are under Workspace Trust whenever they are opened: the page keeps them per pod in localStorage (`webcode.openedFromUrl`) and sets `enableWorkspaceTrust` when the folder it opens is one of them or in one.
-
-- The workbench opens such a folder in Restricted Mode until the user trusts it, from the Restricted Mode banner, the status bar, or the trust prompt that Install shows. The workbench keeps the answer. There is no startup prompt (`security.workspace.trust.startupPrompt`: `never`), since the files may not be there yet.
-- In Restricted Mode, extensions that need trust do not run, nor do tasks or debugging.
-- Install and "Install and run" ask for trust first. `auto` installs right away only in a trusted folder; otherwise it shows the notification, as `prompt` does.
-- Other folders are as before: Workspace Trust is off for them, and they are trusted. That includes a folder that has a cloned repository in it (`/workspace`), and so that repository's files when they are opened from there. Open the project's own folder to have it in Restricted Mode.
+Like every folder ([workspace-trust.md](workspace-trust.md)), the project's folder opens in Restricted Mode until the
+user trusts it. Install and "Install and run" ask for trust first. `auto` installs right away only in a trusted folder;
+otherwise it shows the notification, as `prompt` does.
 
 A link with `?repo=` or `?template=` makes a folder in the pod and opens it. Nothing of the project runs until the user trusts it and chooses to: installing its dependencies runs its install scripts, and its `dev` script is its own code. The link does not replace or change a folder that already has files in it.

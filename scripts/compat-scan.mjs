@@ -112,6 +112,16 @@ export function relevant(f) {
 /** Whether the Node entry point is an ES module. */
 export const isEsm = (m) => !!m.main && (/\.mjs$/.test(m.main) || (m.type === "module" && !/\.cjs$/.test(m.main)));
 
+/**
+ * How it runs in Restricted Mode (an untrusted folder): its manifest's capabilities.untrustedWorkspaces, else VS Code's
+ * default, supported for an extension without code and not otherwise.
+ */
+export function restrictedMode(m) {
+  const u = m.capabilities?.untrustedWorkspaces;
+  const supported = u?.supported ?? (!m.main && !m.browser);
+  return { restrictedMode: supported === "limited" ? "limited" : supported ? "supported" : "unsupported", ...(u?.description ? { restrictedModeNote: u.description } : {}) };
+}
+
 export function suggest(m, files, platforms) {
   const flags = [];
   const f = relevant(files);
@@ -126,7 +136,7 @@ export function suggest(m, files, platforms) {
   else if (!m.main) location = "web"; // declarative (themes, grammars, snippets, packs)
   else if (esm) location = "unsupported";
   else location = "host";
-  return { location, flags };
+  return { location, flags, ...restrictedMode(m) };
 }
 
 async function main() {
@@ -139,7 +149,12 @@ for (const id of ids) {
   try {
     const meta = await json(`${API}/${ns}/${name}`);
     const platforms = Object.keys(meta.downloads || { [meta.targetPlatform || "universal"]: 1 });
-    const manifest = await json(`${API}/${ns}/${name}/${platforms.includes("universal") ? "" : "alpine-x64/"}${meta.version}/file/package.json`).catch(() => json(meta.files.manifest));
+    const base = `${API}/${ns}/${name}/${platforms.includes("universal") ? "" : "alpine-x64/"}${meta.version}/file/`;
+    const manifest = await json(base + "package.json").catch(() => json(meta.files.manifest));
+    // A localized description (%key%): its English text.
+    const u = manifest.capabilities?.untrustedWorkspaces;
+    const key = /^%(.+)%$/.exec(u?.description ?? "")?.[1];
+    if (key) u.description = (await json(`${args.upstream.replace(/\/+$/, "")}/vscode/unpkg/${ns}/${name}/${meta.version}/extension/package.nls.json`).catch(() => ({})))[key] ?? u.description;
     const f = args.deep ? await files(platforms.includes("alpine-x64") ? await json(`${API}/${ns}/${name}/alpine-x64/${meta.version}`) : meta) : null;
     const s = suggest(manifest, f, platforms);
     out.push({
@@ -153,8 +168,8 @@ for (const id of ids) {
   }
 }
 if (args.json) writeFileSync(args.json, JSON.stringify(out, null, 2) + "\n");
-const rows = out.filter((e) => !e.error).map((e) => `| ${e.id} | ${e.location} | ${e.browser ? "browser" : ""}${e.browser && e.main ? " + " : ""}${e.main ? "main" : ""} | ${e.flags.join(", ")} |`);
-process.stdout.write(["| Extension | Suggested | Entry points | Flags |", "|---|---|---|---|", ...rows].join("\n") + "\n");
+const rows = out.filter((e) => !e.error).map((e) => `| ${e.id} | ${e.location} | ${e.browser ? "browser" : ""}${e.browser && e.main ? " + " : ""}${e.main ? "main" : ""} | ${e.restrictedMode} | ${e.flags.join(", ")} |`);
+process.stdout.write(["| Extension | Suggested | Entry points | Restricted Mode | Flags |", "|---|---|---|---|---|", ...rows].join("\n") + "\n");
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) await main();

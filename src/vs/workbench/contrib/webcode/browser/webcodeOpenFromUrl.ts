@@ -154,6 +154,13 @@ class WebCodeOpenFromUrlContribution extends Disposable implements IWorkbenchCon
 	}
 
 	private async open(pod: IWebPod, project: IWebCodeOpenFromUrl, authority: string, git: { command: string; args?: readonly string[] }): Promise<void> {
+		// A project the link is about to make is not trusted, also under a trusted /workspace (patch
+		// workspace-trust-own-folder): it opens in Restricted Mode until the user trusts it. One already there keeps its trust.
+		const state = await this.existing(pod, project);
+		if (state === 'empty' || state === 'partial') {
+			await this.workspaceTrustManagementService.workspaceTrustInitialized;
+			await this.workspaceTrustManagementService.setUrisTrust([URI.from({ scheme: 'vscode-remote', authority, path: project.dir })], false);
+		}
 		const made = project.kind === 'repo' ? await this.clone(pod, project, git) : await this.fromTemplate(pod, project);
 		if (made) {
 			await this.offerToStart(pod, project, authority);

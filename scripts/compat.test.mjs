@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { apiProposals, configurationDefaults, entries, extensionKind, markdown, missingTools } from "./compat.mjs";
-import { isEsm, relevant, zipNames } from "./compat-scan.mjs";
+import { isEsm, relevant, restrictedMode, zipNames } from "./compat-scan.mjs";
 
 const e = (id, entryPoints, location, extra = {}) => ({ id, entryPoints, location, reason: "r", ...extra });
 
@@ -40,8 +40,8 @@ test("missingTools: the wpmTools compat/tools.json has no command for", () => {
 });
 
 test("markdown: one row an entry, pipes escaped", () => {
-  const md = markdown([e("a.b", ["main"], "host", { knownIssues: ["x | y"], wpmTools: ["git"] })]);
-  assert.match(md, /\| `a\.b` \| main \| host \| r \| x \\\| y \| wpm: git \|/);
+  const md = markdown([e("a.b", ["main"], "host", { knownIssues: ["x | y"], wpmTools: ["git"], restrictedMode: "limited", restrictedModeNote: "no LSP" })]);
+  assert.match(md, /\| `a\.b` \| main \| host \| limited: no LSP \| r \| x \\\| y \| wpm: git \|/);
 });
 
 test("the table in the repository is valid", () => {
@@ -70,4 +70,11 @@ test("apiProposals: per extension, sorted; versions refused", () => {
   const list = entries({ extensions: [e("a.b", ["main"], "host", { apiProposals: ["z", "a"] }), e("c.d", [], "web")] });
   assert.deepEqual(apiProposals(list), { "a.b": ["a", "z"] });
   assert.throws(() => entries({ extensions: [e("a.b", ["main"], "host", { apiProposals: ["x@2"] })] }), /without versions/);
+});
+
+test("restrictedMode: the manifest's capabilities, else supported only without code", () => {
+  assert.deepEqual(restrictedMode({ main: "m.js", capabilities: { untrustedWorkspaces: { supported: "limited", description: "d" } } }), { restrictedMode: "limited", restrictedModeNote: "d" });
+  assert.deepEqual(restrictedMode({ browser: "b.js", capabilities: { untrustedWorkspaces: { supported: true } } }), { restrictedMode: "supported" });
+  assert.deepEqual(restrictedMode({ main: "m.js" }), { restrictedMode: "unsupported" });
+  assert.deepEqual(restrictedMode({ contributes: { themes: [] } }), { restrictedMode: "supported" });
 });
