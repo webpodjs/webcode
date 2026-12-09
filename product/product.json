@@ -1,7 +1,7 @@
 {
 	"nameShort": "WebCode",
 	"nameLong": "WebCode",
-	"webcodeVersion": "0.1.0",
+	"webcodeVersion": "0.2.0",
 	"applicationName": "webcode",
 	"dataFolderName": ".webcode",
 	"sharedDataFolderName": ".webcode-shared",

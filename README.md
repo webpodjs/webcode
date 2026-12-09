@@ -6,7 +6,7 @@ The editor (the VS Code web workbench) runs in the browser page; the workspace i
 
 Use it at [webpod.top](https://webpod.top).
 
-> **Public preview (0.1.0).** WebCode works for everyday web projects (Node, TypeScript, Vite, git, extensions from Open VSX), but it is an early release: some things work differently from VS Code on the desktop, some do not work yet, and data in a pod should be backed up (pushed, or downloaded as a zip). See the [release notes](docs/release-notes/0.1.0.md) ([中文](docs/release-notes/0.1.0.zh-CN.md)) and the known limitations below. Please [report issues](https://github.com/webpodjs/webcode/issues/new).
+> **Public preview (0.2.0).** WebCode works for everyday web projects (Node, TypeScript, Vite, git, extensions from Open VSX), but it is an early release: some things work differently from VS Code on the desktop, some do not work yet, and data in a pod should be backed up (pushed, or downloaded as a zip). See the [release notes](docs/release-notes/0.2.0.md) ([中文](docs/release-notes/0.2.0.zh-CN.md); [0.1.0](docs/release-notes/0.1.0.md)) and the known limitations below. Please [report issues](https://github.com/webpodjs/webcode/issues/new).
 
 ## Known limitations
 
