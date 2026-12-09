@@ -662,15 +662,17 @@
         "main"
       ],
       "location": "host",
-      "reason": "Node only",
-      "knownIssues": [
-        "The bundled ruff is a native binary: it runs in the guest (emulated) unless pointed at a WebAssembly ruff"
-      ],
+      "reason": "Node only; ruff.path is the pod's ruff, WebPod's WASI build on the host (its bundled native ruff would run in the guest)",
       "checkedVersion": "2026.98.0",
-      "status": "reviewed",
-      "replacements": [
-        "ruff.path set to a WebAssembly ruff launcher"
-      ]
+      "status": "tested",
+      "wpmTools": [
+        "ruff"
+      ],
+      "settings": {
+        "ruff.path": [
+          "/root/.webpod/bin/ruff"
+        ]
+      }
     },
     {
       "id": "amazonwebservices.aws-toolkit-vscode",
@@ -1296,15 +1298,17 @@
         "main"
       ],
       "location": "host",
-      "reason": "Node only",
-      "knownIssues": [
-        "The bundled ty is a native binary: it runs in the guest (emulated) unless pointed at a WebAssembly ty"
-      ],
+      "reason": "Node only; ty.path is the pod's ty, WebPod's WASI build on the host (its bundled native ty would run in the guest)",
       "checkedVersion": "2026.132.0",
-      "status": "reviewed",
-      "replacements": [
-        "ty.path set to a WebAssembly ty launcher"
-      ]
+      "status": "tested",
+      "wpmTools": [
+        "ty"
+      ],
+      "settings": {
+        "ty.path": [
+          "/root/.webpod/bin/ty"
+        ]
+      }
     }
   ]
 }

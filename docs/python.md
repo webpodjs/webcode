@@ -4,12 +4,14 @@ What a pod has for Python, and what the Python extensions do with it.
 
 ## The pod's Pythons
 
-The `node-fast` image has no Python. WebCode registers two of WebPod's tool packages in the pod (`compat/tools.json`, [git.md](git.md) "How git gets there"). Both run on the host (WebPod's host mode), not in the emulated guest. Each package is downloaded the first time one of its commands runs.
+The `node-fast` image has no Python. WebCode registers WebPod's tool packages in the pod (`compat/tools.json`, [git.md](git.md) "How git gets there"). They run on the host (WebPod's host mode), not in the emulated guest. Each package is downloaded the first time one of its commands runs.
 
 | Commands | Package | What it is |
 |---|---|---|
 | `python`, `python3`, `pip` | `@webpodjs/tool-pyodide` 314.0.8-wp.2 (6.9 MB) | Pyodide's CPython 3.14, run as a node program. It has `python -m venv` and `pip`, which installs pure-Python wheels and Pyodide's builds of binary packages (numpy, pydantic-core, ...). Servers work: uvicorn, `flask run`, Django's `runserver`. No threads. |
 | `python3.15`, `cpython` | `@webpodjs/tool-cpython` 3.15.2-wp.4 (12.4 MB) | CPython 3.15's WASI build, with threads, subprocesses, sockets and `ssl`. It has no pip: packages come through `PYTHONPATH`, for example pure-Python ones installed with `pip install --target <dir>`. |
+| `ruff` | `@webpodjs/tool-ruff` 0.17.6-wp.1 (22 MB) | Ruff's WASI build: linter, formatter and language server (`ruff server`). |
+| `ty` | `@webpodjs/tool-ty` 1.3.0-wp.1 (31 MB) | ty's WASI build: type checker and language server (`ty server`). |
 
 WebPod's `docs/tools.md` (in webpodjs/webpod, "cpython" and "pyodide") lists what each one can and cannot do.
 
@@ -34,7 +36,9 @@ A run is mostly start-up: pytest's 20 tests take 0.1 s of their 4 s. With Pyodid
   - WebCode sets `basedpyright.importStrategy` to `useBundled`. Its default, `fromEnvironment`, asks ms-python.python for the interpreter, and activation fails without it.
   - Diagnostics, completion, hover and inlay hints work. The first diagnostics arrive about 16 s after the first `.py` file is opened in a load, because the Node extension host starts then. Completions take about a second.
   - `ms-pyright.pyright`, pyright's own extension, was not tried.
-  - ruff's and ty's extensions bundle native binaries, which run in the guest until WebPod has WebAssembly builds of them.
+- **Ruff** (`charliermarsh.ruff`) lints and formats. WebCode sets `ruff.path` to the pod's `ruff` (`/root/.webpod/bin/ruff`), so the extension runs WebPod's build on the host; the native ruff it bundles would run in the guest. Diagnostics, formatting (set `"[python]": { "editor.defaultFormatter": "charliermarsh.ruff" }`), quick fixes and Fix All work.
+- **ty** (`astral-sh.ty`) type-checks, and its language server answers hovers (tried; its other features were not). WebCode sets `ty.path` to the pod's `ty` (`/root/.webpod/bin/ty`), likewise.
+  - Both extensions start with the Node extension host, when a `.py` file opens or the folder has one. Their first diagnostics came about 22 s after the first `.py` file opened on a first run (the Node extension host's start, and the two packages' first download), 8 to 9 s on later loads.
 - **ms-python.python** installs the alpine-x64 build, with debugpy and Python Environments from its extension pack (Pylance is not on Open VSX). It finds both of the pod's Pythons. It would report Pyodide's `python` as invalid, because its `sys.executable` is a `.mjs` file, so WebCode sets `python.defaultInterpreterPath` to `python3.15`.
   - Works: selecting the interpreter, and Run Python File, which runs `python3.15` in a terminal.
   - Testing does not work yet: test discovery fails because the extension reads the results from a FIFO, which host processes cannot open (`ERR_INVALID_FD_TYPE`). Run pytest in a terminal instead.
@@ -43,7 +47,15 @@ A run is mostly start-up: pytest's 20 tests take 0.1 s of their 4 s. With Pyodid
 
 ## Working with it
 
-Use basedpyright in the editor, and the terminal's `python` and `pip` (Pyodide's) to install packages and run programs, tests and servers:
+For the editor, take Ruff, and one of ty or basedpyright for types and language features, not both (each reports the
+same errors and answers hovers and completions):
+
+- **ty**: it runs as a process of its own (WebAssembly on the host), not in the Node extension host, where basedpyright
+  and the other Node extensions share one process. Take it unless you need pyright's checks.
+- **basedpyright**: pyright's checks and configuration (`pyrightconfig.json`, `[tool.pyright]`), for a project that
+  already relies on them. Disable ty (or do not install it).
+
+Use the terminal's `python` and `pip` (Pyodide's) to install packages and run programs, tests and servers:
 
 ```sh
 python -m venv .venv && . .venv/bin/activate

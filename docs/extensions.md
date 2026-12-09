@@ -150,11 +150,11 @@ written by hand, from the report.
 | `anysphere.pyright` | main | host | Node only |  |  |
 | `aryansudhir.cognispec` | main | host | Node only |  |  |
 | `aryansudhir.contextcheck` | main | host | Node only |  |  |
-| `astral-sh.ty` | main | host | Node only | The bundled ty is a native binary: it runs in the guest (emulated) unless pointed at a WebAssembly ty | ty.path set to a WebAssembly ty launcher |
+| `astral-sh.ty` | main | host | Node only; ty.path is the pod's ty, WebPod's WASI build on the host (its bundled native ty would run in the guest) |  | wpm: ty |
 | `astro-build.astro-vscode` | main | host | Node only; the language server is JavaScript | The TypeScript plugin needs the Node TypeScript server |  |
 | `bmewburn.vscode-intelephense-client` | main | host | Node only |  |  |
 | `bradlc.vscode-tailwindcss` | main | host | Node only; the language server is JavaScript |  |  |
-| `charliermarsh.ruff` | main | host | Node only | The bundled ruff is a native binary: it runs in the guest (emulated) unless pointed at a WebAssembly ruff | ruff.path set to a WebAssembly ruff launcher |
+| `charliermarsh.ruff` | main | host | Node only; ruff.path is the pod's ruff, WebPod's WASI build on the host (its bundled native ruff would run in the guest) |  | wpm: ruff |
 | `Codeium.windsurfPyright` | main | unsupported | Node only | Refuses to activate outside Devin (its license) |  |
 | `Continue.continue` | main | host | Node only | Bundled native binaries run in the guest (emulated): bin/napi-v3/linux/x64/libonnxruntime.so.1.14.0, out/node_modules/@vscode/ripgrep/bin/rg; Native Node modules have no host-mode build: bin/napi-v3/linux/x64/onnxruntime_binding.node, out/build/Release/node_sqlite3.node, out/crypt32-x64-DGNGT7PC.node |  |
 | `cweijan.vscode-office` | browser, main | host | Its browser build fails to activate (Cannot load module 'pdf-lib'); its Node one works |  |  |
