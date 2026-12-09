@@ -39,7 +39,10 @@ async function podFs(accessor: ServicesAccessor): Promise<IWebPodFs> {
 	return (await pod).fs;
 }
 
-/** Writes files into a folder of the pod, keeping their modes, and makes their folders. */
+/** How often writeInto reports: an update of the notification for each small file would slow the import down. */
+const REPORT_EVERY = 50;
+
+/** Writes files into a folder of the pod, keeping their modes, and makes their folders; reports every REPORT_EVERY files. */
 async function writeInto(fs: IWebPodFs, folder: string, files: AsyncIterable<{ path: string; data: () => Promise<Uint8Array>; mode?: number }>, report: (done: number) => void, isCancelled: () => boolean): Promise<number> {
 	const made = new Set<string>([folder]);
 	let done = 0;
@@ -58,7 +61,9 @@ async function writeInto(fs: IWebPodFs, folder: string, files: AsyncIterable<{ p
 			made.add(dir);
 		}
 		await fs.writeFile(path, await file.data(), { mode: file.mode, durable: false });
-		report(++done);
+		if (++done % REPORT_EVERY === 0) {
+			report(done);
+		}
 	}
 	return done;
 }
@@ -160,7 +165,7 @@ registerAction2(class ImportZip extends Action2 {
 					yield { path: e.path, data: () => e.read(), mode: e.mode };
 				}
 			}
-			return writeInto(fs, folder.path, files(), done => progress.report({ message: localize('webcode.importedOf', "{0} of {1} files", done, entries.length), increment: 100 / entries.length }), () => cancelled);
+			return writeInto(fs, folder.path, files(), done => progress.report({ message: localize('webcode.importedOf', "{0} of {1} files", done, entries.length), increment: REPORT_EVERY * 100 / entries.length }), () => cancelled);
 		}, () => { cancelled = true; });
 		notificationService.info(localize('webcode.imported', "Imported {0} files into {1}.", count, folder.path));
 	}

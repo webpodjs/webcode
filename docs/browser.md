@@ -46,7 +46,7 @@ The pod's files are in the browser's storage (`docs/architecture.md`). Between t
 - **Import Local Folder...** (Chrome and Edge, which let a page read a folder the user picks): a copy of a folder of the computer in the pod's folder.
 - VS Code's own, which work on the pod's files as well: **Upload...** in a folder's context menu, files and folders dropped from the computer on the Explorer, **Download...** of a file (and of a folder, in Chrome and Edge, into a folder of the computer).
 
-Each file is a request to the pod: a project of many small files (a `node_modules` folder) imports slowly. Import the sources and install the dependencies in the pod's terminal.
+Each file is a request to the pod. Into `/workspace` that is about 2–6 ms a file (headless Chromium on Linux; Import Zip of 1,000 small files in 50 folders: about 6 s); outside it (`/root`, `/tmp`) files go through the pod's Linux guest, about 12–15 ms a file. A `node_modules` folder of 30,000 files would take over a minute: leave it out, and install the dependencies in the pod's terminal.
 
 ## Checks
 
