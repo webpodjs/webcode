@@ -53,10 +53,11 @@ const TEMPLATES: Record<string, (name: string) => { command: string; args: strin
 ]));
 
 /**
- * The dev script's stdin, not the terminal: a host process of WebPod that reads a terminal in raw mode (Vite's keyboard
- * shortcuts) makes the page's memory grow until the tab crashes (docs/browser.md).
+ * The install's and the dev script's stdin, not the terminal: a host process of WebPod that reads a terminal in raw mode
+ * (Vite's keyboard shortcuts, corepack's prompt before it downloads pnpm or yarn) makes the page's memory grow until the
+ * tab crashes (docs/browser.md).
  */
-const DEV_STDIN = ' < /dev/null';
+const NO_STDIN = ' < /dev/null';
 
 /** git's answers that mean the repository needs credentials (GitHub answers an anonymous clone of a private repository as of one that is not there). */
 const AUTH_FAILURE = /Authentication failed|could not read Username|terminal prompts disabled|Repository not found|returned error: 40[134]|HTTP 40[134]/i;
@@ -335,6 +336,7 @@ class WebCodeOpenFromUrlContribution extends Disposable implements IWorkbenchCon
 		}
 		const files = new Set((await pod.fs.readdir(project.folder).catch(() => [])).map(e => e.name));
 		const install = files.has('pnpm-lock.yaml') ? 'pnpm install' : files.has('yarn.lock') ? 'yarn install' : 'npm install';
+		const installCommand = install + NO_STDIN;
 		const dev = manifest.scripts?.dev ? (install.startsWith('npm') ? 'npm run dev' : install.split(' ')[0] + ' dev') : undefined;
 		const name = project.folder.split('/').pop();
 		await this.workspaceTrustManagementService.workspaceTrustInitialized;
@@ -353,17 +355,17 @@ class WebCodeOpenFromUrlContribution extends Disposable implements IWorkbenchCon
 			await terminal.sendText(commands.join(' && '), true);
 		};
 		if (setting === 'auto' && this.workspaceTrustManagementService.isWorkspaceTrusted()) {
-			await send([install]);
+			await send([installCommand]);
 			if (dev) {
 				this.notificationService.prompt(Severity.Info, localize('webcode.start.devPrompt', "{0}'s dependencies are being installed. Run {1} once they are?", name, dev), [
-					{ label: localize('webcode.start.dev', "Run {0}", dev), run: () => send([dev + DEV_STDIN]) },
+					{ label: localize('webcode.start.dev', "Run {0}", dev), run: () => send([dev + NO_STDIN]) },
 				]);
 			}
 			return;
 		}
 		this.notificationService.prompt(Severity.Info, localize('webcode.start.prompt', "{0} has a package.json. Install its dependencies?", name), [
-			{ label: localize('webcode.start.install', "Install ({0})", install), run: () => send([install]) },
-			...(dev ? [{ label: localize('webcode.start.installDev', "Install and run {0}", dev), run: () => send([install, dev + DEV_STDIN]) }] : []),
+			{ label: localize('webcode.start.install', "Install ({0})", install), run: () => send([installCommand]) },
+			...(dev ? [{ label: localize('webcode.start.installDev', "Install and run {0}", dev), run: () => send([installCommand, dev + NO_STDIN]) }] : []),
 		]);
 	}
 }

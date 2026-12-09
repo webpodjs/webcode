@@ -37,7 +37,7 @@ A server in the pod (`npm run dev` in a terminal) is forwarded as its preview, a
 - **Preview in Editor** (a port's context menu, or the preview icon next to its address): the Simple Browser, in an editor tab; the preview runs in a frame of its webview, which works under the page's cross-origin isolation.
 - **Open in Browser** (the globe icon): the preview in a new browser tab, with the browser's developer tools. The preview origins are trusted domains (`product/product.json`), so this opens without a prompt.
 
-A known problem, until WebPod fixes it: a program of the terminal that reads the terminal in raw mode makes the page's memory grow (in Chrome on macOS from about 1.5 GB to 9 GB within half a minute) until the tab crashes. Vite's dev server does, for its keyboard shortcuts, and so do interactive prompts. Start such a server with its stdin elsewhere: `npm run dev < /dev/null`. The open-from-URL prompt ("Install and run") starts the dev script so ([open-from-url.md](open-from-url.md)).
+A known problem, until WebPod fixes it: a program of the terminal that reads the terminal in raw mode makes the page's memory grow (in Chrome on macOS from about 1.5 GB to 9 GB within half a minute) until the tab crashes. Vite's dev server does, for its keyboard shortcuts, and so do interactive prompts: corepack's, the first time `pnpm` or `yarn` runs in a pod and corepack asks before it downloads them. Run such commands with their stdin elsewhere: `pnpm install < /dev/null`, `npm run dev < /dev/null`. The open-from-URL prompt ("Install and run") runs the install and the dev script so ([open-from-url.md](open-from-url.md)).
 
 ## Files in and out
 
