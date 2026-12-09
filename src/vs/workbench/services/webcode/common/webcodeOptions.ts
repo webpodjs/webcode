@@ -104,6 +104,8 @@ export interface IWebPodNet {
 	 * open ones (WebPod 0.3.4 and later: host processes' ports; the guest's with agents that watch them).
 	 */
 	on?(event: 'listen' | 'close', listener: (e: IWebPodListen) => void): () => void;
+	/** The ports that listen now (WebPod 0.3.4 and later). */
+	listening?(): Promise<IWebPodListen[]>;
 }
 
 /**

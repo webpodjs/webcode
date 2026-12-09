@@ -37,7 +37,9 @@ A server in the pod (`npm run dev` in a terminal) is forwarded as its preview, a
 - **Preview in Editor** (a port's context menu, or the preview icon next to its address): the Simple Browser, in an editor tab; the preview runs in a frame of its webview, which works under the page's cross-origin isolation.
 - **Open in Browser** (the globe icon): the preview in a new browser tab, with the browser's developer tools. The tab is WebCode's `preview.html`, with the preview in a frame of the whole window: a preview works only in frames of WebCode's site (its origin's service worker is registered by the pod's page, in a frame, and browsers partition it by the top-level site; opened in a tab of its own, Safari shows a page that says to open it from the app). Links to a preview's address go there too. The pod keeps running in WebCode's tab; the preview tab only looks at it: once that tab is closed, it says the preview is disconnected. The preview origins are trusted domains (`product/product.json`), so this opens without a prompt.
 
-Forwarded ports outlive a load: the next load of the pod serves their previews again (their servers went with the earlier load; until one runs again, its preview says that the server is starting and loads itself again, for an hour), and a Simple Browser restored with the window opens the preview at its address now, which is another one in each load.
+`http://localhost:<port>/` (a link in a terminal, the Simple Browser, an extension's `openExternal` or `asExternalUri`) is the pod's port: it opens at the port's preview, path and query kept, the port forwarded first if it is not yet (`remote.forwardOnOpen`).
+
+Forwarded ports outlive a load: the next load of the pod serves their previews again, and forwards those whose server runs again (the others stay out of the Ports view until it does) (their servers went with the earlier load; until one runs again, its preview says that the server is starting and loads itself again, for an hour), and a Simple Browser restored with the window opens the preview at its address now, which is another one in each load.
 
 ## Files in and out
 
