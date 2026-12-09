@@ -142,9 +142,20 @@ async function checkTerminal(page) {
   // The shell's prompt first.
   await waitFor(page, "the shell's prompt", () => (document.querySelector(".terminal-wrapper .xterm-rows")?.textContent ?? "").trim().length > 0, 60000);
   await page.locator(".terminal-wrapper .xterm").first().click();
+  // What the terminal shows, for a failure's message: whether the keys reached the shell (its echo) or the output
+  // did not come.
+  const screen = () => evaluateWithin(page, () => (document.querySelector(".terminal-wrapper .xterm-rows")?.textContent ?? "").replace(/\s+/g, " ").trim().slice(-300));
+  const withScreen = async (promise) => {
+    try {
+      return await promise;
+    } catch (e) {
+      throw new Error(e.message + " (the terminal: " + JSON.stringify(await screen().catch(() => null)) + ", focus: " + (await evaluateWithin(page, () => document.activeElement?.className ?? "").catch(() => "?")) + ")");
+    }
+  };
   await page.keyboard.type("echo smoke-$((6*7))");
+  await withScreen(waitFor(page, "the typed command's echo", () => (document.querySelector(".terminal-wrapper .xterm-rows")?.textContent ?? "").replace(/\s+/g, " ").includes("echo smoke-$((6*7))"), 30000));
   await page.keyboard.press("Enter");
-  await waitFor(page, "the command's output", () => /smoke-42/.test(document.querySelector(".terminal-wrapper .xterm-rows")?.textContent ?? ""), 60000);
+  await withScreen(waitFor(page, "the command's output", () => /smoke-42/.test(document.querySelector(".terminal-wrapper .xterm-rows")?.textContent ?? ""), 60000));
 }
 
 async function checkSearch(page) {
