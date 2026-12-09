@@ -8,6 +8,12 @@ An extension that runs remotely keeps its dependencies with it (it may use their
 the web worker extension host moves to the remote one when it is installed there and can run there (git-base for
 git, which is built into both the web workbench and the server).
 
+TypeScript server plugins (contributes.typescriptServerPlugins: Vue, Svelte, Angular, styled-components, ...) run in
+the built-in TypeScript extension's tsserver, which loads those of the extensions in its own extension host, and
+need Node: when an enabled extension contributes one, the TypeScript extension and the extensions that contribute
+them run in the remote extension host; otherwise TypeScript stays in the web worker one. One installed while
+TypeScript runs in the web worker extension host waits for a reload of the window (canAddExtension).
+
 diff --git a/src/vs/base/common/product.ts b/src/vs/base/common/product.ts
 index 2c355d8ba36b66763a3ea56da2d1cb0aa5fe83fc..2af2276537290b2a6062e34ed9e43e94219665f4 100644
 --- a/src/vs/base/common/product.ts
@@ -38,14 +44,72 @@ index 531e1adffd68c30b92a49bcf83c0d44b9b1cf71e..a5e2e4c801238708cc67484a26e3fca1
  		const result: ExtensionHostKind[] = [];
  		let canRunRemotely = false;
  		for (const extensionKind of extensionKinds) {
+diff --git a/src/vs/workbench/services/extensions/common/abstractExtensionService.ts b/src/vs/workbench/services/extensions/common/abstractExtensionService.ts
+index 30f356d7967f81b24e37abb58dc91d7d39b8cdf5..f07ccef286eb5927f80cc24e4c466d7e501ad67b 100644
+--- a/src/vs/workbench/services/extensions/common/abstractExtensionService.ts
++++ b/src/vs/workbench/services/extensions/common/abstractExtensionService.ts
+@@ -39,7 +39,7 @@ import { IExtensionFeaturesRegistry, Extensions as ExtensionFeaturesExtensions,
+ import { IWorkbenchExtensionEnablementService, IWorkbenchExtensionManagementService } from '../../extensionManagement/common/extensionManagement.js';
+ import { ExtensionDescriptionRegistryLock, ExtensionDescriptionRegistrySnapshot, IActivationEventsReader, LockableExtensionDescriptionRegistry } from './extensionDescriptionRegistry.js';
+ import { parseExtensionDevOptions } from './extensionDevOptions.js';
+-import { ExtensionHostKind, ExtensionRunningPreference, IExtensionHostKindPicker } from './extensionHostKind.js';
++import { ExtensionHostKind, ExtensionRunningPreference, IExtensionHostKindPicker, TYPESCRIPT_EXTENSION_ID, contributesTypeScriptServerPlugins } from './extensionHostKind.js';
+ import { ExtensionHostManager } from './extensionHostManager.js';
+ import { IExtensionHostManager } from './extensionHostManagers.js';
+ import { IResolveAuthorityErrorResult } from './extensionHostProxy.js';
+@@ -385,6 +385,13 @@ export abstract class AbstractExtensionService extends Disposable implements IEx
+ 			return false;
+ 		}
+ 
++		// An extension that contributes TypeScript server plugins, added while the TypeScript extension runs in the web
++		// worker extension host, waits for a reload: both then run remotely (see determineExtensionHostKinds).
++		if (isRemote && extensionKinds.includes('workspace') && contributesTypeScriptServerPlugins(extension)
++			&& this._runningLocations.getRunningLocation(new ExtensionIdentifier(TYPESCRIPT_EXTENSION_ID))?.kind === ExtensionHostKind.LocalWebWorker) {
++			return false;
++		}
++
+ 		return true;
+ 	}
+ 
 diff --git a/src/vs/workbench/services/extensions/common/extensionHostKind.ts b/src/vs/workbench/services/extensions/common/extensionHostKind.ts
-index 9557a9d8ad7be93f8b85432d7c7e1f82aee21a22..6d17a06bc959922c928a417b7bf8235871453ce8 100644
+index 9557a9d8ad7be93f8b85432d7c7e1f82aee21a22..d1296251786c014c1f67f880ed06c7e008116798 100644
 --- a/src/vs/workbench/services/extensions/common/extensionHostKind.ts
 +++ b/src/vs/workbench/services/extensions/common/extensionHostKind.ts
-@@ -84,6 +84,26 @@ export function determineExtensionHostKinds(
+@@ -40,6 +40,18 @@ export function extensionRunningPreferenceToString(preference: ExtensionRunningP
+ 	}
+ }
+ 
++/**
++ * The built-in TypeScript extension. Its tsserver loads the TypeScript server plugins (`contributes.typescriptServerPlugins`:
++ * Vue, Svelte, Angular, styled-components, ...) of the extensions in its own extension host, and they need Node: when an
++ * extension contributes one, the TypeScript extension and that extension run in the remote extension host.
++ */
++export const TYPESCRIPT_EXTENSION_ID = 'vscode.typescript-language-features';
++
++export function contributesTypeScriptServerPlugins(extension: IExtensionDescription): boolean {
++	const plugins = (extension.contributes as { typescriptServerPlugins?: unknown } | undefined)?.typescriptServerPlugins;
++	return Array.isArray(plugins) && plugins.length > 0;
++}
++
+ export interface IExtensionHostKindPicker {
+ 	pickExtensionHostKind(extensionId: ExtensionIdentifier, extensionKinds: ExtensionKind[], isInstalledLocally: boolean, isInstalledRemotely: boolean, preference: ExtensionRunningPreference): ExtensionHostKind | null;
+ }
+@@ -84,6 +96,38 @@ export function determineExtensionHostKinds(
  		extensionHostKinds.set(ext.key, pickExtensionHostKind(ext.identifier, ext.kind, isInstalledLocally, isInstalledRemotely, preference));
  	});
  
++	// TypeScript server plugins run in the TypeScript extension's tsserver, the Node one: when an extension contributes
++	// one, the TypeScript extension and the extensions that contribute them run remotely, when they can run there.
++	const typescript = allExtensions.get(ExtensionIdentifier.toKey(TYPESCRIPT_EXTENSION_ID));
++	const contributors = [...allExtensions.values()].filter(ext => contributesTypeScriptServerPlugins((ext.remote ?? ext.local)!.desc));
++	if (typescript?.remote?.kind.includes('workspace') && contributors.some(ext => ext.remote?.kind.includes('workspace'))) {
++		for (const ext of [typescript, ...contributors]) {
++			if (extensionHostKinds.get(ext.key) === ExtensionHostKind.LocalWebWorker && ext.remote?.kind.includes('workspace')) {
++				extensionHostKinds.set(ext.key, ExtensionHostKind.Remote);
++			}
++		}
++	}
++
 +	// An extension that runs remotely needs its dependencies in the same extension host (it may use their exports):
 +	// a dependency picked for the web worker extension host follows it when it is installed remotely and can run there.
 +	let moved = true;
@@ -109,6 +173,33 @@ index d8a6a7eb7b4f6cef02fe26d442f590739edb9557..2610ac86748369c4902ffc9c8c58bfdc
  			if (this.productService.extensionKind) {
  				for (const id of Object.keys(this.productService.extensionKind)) {
  					productExtensionKindsMap.set(id, this.productService.extensionKind[id]);
+diff --git a/src/vs/workbench/services/extensions/common/extensionRunningLocationTracker.ts b/src/vs/workbench/services/extensions/common/extensionRunningLocationTracker.ts
+index 7025ceb922d7834260c080b91df8c2be96b748a1..bf9819a15d9d2365577d5799b1720e51ca1488fb 100644
+--- a/src/vs/workbench/services/extensions/common/extensionRunningLocationTracker.ts
++++ b/src/vs/workbench/services/extensions/common/extensionRunningLocationTracker.ts
+@@ -10,7 +10,7 @@ import { ExtensionIdentifier, ExtensionIdentifierMap, IExtensionDescription } fr
+ import { ILogService } from '../../../../platform/log/common/log.js';
+ import { IWorkbenchEnvironmentService } from '../../environment/common/environmentService.js';
+ import { IReadOnlyExtensionDescriptionRegistry } from './extensionDescriptionRegistry.js';
+-import { ExtensionHostKind, ExtensionRunningPreference, IExtensionHostKindPicker, determineExtensionHostKinds } from './extensionHostKind.js';
++import { ExtensionHostKind, ExtensionRunningPreference, IExtensionHostKindPicker, TYPESCRIPT_EXTENSION_ID, contributesTypeScriptServerPlugins, determineExtensionHostKinds } from './extensionHostKind.js';
+ import { IExtensionHostManager } from './extensionHostManagers.js';
+ import { IExtensionManifestPropertiesService } from './extensionManifestPropertiesService.js';
+ import { ExtensionRunningLocation, LocalProcessRunningLocation, LocalWebWorkerRunningLocation, RemoteRunningLocation } from './extensionRunningLocation.js';
+@@ -327,7 +327,12 @@ export class ExtensionRunningLocationTracker {
+ 		for (const extension of toAdd) {
+ 			const extensionKind = this.readExtensionKinds(extension);
+ 			const isRemote = extension.extensionLocation.scheme === Schemas.vscodeRemote;
+-			const extensionHostKind = this._extensionHostKindPicker.pickExtensionHostKind(extension.identifier, extensionKind, !isRemote, isRemote, ExtensionRunningPreference.None);
++			let extensionHostKind = this._extensionHostKindPicker.pickExtensionHostKind(extension.identifier, extensionKind, !isRemote, isRemote, ExtensionRunningPreference.None);
++			// TypeScript server plugins go where the TypeScript extension runs remotely (see determineExtensionHostKinds)
++			if (extensionHostKind === ExtensionHostKind.LocalWebWorker && isRemote && extensionKind.includes('workspace') && contributesTypeScriptServerPlugins(extension)
++				&& this._runningLocation.get(TYPESCRIPT_EXTENSION_ID)?.kind === ExtensionHostKind.Remote) {
++				extensionHostKind = ExtensionHostKind.Remote;
++			}
+ 			let runningLocation: ExtensionRunningLocation | null = null;
+ 			if (extensionHostKind === ExtensionHostKind.LocalProcess) {
+ 				localProcessExtensions.push(extension);
 diff --git a/src/vs/workbench/services/extensions/test/browser/extensionService.test.ts b/src/vs/workbench/services/extensions/test/browser/extensionService.test.ts
 index 1cfe3080833a8ca3abcba90d1139a9412a9be725..277657f098243d4c3a67a774da69668d8eb0d89c 100644
 --- a/src/vs/workbench/services/extensions/test/browser/extensionService.test.ts

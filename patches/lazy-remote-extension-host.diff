@@ -1,10 +1,10 @@
 Start a pod's remote (Node) extension host only when one of its extensions is activated: by an activation event other than * and onStartupFinished (replayed when it starts for another reason), or by id. A new ExtensionHostStartup, LazyOnActivation, handled by LazyCreateExtensionHostManager; the remote extension host uses it for webpod+ authorities. The host process and its memory are then only spent when a Node extension is needed.
 
 diff --git a/src/vs/workbench/services/extensions/common/abstractExtensionService.ts b/src/vs/workbench/services/extensions/common/abstractExtensionService.ts
-index 30f356d7967f81b24e37abb58dc91d7d39b8cdf5..9f3ad69a054bc81fd73f9e60d999d98a241309c9 100644
+index f07ccef286eb5927f80cc24e4c466d7e501ad67b..07c549804200cda480e628896be2bae40b83e54c 100644
 --- a/src/vs/workbench/services/extensions/common/abstractExtensionService.ts
 +++ b/src/vs/workbench/services/extensions/common/abstractExtensionService.ts
-@@ -866,7 +866,7 @@ export abstract class AbstractExtensionService extends Disposable implements IEx
+@@ -873,7 +873,7 @@ export abstract class AbstractExtensionService extends Disposable implements IEx
  
  	protected _doCreateExtensionHostManager(extensionHost: IExtensionHost, initialActivationEvents: string[]): IExtensionHostManager {
  		const internalExtensionService = this._acquireInternalAPI(extensionHost);

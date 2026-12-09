@@ -86,6 +86,17 @@ address). A native program downloaded that way still runs in the guest (emulated
 An extension that runs in the Node extension host takes its dependencies with it when they can run there (git takes
 git-base, which both the web workbench and the server bring).
 
+TypeScript and JavaScript run in the web worker extension host (the built-in TypeScript extension, with its browser
+tsserver), except with an extension that contributes TypeScript server plugins (`contributes.typescriptServerPlugins`:
+Vue (Official), Svelte, Angular, styled-components and others). The TypeScript extension's tsserver loads the plugins of
+the extensions in its own extension host, and plugins are Node code: while such an extension is enabled, the built-in
+TypeScript extension and the extensions that contribute plugins run in the Node extension host (the server keeps its
+copy of the TypeScript extension for that). Installing one while TypeScript runs in the web worker asks for a reload
+of the window; after uninstalling the last one, TypeScript goes back to the web worker at the next reload. The cost:
+the first TypeScript or JavaScript file starts the Node extension host (a webpod host process) and a Node tsserver in
+the pod, which take longer to answer at first than the browser's and hold their memory (the tsserver's grows with the
+project, up to `typescript.tsserver.maxTsServerMemory`) in the page.
+
 Upstream VS Code runs an extension with both entry points in the remote (Node) extension host when there is one;
 WebCode's patch `web-extension-host-first` turns that around (the browser is faster and needs no Node side).
 Processes that extensions start follow webpod's host mode: Node programs and WebAssembly (WASI) programs run in the
@@ -227,5 +238,5 @@ written by hand, from the report.
 | `vscjava.vscode-maven` | main | host | Node only |  |  |
 | `vscode-icons-team.vscode-icons` | browser, main | web | Browser entry point |  |  |
 | `vscodevim.vim` | browser, main | web | Browser entry point |  |  |
-| `Vue.volar` | browser, main | host | Its browser build only asks for another extension (TypeScript IntelliSense for Web) and waits for the answer; its Node build is the language server and the TypeScript plugin |  |  |
+| `Vue.volar` | browser, main | host | Its browser build only asks for another extension (TypeScript IntelliSense for Web) and waits for the answer; its Node build is the language server and the TypeScript plugin, which takes the TypeScript extension to the Node extension host |  |  |
 <!-- compat:end -->
