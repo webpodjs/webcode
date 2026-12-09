@@ -59,6 +59,20 @@ export async function holdPod(podId: string): Promise<PodTab> {
 		}
 		release();
 	};
+	// A page that goes into the back/forward cache (Safari keeps it there frozen, with what it holds) lets go of the
+	// pod, as WebPod lets go of its storage and locks then: another tab can open it. The page loads again when it comes
+	// back (WebPod reloads it too, its pod released).
+	addEventListener("pagehide", (event) => {
+		if (event.persisted) {
+			channel.onmessage = null;
+			release();
+		}
+	});
+	addEventListener("pageshow", (event) => {
+		if (event.persisted) {
+			location.reload();
+		}
+	});
 	return {
 		onTakeover(c) {
 			close = c;
