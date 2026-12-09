@@ -21,4 +21,5 @@ extension-update-target-platform.diff
 port-forward-errors.diff
 simple-browser-restored-preview.diff
 webcode-version.diff
+ctrl-keys-under-ime.diff
 workspace-trust-own-folder.diff
