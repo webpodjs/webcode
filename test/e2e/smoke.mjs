@@ -297,7 +297,17 @@ async function main() {
     const early = await page.evaluate(() => globalThis.__smoke.marks.nodeExtensionHost);
     if (early !== undefined) throw new Error("the Node extension host started before a Node extension needed it (at " + early + " ms)");
     await openInExplorer(page, "probe.ini");
-    await waitFor(page, "the probe extension's activation", () => "nodeExtension" in globalThis.__smoke.marks, 90000);
+    try {
+      await waitFor(page, "the probe extension's activation", () => "nodeExtension" in globalThis.__smoke.marks, 90000);
+    } catch (e) {
+      // What the pod has of the probe, and whether its host started at all.
+      const state = await evaluateWithin(page, async (dir) => {
+        const pod = await globalThis.webcodePod;
+        const read = (p) => pod.fs.readFile(p, "utf8").then((t) => t.length + " bytes", (err) => "missing (" + (err?.code ?? err?.message ?? err) + ")");
+        return "extensions.json " + (await read("/root/.webcode/extensions/extensions.json")) + ", probe package.json " + (await read(dir + "/package.json")) + ", host " + ("nodeExtensionHost" in globalThis.__smoke.marks ? "started" : "not started");
+      }, PROBE_DIR, 15000);
+      throw new Error(e.message + (state ? " (" + state + ")" : ""));
+    }
     result.warm = await marksOf(page);
   });
   await step("terminal", () => checkTerminal(page));
