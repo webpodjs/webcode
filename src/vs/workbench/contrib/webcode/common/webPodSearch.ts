@@ -4,13 +4,16 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { asArray } from '../../../../base/common/arrays.js';
+import { RunOnceScheduler } from '../../../../base/common/async.js';
 import { CancellationToken, CancellationTokenSource } from '../../../../base/common/cancellation.js';
+import { Event } from '../../../../base/common/event.js';
 import { isEqualOrParent } from '../../../../base/common/extpath.js';
 import { parseExcludeExpression } from '../../../../base/common/glob.js';
 import { Disposable } from '../../../../base/common/lifecycle.js';
 import { relativePath } from '../../../../base/common/resources.js';
 import { fuzzyContains } from '../../../../base/common/strings.js';
 import { URI } from '../../../../base/common/uri.js';
+import { FileChangesEvent, FileChangeType } from '../../../../platform/files/common/files.js';
 import { ILogService } from '../../../../platform/log/common/log.js';
 import { Progress } from '../../../../platform/progress/common/progress.js';
 import { FileSearchManager } from '../../../services/search/common/fileSearchManager.js';
@@ -188,15 +191,35 @@ export class PodRipgrepTextSearchProvider implements TextSearchProvider2 {
 	}
 }
 
+/** A folder's files, `rg --files` with a query's options, for quick open's sessions. */
+interface IFileListing {
+	readonly folder: URI;
+	readonly options: FileSearchProviderFolderOptions;
+	/** The latest list (the one before while the next is made). */
+	files: Promise<string[]>;
+	/** Files were added or deleted in the folder since that list was made. */
+	stale: boolean;
+	refreshing: boolean;
+}
+
+/** How long after the last change to a folder its listing is made again. */
+export const FILE_LISTING_REFRESH_DELAY = 1000;
+const MAX_FILE_LISTINGS = 4;
+
 /**
- * Lists the files of a folder with `rg --files` and matches them to the query's pattern. A session
- * (quick open's typing) lists each folder once and filters that list as the pattern changes.
+ * Lists the files of a folder with `rg --files` and matches them to the query's pattern. Quick open's sessions
+ * share one listing a folder, made once (a large folder's takes seconds in the pod) and made again in the background
+ * once files were added or deleted there (`onDidFilesChange`); a query of its own (an extension's `findFiles`)
+ * lists the folder for itself.
  */
-export class PodRipgrepFileSearchProvider implements FileSearchProvider2 {
+export class PodRipgrepFileSearchProvider extends Disposable implements FileSearchProvider2 {
 
-	private readonly sessions = new WeakMap<object, Map<string, Promise<string[]>>>();
+	private readonly listings = new Map<string, IFileListing>();
+	private readonly refresh = this._register(new RunOnceScheduler(() => this.refreshStale(), FILE_LISTING_REFRESH_DELAY));
 
-	constructor(private readonly rg: PodRipgrep) { }
+	constructor(private readonly rg: PodRipgrep) {
+		super();
+	}
 
 	async provideFileSearchResults(pattern: string, options: FileSearchProviderOptions, token: CancellationToken): Promise<URI[]> {
 		const lists = await Promise.all(options.folderOptions.map(async folderOptions => {
@@ -219,26 +242,62 @@ export class PodRipgrepFileSearchProvider implements FileSearchProvider2 {
 	}
 
 	private listFiles(folderOptions: FileSearchProviderFolderOptions, session: unknown, token: CancellationToken): Promise<string[]> {
+		if (!session || typeof session !== 'object') {
+			return this.runListing(folderOptions, token);
+		}
 		const key = JSON.stringify([folderOptions.folder.toString(), folderOptions.includes, folderOptions.excludes, folderOptions.followSymlinks, folderOptions.useIgnoreFiles]);
-		let cache: Map<string, Promise<string[]>> | undefined;
-		if (session && typeof session === 'object') {
-			cache = this.sessions.get(session);
-			if (!cache) {
-				cache = new Map();
-				this.sessions.set(session, cache);
+		const existing = this.listings.get(key);
+		if (existing) {
+			return existing.files;
+		}
+		// A listing outlives the query that started it: it is not cancelled with it.
+		const listing: IFileListing = { folder: folderOptions.folder, options: folderOptions, files: this.runListing(folderOptions, CancellationToken.None), stale: false, refreshing: false };
+		listing.files.catch(() => {
+			if (this.listings.get(key) === listing) {
+				this.listings.delete(key);
 			}
-			const cached = cache.get(key);
-			if (cached) {
-				return cached;
+		});
+		this.listings.set(key, listing);
+		for (const oldest of this.listings.keys()) {
+			if (this.listings.size <= MAX_FILE_LISTINGS) {
+				break;
+			}
+			this.listings.delete(oldest);
+		}
+		return listing.files;
+	}
+
+	/** The workbench's file changes: the listings of the folders where files came or went are made again. */
+	onDidFilesChange(e: FileChangesEvent): void {
+		let stale = false;
+		for (const listing of this.listings.values()) {
+			if (e.affects(listing.folder, FileChangeType.ADDED, FileChangeType.DELETED)) {
+				listing.stale = stale = true;
 			}
 		}
-		// A cached listing outlives the query that started it: only a query without a session cancels it.
-		const list = this.runListing(folderOptions, cache ? CancellationToken.None : token);
-		if (cache) {
-			cache.set(key, list);
-			list.catch(() => cache.delete(key));
+		if (stale) {
+			this.refresh.schedule();
 		}
-		return list;
+	}
+
+	private refreshStale(): void {
+		for (const listing of this.listings.values()) {
+			if (!listing.stale || listing.refreshing) {
+				continue;
+			}
+			listing.stale = false;
+			listing.refreshing = true;
+			this.runListing(listing.options, CancellationToken.None).then(files => {
+				listing.files = Promise.resolve(files);
+			}, () => {
+				listing.stale = true;
+			}).finally(() => {
+				listing.refreshing = false;
+				if (listing.stale && !this._store.isDisposed) {
+					this.refresh.schedule();
+				}
+			});
+		}
 	}
 
 	private async runListing(folderOptions: FileSearchProviderFolderOptions, token: CancellationToken): Promise<string[]> {
@@ -304,10 +363,12 @@ export class WebPodSearchResultProvider extends Disposable implements ISearchRes
 	constructor(
 		private readonly pod: Promise<IWebPod>,
 		rg: PodRipgrep,
+		onDidFilesChange: Event<FileChangesEvent>,
 	) {
 		super();
 		this.textProvider = new PodRipgrepTextSearchProvider(rg);
-		this.fileProvider = new PodRipgrepFileSearchProvider(rg);
+		this.fileProvider = this._register(new PodRipgrepFileSearchProvider(rg));
+		this._register(onDidFilesChange(e => this.fileProvider.onDidFilesChange(e)));
 	}
 
 	async getAIName(): Promise<string | undefined> {
