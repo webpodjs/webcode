@@ -109,6 +109,23 @@ suite('WebPod terminals', () => {
 		assert.deepStrictEqual(await pty.start(), { message: 'The pod did not start: no engine' });
 	});
 
+	test('the base environment is the image\'s, under the embedder\'s, read once', async () => {
+		pod.onSpawn = s => {
+			if (s.command === 'env') {
+				s.write('PATH=/usr/local/bin:/usr/bin:/bin\0LANG=POSIX\0X=a=b\nc\0');
+				s.exit(0);
+			}
+		};
+		const expected = { PATH: '/usr/local/bin:/usr/bin:/bin', LANG: 'C.UTF-8', X: 'a=b\nc' };
+		assert.deepStrictEqual(await backend.getEnvironment(), expected);
+		assert.deepStrictEqual(await backend.getShellEnvironment(), expected);
+		assert.deepStrictEqual(pod.spawns.map(s => [s.command, s.args]), [['env', ['-0']]]);
+
+		pod.onSpawn = s => s.exit(127);
+		const without = store.add(new WebPodTerminalBackend('webpod+test', Promise.resolve(pod), options()));
+		assert.deepStrictEqual(await without.getEnvironment(), { LANG: 'C.UTF-8' });
+	});
+
 	test('profiles: the configured ones and the pod shell, one default', async () => {
 		assert.deepStrictEqual((await backend.getProfiles({ bash: { path: '/bin/bash' }, broken: null }, undefined)).map(p => [p.profileName, p.path, p.isDefault]), [
 			['bash', '/bin/bash', false],

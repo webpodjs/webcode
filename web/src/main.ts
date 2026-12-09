@@ -132,6 +132,9 @@ async function main(): Promise<void> {
 			"chat.useHooks": false,
 			"chat.useClaudeHooks": false,
 			"github.copilot.chat.codeGeneration.useInstructionFiles": false,
+			// The pod's shell profile (a login shell: /etc/profile and /etc/profile.d). Without a default, a browser on
+			// another OS than the pod's (macOS, Windows, iOS) gets a generated profile of the shell alone, without -l.
+			"terminal.integrated.defaultProfile.linux": "sh",
 			...(trustRequired ? { "security.workspace.trust.startupPrompt": "never" } : {}),
 			...phoneConfigurationDefaults(),
 			...extensions.configurationDefaults,

@@ -115,6 +115,23 @@ The test writes `smoke-results.json` to the current folder. It holds the result 
 
 CI runs it in Chromium and in WebKit. `test/e2e/trend.mjs` compares each run's timings with the median of the last 10 passing runs of `develop` (`--history`, kept in the Actions cache; runs of `develop` add theirs with `--append`). It writes the comparison table to the job summary and flags a mark that is 25 % and 300 ms over that median.
 
+## Large repository check
+
+`test/e2e/bigrepo.mjs` times WebCode on a large repository, in Chromium. It clones the repository into a pod with `?repo=` (by default `github.com/microsoft/TypeScript`, about 70,000 files), then measures:
+
+- the Explorer of its folder on two loads;
+- Quick Open: a first query, another in the same session, a new session;
+- text searches: a rare word, which reads every file, and a common one;
+- git status: the pod's git, and the git extension's refresh;
+- the page while 20,000 files are written into the folder, four in five in `node_modules` (or while `--install <command>` runs in it): its timers' lag, its long tasks, the file events the pod sends;
+- the page's memory: the JS heap, `performance.measureUserAgentSpecificMemory()`, the browser's processes.
+
+```sh
+node test/e2e/bigrepo.mjs   # --repo <host/owner/name>, --queries <file names>, --text <words>, --install <command>, --profile <dir>, --ca <pem>, --out <file>
+```
+
+It writes `bigrepo-results.json` and, in CI, a table in the job summary. `--profile` keeps the browser's profile, and with it the pod and the clone, for the next run. CI runs it after the other checks, without failing the job (the clone comes from GitHub); compare its timings from run to run.
+
 ## Moving to another VS Code release
 
 ```sh

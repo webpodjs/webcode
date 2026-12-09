@@ -3,6 +3,7 @@
  *  Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { RunOnceScheduler } from '../../../../base/common/async.js';
 import { CancellationToken } from '../../../../base/common/cancellation.js';
 import { Emitter, Event } from '../../../../base/common/event.js';
 import { parse, ParsedPattern } from '../../../../base/common/glob.js';
@@ -45,6 +46,34 @@ function toFileType(type: WebPodFileType): FileType {
 
 function isNotFound(error: unknown): boolean {
 	return (error as { code?: unknown } | undefined)?.code === 'ENOENT';
+}
+
+/**
+ * How long a watcher gathers the pod's file events before it reports them: the pod sends them one at a time (two for
+ * a new file, its create and its write), an install tens of thousands.
+ */
+export const WATCH_EVENTS_DELAY = 50;
+
+/**
+ * One change a path for changes in a row, by exact path (the pod's are case-sensitive): created and deleted is
+ * nothing, deleted and created is a change, created and changed stays created; otherwise the later one.
+ */
+export function coalesceFileChanges(changes: readonly IFileChange[]): IFileChange[] {
+	const byPath = new Map<string, IFileChange>();
+	for (const change of changes) {
+		const key = change.resource.path;
+		const previous = byPath.get(key);
+		if (!previous) {
+			byPath.set(key, change);
+		} else if (previous.type === FileChangeType.ADDED && change.type === FileChangeType.DELETED) {
+			byPath.delete(key);
+		} else if (previous.type === FileChangeType.DELETED && change.type === FileChangeType.ADDED) {
+			byPath.set(key, { ...change, type: FileChangeType.UPDATED });
+		} else if (!(previous.type === FileChangeType.ADDED && change.type === FileChangeType.UPDATED)) {
+			byPath.set(key, change);
+		}
+	}
+	return [...byPath.values()];
 }
 
 interface IWatchRequest {
@@ -315,9 +344,21 @@ export class WebPodFileSystemProvider extends Disposable implements IFileSystemP
 		};
 		let disposed = false;
 		let watcher: { close(): Promise<void> } | undefined;
+		const pending: IFileChange[] = [];
+		const report = new RunOnceScheduler(() => {
+			const changes = coalesceFileChanges(pending.splice(0));
+			if (changes.length) {
+				this._onDidChangeFile.fire(changes);
+			}
+		}, WATCH_EVENTS_DELAY);
 		(async () => {
 			const fs = await this.fs(request.path);
-			const w = await fs.watch(request.path, events => this.onWatchEvents(request, events), { recursive: request.recursive });
+			const w = await fs.watch(request.path, events => {
+				pending.push(...this.toFileChanges(request, events));
+				if (pending.length && !report.isScheduled()) {
+					report.schedule();
+				}
+			}, { recursive: request.recursive });
 			if (disposed) {
 				await w.close();
 			} else {
@@ -330,12 +371,13 @@ export class WebPodFileSystemProvider extends Disposable implements IFileSystemP
 		});
 		return toDisposable(() => {
 			disposed = true;
+			report.dispose();
 			watcher?.close().catch(() => { });
 			watcher = undefined;
 		});
 	}
 
-	private onWatchEvents(request: IWatchRequest, events: IWebPodFsEvent[]): void {
+	private toFileChanges(request: IWatchRequest, events: IWebPodFsEvent[]): IFileChange[] {
 		const changes: IFileChange[] = [];
 		for (const event of events) {
 			const relative = posix.relative(request.path, event.path);
@@ -358,9 +400,7 @@ export class WebPodFileSystemProvider extends Disposable implements IFileSystemP
 			}
 			changes.push({ type, resource: this.toUri(event.path), cId: request.correlationId });
 		}
-		if (changes.length) {
-			this._onDidChangeFile.fire(changes);
-		}
+		return changes;
 	}
 }
 

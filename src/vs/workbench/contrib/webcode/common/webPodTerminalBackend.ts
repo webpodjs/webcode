@@ -33,6 +33,7 @@ export class WebPodTerminalBackend extends Disposable implements ITerminalBacken
 	readonly onDidRequestDetach: Event<{ requestId: number; workspaceId: string; instanceId: number }> = Event.None;
 
 	private nextId = 1;
+	private imageEnv: Promise<Record<string, string>> | undefined;
 
 	constructor(
 		readonly remoteAuthority: string,
@@ -97,8 +98,17 @@ export class WebPodTerminalBackend extends Disposable implements ITerminalBacken
 	}
 
 	async getWslPath(original: string): Promise<string> { return original; }
-	async getEnvironment(): Promise<IProcessEnvironment> { return { ...this.options.env }; }
-	async getShellEnvironment(): Promise<IProcessEnvironment | undefined> { return { ...this.options.env }; }
+	/**
+	 * The terminals' base environment: the image's, under the embedder's. Extensions' environment changes
+	 * (a PATH entry before the others) apply to it; without the image's PATH, PATH would be the extension's entry alone.
+	 */
+	async getEnvironment(): Promise<IProcessEnvironment> { return { ...await this.imageEnvironment(), ...this.options.env }; }
+	async getShellEnvironment(): Promise<IProcessEnvironment | undefined> { return this.getEnvironment(); }
+
+	private imageEnvironment(): Promise<Record<string, string>> {
+		this.imageEnv ??= this.pod.then(readEnvironment).catch(() => ({}));
+		return this.imageEnv;
+	}
 	async setTerminalLayoutInfo(_layoutInfo?: ITerminalsLayoutInfoById): Promise<void> { }
 	async updateTitle(_id: number, _title: string, _titleSource: TitleEventSource): Promise<void> { }
 	async updateIcon(_id: number, _userInitiated: boolean, _icon: TerminalIcon, _color?: string): Promise<void> { }
@@ -112,6 +122,33 @@ export class WebPodTerminalBackend extends Disposable implements ITerminalBacken
 	async installAutoReply(): Promise<void> { }
 	async uninstallAllAutoReplies(): Promise<void> { }
 	restartPtyHost(): void { }
+}
+
+/** The environment a process of the pod starts with (`env -0`). */
+async function readEnvironment(pod: IWebPod): Promise<Record<string, string>> {
+	const proc = pod.spawn('env', ['-0']);
+	const decoder = new TextDecoder();
+	const reader = proc.stdout.getReader();
+	let text = '';
+	for (; ;) {
+		const { value, done } = await reader.read();
+		if (done) {
+			break;
+		}
+		text += decoder.decode(value, { stream: true });
+	}
+	text += decoder.decode();
+	const env: Record<string, string> = {};
+	if ((await proc.exit).code !== 0) {
+		return env;
+	}
+	for (const entry of text.split('\0')) {
+		const eq = entry.indexOf('=');
+		if (eq > 0) {
+			env[entry.slice(0, eq)] = entry.slice(eq + 1);
+		}
+	}
+	return env;
 }
 
 function toGuestPath(cwd: IShellLaunchConfig['cwd']): string | undefined {
