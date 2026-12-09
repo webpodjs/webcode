@@ -11,7 +11,7 @@ import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/tes
 import { FileChangeType, FilePermission, FileSystemProviderErrorCode, FileType, IFileChange, toFileSystemProviderErrorCode } from '../../../../../platform/files/common/files.js';
 import { FileService } from '../../../../../platform/files/common/fileService.js';
 import { NullLogService } from '../../../../../platform/log/common/log.js';
-import { registerWebPodFileSystemProvider, WebPodFileSystemProvider } from '../../common/webPodFileSystemProvider.js';
+import { coalesceFileChanges, registerWebPodFileSystemProvider, WATCH_EVENTS_DELAY, WebPodFileSystemProvider } from '../../common/webPodFileSystemProvider.js';
 import { FakeWebPod } from './fakeWebPod.js';
 
 suite('WebPodFileSystemProvider', () => {
@@ -31,6 +31,9 @@ suite('WebPodFileSystemProvider', () => {
 		}
 		assert.fail('expected an error');
 	}
+
+	/** Until the watchers have reported what they gathered. */
+	const reported = () => new Promise(r => setTimeout(r, WATCH_EVENTS_DELAY + 20));
 
 	setup(() => {
 		pod = new FakeWebPod();
@@ -144,12 +147,15 @@ suite('WebPodFileSystemProvider', () => {
 		await pod.fs.writeFile('/workspace/node_modules/x.js', '');
 		await pod.fs.rm('/workspace/run.sh');
 		pod.fs.emit('overflow', '/workspace/src');
+		assert.strictEqual(changes.length, 0, 'gathered first');
+		await reported();
 
+		// Each watcher's changes in one event, in order.
 		assert.deepStrictEqual(changes.map(c => [c.type, c.resource.path, c.cId]), [
 			[FileChangeType.UPDATED, '/workspace/src/a.ts', 7],
-			[FileChangeType.UPDATED, '/workspace/src/a.ts', undefined],
 			[FileChangeType.DELETED, '/workspace/run.sh', 7],
 			[FileChangeType.UPDATED, '/workspace/src', 7],
+			[FileChangeType.UPDATED, '/workspace/src/a.ts', undefined],
 			[FileChangeType.UPDATED, '/workspace/src', undefined],
 		]);
 		assert.strictEqual(changes[0].resource.authority, authority);
@@ -166,8 +172,43 @@ suite('WebPodFileSystemProvider', () => {
 		await new Promise(r => setTimeout(r, 0));
 		await pod.fs.writeFile('/workspace/src/a.ts', 'changed');
 		await pod.fs.writeFile('/workspace/notes.md', '');
+		await reported();
 		assert.deepStrictEqual(changes.map(c => c.resource.path), ['/workspace/src/a.ts']);
 		watch.dispose();
+	});
+
+	test('watch: a burst of the pod\'s events is one change a path, in one event', async () => {
+		const events: IFileChange[][] = [];
+		store.add(provider.onDidChangeFile(e => events.push([...e])));
+		const watch = provider.watch(uri('/workspace'), { recursive: true, excludes: [] });
+		await new Promise(r => setTimeout(r, 0));
+		for (let i = 0; i < 500; i++) {
+			// A new file: its create, then its write.
+			pod.fs.emit('create', '/workspace/out/f' + i + '.js');
+			pod.fs.emit('modify', '/workspace/out/f' + i + '.js');
+		}
+		pod.fs.emit('create', '/workspace/tmp.txt');
+		pod.fs.emit('delete', '/workspace/tmp.txt');
+		pod.fs.emit('delete', '/workspace/run.sh');
+		pod.fs.emit('create', '/workspace/run.sh');
+		await reported();
+		assert.strictEqual(events.length, 1);
+		assert.strictEqual(events[0].length, 501);
+		assert.ok(events[0].slice(0, 500).every(c => c.type === FileChangeType.ADDED));
+		assert.deepStrictEqual([events[0][500].type, events[0][500].resource.path], [FileChangeType.UPDATED, '/workspace/run.sh']);
+		watch.dispose();
+	});
+
+	test('coalesceFileChanges: by exact path', () => {
+		const change = (type: FileChangeType, path: string): IFileChange => ({ type, resource: uri(path) });
+		assert.deepStrictEqual(coalesceFileChanges([
+			change(FileChangeType.ADDED, '/a'), change(FileChangeType.UPDATED, '/a'),
+			change(FileChangeType.UPDATED, '/b'), change(FileChangeType.DELETED, '/b'),
+			change(FileChangeType.ADDED, '/c'), change(FileChangeType.DELETED, '/c'),
+			change(FileChangeType.ADDED, '/D'), change(FileChangeType.ADDED, '/d'),
+		]).map(c => [c.type, c.resource.path]), [
+			[FileChangeType.ADDED, '/a'], [FileChangeType.DELETED, '/b'], [FileChangeType.ADDED, '/D'], [FileChangeType.ADDED, '/d'],
+		]);
 	});
 
 	test('the file service reports the changes of a watched folder', async () => {
@@ -178,6 +219,7 @@ suite('WebPodFileSystemProvider', () => {
 		store.add(fileService.watch(uri('/workspace'), { recursive: true, excludes: ['.git/objects/**', '*/.git/objects/**'] }));
 		await new Promise(r => setTimeout(r, 10));
 		await pod.fs.writeFile('/workspace/new.txt', 'x');
+		await reported();
 		assert.deepStrictEqual(added, ['/workspace/new.txt']);
 	});
 
