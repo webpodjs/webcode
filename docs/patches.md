@@ -34,3 +34,4 @@ Rules:
 | `simple-browser-restored-preview` | a Simple Browser restored with the window asks WebCode (`webcode.currentPreviewUrl`) for the address now of a preview it had: a forwarded port's preview has another address in the next load ([browser.md](browser.md), "Previews") |
 | `port-forward-errors` | an automatic port forward that fails says why (an error notification with Retry) and leaves a row in the Ports view ("Not forwarded: <reason>") whose Forward Port tries again; upstream drops it silently |
 | `webcode-version` | the About dialog shows WebCode's version (product.json's `webcodeVersion`) with VS Code's; `productService.version` stays VS Code's |
+| `ctrl-keys-under-ime` | a Ctrl chord with a printable key that iPadOS with a CJK input method reports as keyCode 229 without a composition (Ctrl+`) is its physical key (`code`), not the input method's; other 229s are unchanged |
