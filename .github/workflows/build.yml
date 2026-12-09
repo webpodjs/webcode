@@ -100,18 +100,16 @@ jobs:
           npm ci --prefix test/e2e
           npx --prefix test/e2e playwright install --with-deps chromium webkit
 
-      # Not failing the job for now: the web worker extension host sometimes does not start on a reload (the check
-      # then times out). The failed checks show as warnings and at the top of the job summary. Back to failing the job
-      # once that is fixed.
       - name: Smoke test
         working-directory: test/e2e
-        continue-on-error: true
         timeout-minutes: 15
         # The browser's own log (its start, crashes) with the test's.
         env:
           DEBUG: pw:browser
         run: node smoke.mjs --out smoke-results.json --total 600
 
+      # WebKit: not failing the job yet (one run of develop out of three missed the Node extension's activation);
+      # failed checks are warnings and stand at the top of the job summary.
       - name: Smoke test (WebKit)
         working-directory: test/e2e
         continue-on-error: true
