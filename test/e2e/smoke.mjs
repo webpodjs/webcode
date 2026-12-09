@@ -16,7 +16,8 @@
 // the test installs a probe extension with a Node entry only into the pod and adds files to the workspace.
 // Checks, on the warm load: the explorer lists /workspace, the remote connection is up, the Node extension
 // host is not started before a Node extension needs it and starts when one does, a terminal runs a command,
-// search finds a file's text. Then a third load, with ?repo=: the repository's folder opens in Restricted Mode and
+// search finds a file's text, a Node program stops on a debugger statement, still stops 30 s later (WebPod closes
+// idle connections between host processes and the guest) and runs on to its end. Then a third load, with ?repo=: the repository's folder opens in Restricted Mode and
 // the clone's files come into the explorer. Timings are milliseconds from the navigation's start, in the page.
 import { spawn } from "node:child_process";
 import { createHash, X509Certificate } from "node:crypto";
@@ -124,6 +125,8 @@ async function setUp(page) {
     await pod.fs.writeFile("/workspace/.vscode/settings.json", JSON.stringify({ "terminal.integrated.gpuAcceleration": "off", "workbench.startupEditor": "none" }));
     await pod.fs.writeFile("/workspace/probe.ini", "[smoke]\nkey = value\n");
     await pod.fs.writeFile("/workspace/search-me.txt", "a line\nthe needle-5c1d is here\nanother line\n");
+    await pod.fs.writeFile("/workspace/debug-me.js", "const answer = 41 + 1;\ndebugger;\nconsole.log('debugged-' + answer);\n");
+    await pod.fs.writeFile("/workspace/.vscode/launch.json", JSON.stringify({ version: "0.2.0", configurations: [{ type: "node", request: "launch", name: "debug-me", program: "${workspaceFolder}/debug-me.js" }] }));
   }, { dir: PROBE_DIR, files: PROBE });
 }
 
@@ -159,6 +162,26 @@ async function checkSearch(page) {
     const rows = [...document.querySelectorAll(".search-view .results .monaco-list-row")].map((r) => r.textContent);
     return rows.some((t) => t.includes("search-me.txt")) && rows.length;
   }, 60000);
+}
+
+// F5 on debug-me.js (launch.json's debug-me): js-debug in the Node extension host, the program in the guest (docs/debugging.md).
+const DEBUG_HOLD_MS = 30000;
+
+async function checkDebug(page) {
+  // Not awaited in the page: the start command's promise lasts as long as the session starts.
+  const command = (id) => page.evaluate((id) => { void globalThis.webcodeWorkbench.commands.executeCommand(id); }, id);
+  // The editor's line of the top stack frame (the Run and Debug view need not be the one shown).
+  const pausedOnDebugger = () => !!document.querySelector(".monaco-editor .debug-top-stack-frame-line");
+  let t = Date.now();
+  await command("workbench.action.debug.start");
+  await waitFor(page, "the stop on the debugger statement", pausedOnDebugger, 120000);
+  const pausedMs = Date.now() - t;
+  await sleep(DEBUG_HOLD_MS);
+  if (!(await page.evaluate(pausedOnDebugger))) throw new Error("the session did not stay paused for " + DEBUG_HOLD_MS + " ms");
+  t = Date.now();
+  await command("workbench.action.debug.continue");
+  await waitFor(page, "the program's output after Continue", () => /debugged-42/.test(document.querySelector(".repl")?.textContent ?? ""), 60000);
+  return { pausedMs, continuedMs: Date.now() - t };
 }
 
 // ?repo= of a small public repository (through the preview's /_git): the page opens its folder (?folder=), the
@@ -242,6 +265,7 @@ async function main() {
   });
   await step("terminal", () => checkTerminal(page));
   await step("search", () => checkSearch(page));
+  await step("debug", () => checkDebug(page));
   await step("openFromUrl", () => checkOpenFromUrl(page));
   await finish();
 
