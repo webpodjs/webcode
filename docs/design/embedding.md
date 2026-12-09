@@ -1,6 +1,6 @@
 # Embedding WebCode (design draft)
 
-Status: a proposal, not implemented. It describes how another site could put WebCode on its pages: an `<iframe>` with URL parameters, a small JavaScript SDK over `postMessage`, and what the browser's isolation and storage rules allow.
+Status: accepted; built in phases ("Phases", below). It describes how another site could put WebCode on its pages: an `<iframe>` with URL parameters, a small JavaScript SDK over `postMessage`, and what the browser's isolation and storage rules allow.
 
 ## Goals
 
@@ -113,6 +113,14 @@ When the iframe cannot be isolated, or the site prefers it, `open(project)` open
 - **StackBlitz SDK**: `embedProject(element, project, options)`, `embedGithubProject`, `openProject` (a new tab, the files posted as a form); options `openFile`, `view`, `theme`, `hideExplorer`, `clickToLoad`, `terminalHeight`; a VM with `applyFsDiff`, `getFsSnapshot`, `editor.openFile`, `preview.getUrl`. Its WebContainers need cross-origin isolation as WebPod does; the click-to-load and the view options map almost one to one onto the parameters above.
 - **CodeSandbox**: iframe URL parameters (`view`, `module`, `hidenavigation`, `theme`, `runonclick`), a "define" API that creates a sandbox from posted files on its servers, and Sandpack, an in-page bundler for front-end snippets without a VM.
 - **vscode.dev**: no embedding API; projects by URL (`vscode.dev/github/owner/repo`). Upstream's own embedding is self-hosting the workbench with `IWorkbenchConstructionOptions` (as WebCode does), and the `vscode-coi` parameter for isolated frames.
+
+## Phases
+
+**1. The iframe** (first): `/embed/` and its URL parameters (section 1), the embed profile (no sign-in, Workspace Trust on, the gallery off, `/embed/` the only frameable page, `frame-ancestors 'none'` on the others), click to start, a pod id of its own per embed (`embed-<random>`, unless `pod` names one), and the isolation check: in an isolated parent with `allow="cross-origin-isolated"` the embed runs; otherwise it shows the placeholder with "Open in WebCode", which opens the same project in a tab (`repo`, `template`: by URL only). `/embed/` sends `Document-Isolation-Policy`; that case is on once WebPod's execution origin is isolated in it too (an open question below), until then it falls back to the placeholder. No SDK yet: a site writes the iframe itself.
+
+**2. The SDK** (section 2): the package, `embed()`, the MessagePort channel and `web/src/embed.ts` (`vm.fs`, `vm.run`, `vm.onPreview`, `vm.diagnostics`, `vm.editor`), projects from `files`, `open()` and the handoff page (section 3).
+
+**3. With WebPod 0.5**: temporary pods (no persistence, removed by `destroy()` with `Pod.deleteStorage`), the Document-Isolation-Policy case for any site in Chromium, one running embed a page (measured), `pod` partitions listed and cleared.
 
 ## Open questions
 
