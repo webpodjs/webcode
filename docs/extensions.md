@@ -28,10 +28,11 @@ format (`extensions.json`, one folder an extension), so that the server and its 
 extensions, and the server need not be running:
 
 - `PodExtensionManagementService` (`src/vs/workbench/services/webcode/browser/`) is the remote extension management
-  server: it downloads the VSIX from the gallery (through `/_gallery`), unpacks it in the page (the platform's
-  `DecompressionStream`), writes it through the file service (the pod's file system) into a temporary folder renamed
-  into place, and lists it in `extensions.json` (upstream's profile scanner). Uninstalling removes the entry and the
-  folder.
+  server: it downloads the VSIX from the gallery (through `/_gallery`), writes it into the pod and unpacks it there
+  with a host node process (one write and one process, instead of a round trip to the pod a file), into a temporary
+  folder renamed into place, and lists it in `extensions.json` (upstream's profile scanner). Without host processes,
+  it unpacks the VSIX in the page (the platform's `DecompressionStream`) and writes it file by file through the file
+  service. Executables keep their mode either way. Uninstalling removes the entry and the folder.
 - `WebCodeRemoteExtensionsScannerService` lists the remote extensions for the window from the same folder, and the
   server's built-in extensions from `builtin-extensions.json` (made with the server's package, checked against the
   workbench's commit). The window waits for that list before it is restored, so it must not wait for the server.
@@ -108,8 +109,8 @@ written by hand, from the report.
 | `Codeium.windsurfPyright` | main | host | Node only |  |  |
 | `Continue.continue` | main | host | Node only | Bundled native binaries run in the guest (emulated): bin/napi-v3/linux/x64/libonnxruntime.so.1.14.0, out/node_modules/@vscode/ripgrep/bin/rg; Native Node modules have no host-mode build: bin/napi-v3/linux/x64/onnxruntime_binding.node, out/build/Release/node_sqlite3.node, out/crypt32-x64-DGNGT7PC.node |  |
 | `cweijan.vscode-office` | browser, main | web | Browser entry point |  |  |
-| `Dart-Code.dart-code` | main | host | Node only | Debug adapters and debuggees that are native run in the guest (emulated); Installing takes over 3 minutes (written file by file to the pod's home) |  |
-| `Dart-Code.flutter` | main | host | Node only | Installing takes over 3 minutes (written file by file to the pod's home) |  |
+| `Dart-Code.dart-code` | main | host | Node only | Debug adapters and debuggees that are native run in the guest (emulated) |  |
+| `Dart-Code.flutter` | main | host | Node only |  |  |
 | `DavidAnson.vscode-markdownlint` | browser, main | web | Browser entry point |  |  |
 | `dbaeumer.vscode-eslint` | main | host | Node only; ESLint runs in the Node extension host |  |  |
 | `detachhead.basedpyright` | main | host | Node only |  |  |
@@ -132,7 +133,7 @@ written by hand, from the report.
 | `highagency.pencildev` | main | host | Node only | Bundled native binaries run in the guest (emulated): out/mcp-server-linux-x64, out/mcp-server-linux-arm64 |  |
 | `jlcodes.antigravity-cockpit` | main | host | Node only |  |  |
 | `jmxgrog.vscode-nuget-package-manager` | main | host | Node only |  |  |
-| `kilocode.kilo-code` | main | host | Node only | Installing takes over 3 minutes (a large package, written file by file to the pod's home) |  |
+| `kilocode.kilo-code` | main | host | Node only | A large package (150 MB, 585 MB unpacked): installing takes about a minute |  |
 | `llvm-vs-code-extensions.vscode-clangd` | main | host | Node only; downloads or runs a clangd binary | A native clangd runs in the guest (emulated); Downloading clangd from GitHub releases fails from the browser (no CORS) | clangd.path set to a WebAssembly clangd launcher |
 | `magicstack.MagicPython` | none | web | Declarative (no code) | Installing fails: Cannot read properties of null (reading 'replace') (to investigate) |  |
 | `mechatroner.rainbow-csv` | browser, main | web | Browser entry point |  |  |
@@ -144,8 +145,8 @@ written by hand, from the report.
 | `MS-CEINTL.vscode-language-pack-zh-hans` | none | web | Declarative (no code) |  |  |
 | `ms-dotnettools.vscode-dotnet-runtime` | main | host | Node only |  |  |
 | `ms-python.black-formatter` | main | host | Node only |  |  |
-| `ms-python.debugpy` | main | host | Node only | Debug adapters and debuggees that are native run in the guest (emulated); Installing takes over 3 minutes: thousands of files written one by one to the pod's home |  |
-| `ms-python.python` | browser, main | host | The web build only offers basic language features | Python interpreters run in the guest (emulated); The environment locator (python-env-tools) is a native binary that runs in the guest; Installing takes over 3 minutes: thousands of files written one by one to the pod's home, each a round trip to the guest | astral-sh.ty or a WebAssembly build of ty for type checking; charliermarsh.ruff with a WebAssembly ruff |
+| `ms-python.debugpy` | main | host | Node only | Debug adapters and debuggees that are native run in the guest (emulated) |  |
+| `ms-python.python` | browser, main | host | The web build only offers basic language features | Python interpreters run in the guest (emulated); The environment locator (python-env-tools) is a native binary that runs in the guest | astral-sh.ty or a WebAssembly build of ty for type checking; charliermarsh.ruff with a WebAssembly ruff |
 | `ms-python.vscode-python-envs` | main | host | Node only |  |  |
 | `ms-toolsai.jupyter` | browser, main | web | Browser entry point | The web build connects to remote Jupyter servers only; local kernels need Python and ZeroMQ (native) in the guest |  |
 | `ms-toolsai.jupyter-keymap` | none | web | Declarative (no code) |  |  |
@@ -158,7 +159,7 @@ written by hand, from the report.
 | `ms-vscode.live-server` | main | host | Node only |  |  |
 | `ms-vscode.powershell` | main | host | Node only | Debug adapters and debuggees that are native run in the guest (emulated) |  |
 | `ms-vscode.vscode-js-profile-table` | browser, main | web | Browser entry point |  |  |
-| `openai.chatgpt` | main | host | Node only | Installing takes over 3 minutes (a large package, written file by file to the pod's home) |  |
+| `openai.chatgpt` | main | host | Node only | A very large package (356 MB, 13,519 files, 1 GB unpacked): installing takes minutes |  |
 | `openai.codex-audio` | main | host | Node only | Native Node modules have no host-mode build: vendor/pvrecorder/lib/linux/x86_64/pv_recorder.node |  |
 | `PKief.material-icon-theme` | browser, main | web | Browser entry point |  |  |
 | `posit.publisher` | main | host | Node only |  |  |

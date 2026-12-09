@@ -14,6 +14,7 @@ import { ILocalExtension, Metadata } from '../../../../platform/extensionManagem
 import { areSameExtensions, getExtensionId, getGalleryExtensionId } from '../../../../platform/extensionManagement/common/extensionManagementUtil.js';
 import { localizeManifest } from '../../../../platform/extensionManagement/common/extensionNls.js';
 import { AbstractExtensionsProfileScannerService } from '../../../../platform/extensionManagement/common/extensionsProfileScannerService.js';
+import { IScannedExtensionManifest, ManifestMetadata } from '../../../../platform/extensionManagement/common/extensionsScannerService.js';
 import { ExtensionIdentifier, ExtensionType, IExtensionDescription, IExtensionManifest, TargetPlatform } from '../../../../platform/extensions/common/extensions.js';
 import { IFileService } from '../../../../platform/files/common/files.js';
 import { ILogService } from '../../../../platform/log/common/log.js';
@@ -56,6 +57,37 @@ export interface IPodExtension {
 }
 
 class PodExtensionsProfileScanner extends AbstractExtensionsProfileScannerService { }
+
+/**
+ * Unpacks extension/ of a VSIX (argv[1]) into a folder (argv[2]) with node's zlib, keeping the Unix modes, refusing
+ * paths out of the folder, making each folder once (each call is a round trip to the pod's file system); prints the
+ * files' size. Stored and deflated entries, no ZIP64 (as readZip).
+ */
+const UNPACK_SCRIPT = [
+	`const fs = require('fs'), path = require('path'), zlib = require('zlib');`,
+	`const [file, dir] = process.argv.slice(1), b = fs.readFileSync(file);`,
+	`let e = b.length - 22; while (e >= 0 && b.readUInt32LE(e) !== 0x06054b50) e--;`,
+	`if (e < 0) throw new Error('not a zip archive');`,
+	`let p = b.readUInt32LE(e + 16), size = 0; const n = b.readUInt16LE(e + 10), root = path.resolve(dir), made = new Set();`,
+	`for (let i = 0; i < n; i++) {`,
+	`  if (b.readUInt32LE(p) !== 0x02014b50) throw new Error('corrupt central directory');`,
+	`  const madeBy = b.readUInt16LE(p + 4) >> 8, method = b.readUInt16LE(p + 10), csize = b.readUInt32LE(p + 20), nl = b.readUInt16LE(p + 28);`,
+	`  const xl = b.readUInt16LE(p + 30), cl = b.readUInt16LE(p + 32), attrs = b.readUInt32LE(p + 38), off = b.readUInt32LE(p + 42);`,
+	`  const name = b.toString('utf8', p + 46, p + 46 + nl); p += 46 + nl + xl + cl;`,
+	`  if (!name.startsWith('extension/') || name.endsWith('/')) continue;`,
+	`  const target = path.resolve(root, name.slice('extension/'.length));`,
+	`  if (!target.startsWith(root + path.sep)) continue;`,
+	`  const start = off + 30 + b.readUInt16LE(off + 26) + b.readUInt16LE(off + 28), raw = b.subarray(start, start + csize);`,
+	`  const data = method === 8 ? zlib.inflateRawSync(raw) : method === 0 ? raw : null;`,
+	`  if (!data) throw new Error('unsupported compression method ' + method + ': ' + name);`,
+	`  const mode = (madeBy === 3 || madeBy === 19) ? (attrs >>> 16) & 0o7777 : 0;`,
+	`  const parent = path.dirname(target);`,
+	`  if (!made.has(parent)) { fs.mkdirSync(parent, { recursive: true }); made.add(parent); }`,
+	`  fs.writeFileSync(target, data, mode ? { mode } : undefined);`,
+	`  size += data.length;`,
+	`}`,
+	`process.stdout.write(String(size));`,
+].join('\n');
 
 /**
  * The pod's extensions, read and written in the page through the file service (the pod's file system), in the
@@ -181,32 +213,43 @@ export class PodExtensions {
 
 		await this.fileService.createFolder(temp);
 		try {
-			let size = 0;
-			// A few files at a time: each is a round trip to the pod.
-			for (let i = 0; i < entries.length; i += 16) {
-				await Promise.all(entries.slice(i, i + 16).map(async entry => {
-					const relative = entry.path.slice('extension/'.length);
-					if (!relative || relative.split('/').some(segment => segment === '..' || segment === '')) {
-						return;
-					}
-					const content = await entry.read();
-					size += content.length;
-					const target = URI.joinPath(temp, relative);
-					if (entry.mode !== undefined && entry.mode & 0o111) {
-						// An executable (a bundled language server...): with its mode, which the file service does not
-						// write, through the pod's file system.
-						await this.fileService.createFolder(URI.joinPath(target, '..'));
-						await (await this.pod).fs.writeFile(target.path, content, { mode: entry.mode });
-					} else {
-						await this.fileService.writeFile(target, VSBuffer.wrap(content));
-					}
-				}));
+			let size = await this.unpackInPod(vsix, temp.path).catch(e => {
+				this.logService.warn('[webcode] unpacking in the pod failed, unpacking in the page', e);
+				return undefined;
+			});
+			if (size === undefined) {
+				let total = 0;
+				// A few files at a time: each is a round trip to the pod.
+				for (let i = 0; i < entries.length; i += 16) {
+					await Promise.all(entries.slice(i, i + 16).map(async entry => {
+						const relative = entry.path.slice('extension/'.length);
+						if (!relative || relative.split('/').some(segment => segment === '..' || segment === '')) {
+							return;
+						}
+						const content = await entry.read();
+						total += content.length;
+						const target = URI.joinPath(temp, relative);
+						if (entry.mode !== undefined && entry.mode & 0o111) {
+							// An executable (a bundled language server...): with its mode, which the file service does not
+							// write, through the pod's file system.
+							await this.fileService.createFolder(URI.joinPath(target, '..'));
+							await (await this.pod).fs.writeFile(target.path, content, { mode: entry.mode });
+						} else {
+							await this.fileService.writeFile(target, VSBuffer.wrap(content));
+						}
+					}));
+				}
+				size = total;
 			}
+			metadata = { ...metadata, size, installedTimestamp: metadata.installedTimestamp ?? Date.now() };
+			// As upstream's installer, the metadata in package.json too, before the folder is in place: the server takes a
+			// new folder without it for an extension another program put there, and lists it in extensions.json itself,
+			// a second writer of that file next to this one (lost entries, a file read half rewritten).
+			await this.writeManifestMetadata(temp, { installedTimestamp: metadata.installedTimestamp, targetPlatform: metadata.targetPlatform, size });
 			if (await this.fileService.exists(location)) {
 				await this.fileService.del(location, { recursive: true });
 			}
 			await this.fileService.move(temp, location, true);
-			metadata = { ...metadata, size, installedTimestamp: metadata.installedTimestamp ?? Date.now() };
 		} catch (e) {
 			await this.fileService.del(temp, { recursive: true }).catch(() => undefined);
 			throw e;
@@ -221,6 +264,36 @@ export class PodExtensions {
 			await this.deleteFolder(old.location);
 		}
 		return extension;
+	}
+
+	/**
+	 * Unpacks the VSIX's extension/ folder into `dir` with a host process of the pod: one write of the archive and one
+	 * process, instead of a round trip to the pod a file (thousands for some extensions). Resolves to the files' size.
+	 */
+	private async unpackInPod(vsix: Uint8Array, dir: string): Promise<number> {
+		const pod = await this.pod;
+		const archive = dir + '.vsix';
+		await pod.fs.writeFile(archive, vsix);
+		try {
+			// In the extensions folder: node runs on the host in the folders host processes share (the workspace, the
+			// home folder), elsewhere in the guest, emulated, slower than the page.
+			const p = pod.spawn('node', ['-e', UNPACK_SCRIPT, archive, dir], { cwd: posix.dirname(dir) });
+			if (p.runner !== 'host') {
+				await p.kill().catch(() => undefined);
+				throw new Error(`node would run in the ${p.runner ?? 'guest'}, not on the host`);
+			}
+			const [out, err, status] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exit]);
+			if (status.code !== 0) {
+				throw new Error(`unpacking exited with ${status.code ?? status.signal}: ${err.trim().slice(0, 500)}`);
+			}
+			return Number(out.trim()) || 0;
+		} finally {
+			try {
+				await pod.fs.rm(archive, { force: true });
+			} catch {
+				// a leftover archive in the extensions folder: hidden (a dot name), not listed in extensions.json
+			}
+		}
 	}
 
 	/** Removes an extension from `extensions.json` and deletes its folder. */
@@ -248,10 +321,19 @@ export class PodExtensions {
 
 	private async readManifest(location: URI): Promise<IExtensionManifest | undefined> {
 		const [manifest, nls] = await Promise.all([
-			this.readJson<IExtensionManifest>(URI.joinPath(location, 'package.json')),
+			this.readJson<IScannedExtensionManifest>(URI.joinPath(location, 'package.json')),
 			this.readJson<Record<string, string>>(URI.joinPath(location, 'package.nls.json')),
 		]);
-		return manifest?.publisher && manifest.name ? this.localize(manifest, nls) : undefined;
+		delete manifest?.__metadata;
+		return manifest?.publisher && manifest.name ? this.localize(manifest as IExtensionManifest, nls) : undefined;
+	}
+
+	/** Adds the install's metadata to an extension's package.json (`__metadata`, upstream's updateManifestMetadata). */
+	private async writeManifestMetadata(location: URI, metadata: ManifestMetadata): Promise<void> {
+		const resource = URI.joinPath(location, 'package.json');
+		const manifest: IScannedExtensionManifest = JSON.parse((await this.fileService.readFile(resource)).value.toString());
+		manifest.__metadata = { ...manifest.__metadata, ...metadata };
+		await this.fileService.writeFile(resource, VSBuffer.fromString(JSON.stringify(manifest, null, '\t')));
 	}
 
 	private localize(manifest: IExtensionManifest, nls: Record<string, string> | undefined): IExtensionManifest {
