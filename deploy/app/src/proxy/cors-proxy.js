@@ -48,6 +48,8 @@ function error(origins, origin, status, kind, message) {
  * @property {(url: URL) => number} [cacheTtl] How long the Worker's cache (Cloudflare's) may keep the target's
  *   successful responses, in seconds, for files that do not change (none by default); a 404 is kept a minute (a
  *   mirror that has not caught up yet), a server's error not at all. Node's fetch() ignores it.
+ * @property {(doFetch: typeof fetch, target: URL, init: RequestInit & { headers: Headers }) => Promise<Response>} [fetch]
+ *   How it fetches the target, when not with one fetch() (git's requests to GitHub: git.js).
  */
 
 /**
@@ -106,7 +108,8 @@ export async function handleCorsProxy(req, { mount = "/_proxy", kinds = [], orig
   try {
     // Redirects go back to the client (manual): it follows them through this proxy, which checks each one.
     const cf = kind.cacheTtl ? { cf: { cacheTtlByStatus: { "200-299": kind.cacheTtl(target), "404": 60, "500-599": 0 }, cacheEverything: true } } : {};
-    resp = await doFetch(target.href, { method: req.method, headers, body: post ? req.body : undefined, redirect: "manual", ...(post ? { duplex: "half" } : {}), ...cf });
+    const init = { method: req.method, headers, body: post ? req.body : undefined, redirect: "manual", ...(post ? { duplex: "half" } : {}), ...cf };
+    resp = await (kind.fetch ? kind.fetch(doFetch, target, init) : doFetch(target.href, init));
   } catch (e) {
     return error(origins, origin, 502, "upstream", String(e?.message ?? e));
   }
