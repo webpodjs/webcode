@@ -3,6 +3,8 @@
  *  Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import { parseRepo } from "./src/openFromUrl.ts";
 
@@ -27,4 +29,19 @@ test("not a repository", () => {
   for (const text of ["", "realworld", "github.com/sveltejs", "https://sveltejs/realworld", "owner/..", "owner/name@-x", "a b/c"]) {
     assert.equal(parseRepo(text), undefined, text);
   }
+});
+
+// The workbench's GitHub sign-in for a private repository (webcodeOpenFromUrl.ts) and the GitHub extension's, which gives
+// git its credentials afterwards, must ask for the same scopes: the provider matches sessions by their scopes exactly,
+// and another set made the first pull sign in again. Upstream's extension is in lib/vscode (node scripts/vscode.mjs setup).
+const GITHUB_EXTENSION_AUTH = join(import.meta.dirname, "..", "lib", "vscode", "extensions", "github", "src", "auth.ts");
+test("the sign-in for a private repository asks for the GitHub extension's scopes", { skip: !existsSync(GITHUB_EXTENSION_AUTH) && "no lib/vscode" }, () => {
+  const scopes = (file: string, name: string) => {
+    const list = readFileSync(file, "utf8").match(new RegExp("const " + name + " = \\[([^\\]]*)\\]"))?.[1];
+    assert.ok(list, name + " in " + file);
+    return [...list.matchAll(/'([^']+)'/g)].map((m) => m[1]).sort();
+  };
+  const workbench = join(import.meta.dirname, "..", "src", "vs", "workbench", "contrib", "webcode", "browser", "webcodeOpenFromUrl.ts");
+  assert.deepEqual(scopes(workbench, "GITHUB_SCOPES"), scopes(GITHUB_EXTENSION_AUTH, "scopes"));
+  assert.match(readFileSync(workbench, "utf8"), /updateAllowedExtensions\('github', session\.account\.label, \[\{ \.\.\.GITHUB_EXTENSION, allowed: true \}\]\)/);
 });
