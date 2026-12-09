@@ -132,6 +132,18 @@ node test/e2e/bigrepo.mjs   # --repo <host/owner/name>, --queries <file names>, 
 
 It writes `bigrepo-results.json` and, in CI, a table in the job summary. `--profile` keeps the browser's profile, and with it the pod and the clone, for the next run. CI runs it after the other checks, without failing the job (the clone comes from GitHub); compare its timings from run to run.
 
+## Cold start
+
+`test/e2e/coldstart.mjs` loads a build (`dist/`) in an empty profile behind a slow link (an HTTP proxy that Chromium
+takes for every request, loopback included) and prints when each part was ready and what came over the link, by kind:
+
+```sh
+node test/e2e/coldstart.mjs --profile 10m    # 10 Mbit/s down, 5 up, 40 ms; 4g: 4 Mbit/s, 1.5 up, 80 ms; fast: no limit
+```
+
+The link shares its bandwidth between the responses in flight; it compresses what a CDN's edge would (`--no-edge`:
+not), since vite preview leaves the execution origin's files as they are.
+
 ## Moving to another VS Code release
 
 ```sh
