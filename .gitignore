@@ -2,6 +2,7 @@ node_modules/
 /lib/
 /dist/
 /web/.webpod/
+/web/.languages/
 /web/dist/
 /web/dist-exec/
 *.log

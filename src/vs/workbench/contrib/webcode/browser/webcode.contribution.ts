@@ -9,3 +9,4 @@ import './webcodePodSettings.js';
 import './narrowLayout.js';
 import '../../../services/webcode/browser/webcodeRemoteExtensionsScanner.js';
 import '../../../services/webcode/browser/podExtensionManagementService.js';
+import '../../../services/webcode/browser/webcodeLanguages.js';

@@ -4,11 +4,12 @@
   "type": "module",
   "scripts": {
     "fetch-webpod": "node scripts/fetch-webpod.mjs",
-    "dev": "node scripts/fetch-webpod.mjs && vite",
+    "dev": "node scripts/fetch-webpod.mjs && node scripts/fetch-languages.mjs && vite",
     "dev:sources": "node scripts/fetch-webpod.mjs && WEBCODE_SOURCES=1 vite",
-    "build": "node scripts/fetch-webpod.mjs && vite build",
+    "build": "node scripts/fetch-webpod.mjs && node scripts/fetch-languages.mjs && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --test languages.test.ts"
   },
   "devDependencies": {
     "@types/node": "^24.19.4",

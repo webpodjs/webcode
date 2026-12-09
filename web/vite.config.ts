@@ -4,6 +4,7 @@ import type { Connect, Plugin } from "vite";
 import { defineConfig } from "vite";
 import webpod from "@webpodjs/vite-plugin";
 import { vscodeSources } from "./vscode-sources.ts";
+import { displayLanguages, languages } from "./languages.ts";
 import { WEBCODE_GITHUB_CLIENT_ID, handleGitHubAuth } from "../deploy/app/src/auth.js";
 import { handleGallery } from "../deploy/app/src/gallery.js";
 import { handleCorsProxy, listOf } from "../deploy/app/src/proxy/cors-proxy.js";
@@ -19,6 +20,12 @@ const VSCODE_WEB = resolve(process.env.WEBCODE_VSCODE_WEB ?? join(ROOT, "lib", "
 // A build's workbench goes under vscode/<commit>/ (WEBCODE_COMMIT, from scripts/build.mjs), so that its files can be
 // cached for good (deploy/app/_headers); without it, and under the dev server, under vscode/.
 const VSCODE_PATH = process.env.WEBCODE_COMMIT ? "vscode/" + process.env.WEBCODE_COMMIT + "/" : "vscode/";
+/** The web workbench's commit and version: the build's (dist/manifest.json, scripts/build.mjs; WEBCODE_COMMIT). */
+function workbenchBuild(): { commit?: string; version?: string } {
+  const file = join(ROOT, "dist", "manifest.json");
+  const manifest = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
+  return { commit: process.env.WEBCODE_COMMIT ?? manifest.commit, version: manifest.version };
+}
 // The packed server (server/pack.mjs), served and shipped under /webcode-server/ with npm's tree.
 const SERVER_PACK = resolve(process.env.WEBCODE_SERVER_PACK ?? join(ROOT, "dist", "server-pack"));
 
@@ -238,7 +245,11 @@ export default defineConfig(({ command }) => ({
   server: { port: 8080 },
   preview: { port: 8080 },
   build: { target: "es2022" },
-  define: { __WEBCODE_VSCODE_PATH__: JSON.stringify(command === "build" ? VSCODE_PATH : "vscode/") },
+  define: {
+    __WEBCODE_VSCODE_PATH__: JSON.stringify(command === "build" ? VSCODE_PATH : "vscode/"),
+    // The display languages of this build (languages.ts); none with the workbench from sources, which has no bundle.
+    __WEBCODE_LANGUAGES__: JSON.stringify(process.env.WEBCODE_SOURCES ? [] : displayLanguages(ROOT, VSCODE_WEB)),
+  },
   plugins: [
     cacheHeaders(),
     // First: its middleware sends the isolation headers, for vscodeWeb's files too.
@@ -250,6 +261,7 @@ export default defineConfig(({ command }) => ({
       executionOrigin: { outDir: process.env.WEBCODE_EXEC_OUT_DIR ?? "dist-exec" },
     }),
     process.env.WEBCODE_SOURCES ? vscodeSources({ root: ROOT, vscodeWeb: VSCODE_WEB, serveDir }) : vscodeWeb(),
+    languages({ root: ROOT, web: VSCODE_WEB, path: VSCODE_PATH, build: workbenchBuild }),
     webcodeServer(),
     webcodeIcons(),
     proxies(),
