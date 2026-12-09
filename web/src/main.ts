@@ -97,6 +97,9 @@ if (execution.sameSite) {
 	(globalThis as { webcodeExecSameSite?: boolean }).webcodeExecSameSite = true;
 }
 if (import.meta.env.DEV || params.has("e2e")) (globalThis as { webcodeExecution?: unknown }).webcodeExecution = execution;
+/** The host of the execution origin the pods run in, which the page's notices about their storage name. */
+const executionFrame = execution.frame ?? executionOrigin;
+const executionHost = executionFrame ? new URL(executionFrame).host : undefined;
 if (podParam !== "off") {
 	// ?podLog: all of WebPod's log (engine, FS and net Workers, host processes) on the console, not only warnings.
 	const onLog = params.has("podLog") ? { onLog: (level: string, text: string) => console.info("[webpod " + level + "] " + text) } : {};
@@ -120,8 +123,7 @@ if (podParam !== "off") {
 			if (isStorageError(e)) {
 				const newPod = new URL(location.pathname, location.href);
 				newPod.searchParams.set("pod", podParam && podParam !== "off" ? podParam.slice(0, 32) + "-" + Math.random().toString(36).slice(2, 6) : "pod-" + Math.random().toString(36).slice(2, 6));
-				const frame = execution.frame ?? executionOrigin;
-				showStorageError(podId, e, { newPod: newPod.href, executionHost: frame ? new URL(frame).host : undefined });
+				showStorageError(podId, e, { newPod: newPod.href, executionHost });
 			}
 		},
 	);
@@ -229,7 +231,7 @@ async function main(): Promise<void> {
 			...extensions.configurationDefaults,
 		},
 		// Read by the workbench's IWebCodeService (src/vs/workbench/services/webcode).
-		webcode: workbenchPod ? { pod: workbenchPod, podId, workspaceRoot: opened, readOnlyTrees: serverFiles ? [serverFiles] : [], remoteEnvironment: { appRoot: SERVER_APP_ROOT }, openFromUrl: project, env: terminalEnv(), previewPage: new URL("preview.html", document.baseURI).href, storage: workbenchPod.then((p) => test?.podStorage ?? podStorage(p)), constrainedDevice: constrainedDevice() } : undefined,
+		webcode: workbenchPod ? { pod: workbenchPod, podId, workspaceRoot: opened, readOnlyTrees: serverFiles ? [serverFiles] : [], remoteEnvironment: { appRoot: SERVER_APP_ROOT }, openFromUrl: project, env: terminalEnv(), previewPage: new URL("preview.html", document.baseURI).href, storage: workbenchPod.then((p) => test?.podStorage ?? podStorage(p, executionHost)), constrainedDevice: constrainedDevice() } : undefined,
 	};
 	workbench.create(document.body, options);
 	// For tests (?e2e) and the console under vite dev: the workbench's commands, and its URI class.
