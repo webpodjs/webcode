@@ -1,0 +1,255 @@
+name: build
+
+on:
+  push:
+    branches: [main, develop]
+    # A release (docs/contributing/release.md): the build of the tag, attached to its GitHub Release (the release job).
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: "After the build, deploy it (deploy/deploy.sh; needs the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets)"
+        type: choice
+        options: [none, production]
+        default: none
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # A tag names WebCode's version (product/product.json's webcodeVersion): v<version>.
+      - name: Release version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          version=$(node -p "require('./product/product.json').webcodeVersion")
+          [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "::error title=Release version::the tag is $GITHUB_REF_NAME, product/product.json's webcodeVersion is $version"; exit 1; }
+          [ -f "docs/release-notes/$version.md" ] || { echo "::error title=Release version::no docs/release-notes/$version.md"; exit 1; }
+
+      # The checkout, its node_modules and the builds take most of a runner's disk.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: System packages
+        run: sudo apt-get update && sudo apt-get install -y libkrb5-dev libx11-dev libxkbfile-dev libsecret-1-dev
+
+      - name: Upstream checkout
+        run: node scripts/vscode.mjs setup
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: lib/vscode/.nvmrc
+
+      - name: pnpm
+        run: npm install -g "pnpm@$(node -p "require('./lib/vscode/package.json').packageManager.split('@')[1]")"
+
+      - name: pnpm store path
+        id: pnpm
+        run: echo "store=$(pnpm store path)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache pnpm store
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: pnpm-${{ runner.os }}-${{ hashFiles('upstream.json') }}
+          restore-keys: pnpm-${{ runner.os }}-
+
+      - name: Cache VS Code downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            lib/vscode/.build/builtInExtensions
+            lib/vscode/.build/node
+          key: vscode-downloads-${{ runner.os }}-${{ hashFiles('upstream.json') }}
+
+      - name: Cache WebPod assets
+        uses: actions/cache@v4
+        with:
+          path: web/.webpod
+          key: webpod-${{ hashFiles('web/webpod.json') }}
+
+      - name: Prepare and install
+        run: node scripts/build.mjs prepare install
+
+      - name: Git check (the git extension's code on the runner's git; docs/git.md)
+        run: node scripts/git-compat/build.mjs && node --no-deprecation dist/git-compat/scm.cjs > /dev/null
+
+      - name: Web workbench
+        run: node scripts/build.mjs web
+
+      - name: Server
+        run: node scripts/build.mjs server
+
+      - name: Page dependencies
+        run: npm ci --prefix web
+
+      - name: Page typecheck
+        run: npm run typecheck --prefix web
+
+      - name: Page tests
+        run: npm test --prefix web
+
+      - name: Server package and page
+        run: |
+          set -o pipefail
+          node scripts/build.mjs dist server-pack embedder 2>&1 | tee build.log || { echo "::error title=Server package and page::$(tail -c 2000 build.log | tr '\n' ' ')"; df -h /; exit 1; }
+
+      # The two sites as deploy/deploy.sh uploads them (deploy/build.sh), which fails on a file over 22 MiB, under the
+      # 25 MiB Workers static assets take (the workbench's main bundle goes as its precompressed copies:
+      # deploy/README.md, "Compression"); and the tests of the sites' Workers.
+      - name: Deploy check (the sites' files, their Workers' tests)
+        run: |
+          sh deploy/build.sh dist
+          node --test deploy/app/test/*.test.js deploy/cdn/test/*.test.js
+          rm -rf deploy/app/dist deploy/cdn/dist
+
+      - name: Smoke test dependencies
+        run: |
+          npm ci --prefix test/e2e
+          npx --prefix test/e2e playwright install --with-deps chromium webkit
+
+      - name: Smoke test
+        working-directory: test/e2e
+        timeout-minutes: 15
+        # The browser's own log (its start, crashes) with the test's.
+        env:
+          DEBUG: pw:browser
+        run: node smoke.mjs --out smoke-results.json --total 600
+
+      # WebKit: not failing the job yet (one run of develop out of three missed the Node extension's activation);
+      # failed checks are warnings and stand at the top of the job summary.
+      - name: Smoke test (WebKit)
+        working-directory: test/e2e
+        continue-on-error: true
+        timeout-minutes: 15
+        env:
+          DEBUG: pw:browser
+        run: node smoke.mjs --browser webkit --out smoke-results-webkit.json --total 600
+
+      - name: App test (web manifest, installable)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: node app.mjs
+
+      # Not failing the job: the previews are on WebPod's preview origins, on the network.
+      - name: Preview test (ports, Simple Browser, new tab)
+        working-directory: test/e2e
+        continue-on-error: true
+        timeout-minutes: 8
+        run: node preview.mjs
+
+      - name: Files test (Download as Zip, Import Zip)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: node files.mjs
+
+      # Not failing the job: a large repository (TypeScript's, 70,000 files) cloned from GitHub, and timings to compare
+      # from run to run; they go into the job summary and the smoke-results artifact.
+      - name: Large repository check (Explorer, Quick Open, search, git, file events, memory)
+        working-directory: test/e2e
+        continue-on-error: true
+        timeout-minutes: 20
+        run: node bigrepo.mjs --out bigrepo-results.json
+
+      # The timings of the runs of develop, kept in the cache; a pull request compares with them and adds nothing.
+      - name: Startup history
+        if: always()
+        uses: actions/cache/restore@v4
+        with:
+          path: test/e2e/smoke-history.json
+          key: smoke-history-${{ github.run_id }}
+          restore-keys: smoke-history-
+
+      - name: Startup trend
+        if: always()
+        working-directory: test/e2e
+        run: node trend.mjs --history smoke-history.json --result smoke-results.json --result smoke-results-webkit.json ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' && '--append' || '' }}
+
+      - name: Save startup history
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/develop'
+        uses: actions/cache/save@v4
+        with:
+          path: test/e2e/smoke-history.json
+          key: smoke-history-${{ github.run_id }}
+
+      - name: Smoke test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-results
+          path: |
+            test/e2e/smoke-results*.json
+            test/e2e/bigrepo-results.json
+            test/e2e/bigrepo-final.png
+            test/e2e/smoke-history.json
+            test/e2e/smoke-*.png
+            test/e2e/smoke-podlog-*.txt
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Pack
+        run: tar -C dist -czf webcode-dist.tar.gz web exec server server-pack manifest.json
+
+      # Asked for by hand only (Run workflow, deploy: production): webpod.top and *.webpodjs.com (deploy/README.md,
+      # "Deploy"). It builds the page again with the deployment's addresses, after the pack above.
+      - name: Deploy
+        if: github.event_name == 'workflow_dispatch' && inputs.deploy != 'none'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || { echo "::error title=Deploy::the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets are not set"; exit 1; }
+          sh deploy/deploy.sh --env "${{ inputs.deploy }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: webcode-dist
+          path: webcode-dist.tar.gz
+          retention-days: 7
+
+  # A tag's build, once it passed: a GitHub Release of the tag with the build (webcode-dist, as deploy/deploy.sh takes
+  # it) and the release notes. It deploys nothing (docs/contributing/release.md, "Deploy").
+  release:
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: webcode-dist
+
+      - name: GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          asset="webcode-$version-dist.tar.gz"
+          mv webcode-dist.tar.gz "$asset"
+          sha256sum "$asset" > SHA256SUMS
+          notes="docs/release-notes/$version.md"
+          cp "$notes" notes.md
+          if [ -f "docs/release-notes/$version.zh-CN.md" ]; then
+            printf '\n---\n\n[中文版](https://github.com/%s/blob/%s/docs/release-notes/%s.zh-CN.md)\n' "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" "$version" >> notes.md
+          fi
+          # A version with a pre-release part (0.2.0-rc.1) is a pre-release.
+          case "$version" in *-*) pre=--prerelease ;; *) pre= ;; esac
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$asset" SHA256SUMS --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$asset" SHA256SUMS --verify-tag --title "WebCode $version" --notes-file notes.md $pre
+          fi

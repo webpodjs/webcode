@@ -1,0 +1,90 @@
+Safari's tracking prevention (ITP) removes the script-writable data of a site the user never visits
+first-party, service worker registrations included, also while a page that embeds it is open. WebCode's
+webview and web worker extension host frames are on such a site (the cdn origin, *.webpodjs.com): with
+their service worker gone, an open webview's resources (images, scripts) no longer load, and an extension
+activated in the web worker extension host afterwards does not get its files (its commands are not found),
+until the page is reloaded.
+
+Both frames now check every 5 s that a service worker still controls them and register it again when it
+does not (both workers skipWaiting and claim their clients, the extension host's workers too). The inline
+scripts' CSP hashes (and the server's copy of the extension host frame's) follow.
+
+diff --git a/src/vs/server/node/webClientServer.ts b/src/vs/server/node/webClientServer.ts
+index 6ea146c74a1fe3fa7b1704fb65d4590305526e57..50d62811c4eb51739b8aa2be41633a063ce10487 100644
+--- a/src/vs/server/node/webClientServer.ts
++++ b/src/vs/server/node/webClientServer.ts
+@@ -114,7 +114,7 @@ const STATIC_PATH = `/static`;
+ const MANIFEST_PATH = `/resources/server/manifest.json`;
+ const CALLBACK_PATH = `/callback`;
+ const WEB_EXTENSION_PATH = `/web-extension-resource`;
+-const webWorkerExtensionHostIframeScriptSHA = 'sha256-zCZxFOGcizsyd5dEZ4U2z3kJKMKtSsyx4NIVjRnJGW4=';
++const webWorkerExtensionHostIframeScriptSHA = 'sha256-xbbwfdhe4b04NX7NJtom6sIDcCEdNqq9jcEZo8M6ak8=';
+ 
+ /**
+  * Substitutes the `{{...}}` placeholders of a workbench template. Placeholders must only ever
+diff --git a/src/vs/workbench/contrib/webview/browser/pre/index.html b/src/vs/workbench/contrib/webview/browser/pre/index.html
+index 8cc7ca993b7fd3adb9b8b5b2e891173bb587c729..3d95f59cc71032572472176c7a833fa33b16802e 100644
+--- a/src/vs/workbench/contrib/webview/browser/pre/index.html
++++ b/src/vs/workbench/contrib/webview/browser/pre/index.html
+@@ -5,7 +5,7 @@
+ 	<meta charset="UTF-8">
+ 
+ 	<meta http-equiv="Content-Security-Policy"
+-		content="default-src 'none'; script-src 'sha256-tU+hNh9J7eA90wkTooKTqe10MdVpI7o2KuIa/CXAsTQ=' 'self'; frame-src 'self'; style-src 'unsafe-inline';">
++		content="default-src 'none'; script-src 'sha256-fE3QQSBk2SXDd8Yfi68kIrSJG5jD5B+jkBQs8kpumv4=' 'self'; frame-src 'self'; style-src 'unsafe-inline';">
+ 
+ 	<!-- Disable pinch zooming -->
+ 	<meta name="viewport"
+@@ -295,6 +295,15 @@
+ 						});
+ 					}
+ 
++					// Safari's tracking prevention removes the data of a site never visited first-party (the webview's), its
++					// service workers too, also while the webview is open: register it again once it is gone (it claims the
++					// webview), so that the webview's resources keep loading.
++					setInterval(() => {
++						if (!navigator.serviceWorker.controller) {
++							navigator.serviceWorker.register(swPath, { type: 'module', updateViaCache: 'none' }).catch(() => { });
++						}
++					}, 5000);
++
+ 					return resolve();
+ 				}).catch(error => {
+ 					if (!onElectron && error instanceof Error && error.message.includes('user denied permission')) {
+diff --git a/src/vs/workbench/services/extensions/worker/webWorkerExtensionHostIframe.html b/src/vs/workbench/services/extensions/worker/webWorkerExtensionHostIframe.html
+index 127bd4cda7449ea813f4a08d58e8b136bfe01840..9b3bbacf3bc95a4170d90edf91a7961f41774528 100644
+--- a/src/vs/workbench/services/extensions/worker/webWorkerExtensionHostIframe.html
++++ b/src/vs/workbench/services/extensions/worker/webWorkerExtensionHostIframe.html
+@@ -4,7 +4,7 @@
+ 		<meta http-equiv="Content-Security-Policy" content="
+ 			default-src 'none';
+ 			child-src 'self' data: blob:;
+-			script-src 'self' 'unsafe-eval' 'sha256-zCZxFOGcizsyd5dEZ4U2z3kJKMKtSsyx4NIVjRnJGW4=' https: http://localhost:* http://127.0.0.1:* blob:;
++			script-src 'self' 'unsafe-eval' 'sha256-xbbwfdhe4b04NX7NJtom6sIDcCEdNqq9jcEZo8M6ak8=' https: http://localhost:* http://127.0.0.1:* blob:;
+ 			connect-src 'self' https: wss: http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*;"/>
+ 	</head>
+ 	<body>
+@@ -101,11 +101,23 @@
+ 					setTimeout(resolve, 5000);
+ 				});
+ 			}
++			keepServiceWorker(() => navigator.serviceWorker.register('webWorkerExtensionHostServiceWorker.js'));
+ 		} catch (err) {
+ 			console.warn('The web worker extension host runs without its service worker', err);
+ 		}
+ 	}
+ 
++	// Safari's tracking prevention removes the data of a site never visited first-party (this frame's), its service
++	// workers too, also while the page is open: the frame registers its service worker again once it has lost it (the
++	// worker claims the frame and its workers), so that extensions activated later still get their files.
++	function keepServiceWorker(register) {
++		setInterval(() => {
++			if (!navigator.serviceWorker.controller) {
++				register().catch(() => { });
++			}
++		}, 5000);
++	}
++
+ 	function start() {
+ 		startServiceWorker().then(startExtensionHost);
+ 	}

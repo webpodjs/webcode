@@ -1,0 +1,28 @@
+# The WebCode webview / web worker extension host origin (README.md): every webview and extension host frame on a
+# name of its own under one domain ({{uuid}}), each commit's frame files as static assets (dist/public, build.sh),
+# the image proxy (/_img) in the Worker. The top level deploys to any account (workers.dev: one name, enough to
+# try it); env.production is *.webpodjs.com's, a wildcard route (deploy.sh, README.md "Deploy").
+# Not production's name: a deploy of the top level in WebCode's account leaves the frames' Worker alone.
+name = "webcode-cdn-dev"
+main = "src/worker.js"
+compatibility_date = "2026-08-01"
+
+[assets]
+directory = "dist/public"
+html_handling = "none"
+
+# Every name under webpodjs.com (a wildcard DNS record, *, sends them here) but webpodjs.com itself, WebPod's site. Its
+# www is a Custom Domain of WebPod's site too, which the wildcard route would take: the zone has a route of its own,
+# www.webpodjs.com/* to webpod-home, more specific, made once (README.md "Deploy").
+[env.production]
+name = "webcode-cdn"
+workers_dev = false
+routes = [{ pattern = "*.webpodjs.com/*", zone_name = "webpodjs.com" }]
+
+# Staging's frames (deploy.sh --env staging): the same names, below /stg/ (https://{{uuid}}.webpodjs.com/stg/...; the
+# frames check that their name is derived from the app's origin, so it stays one label). This route takes those paths
+# before production's (the more specific pattern wins): staging has its commits' frames of its own.
+[env.staging]
+name = "webcode-cdn-staging"
+workers_dev = false
+routes = [{ pattern = "*.webpodjs.com/stg/*", zone_name = "webpodjs.com" }]

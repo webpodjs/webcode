@@ -1,0 +1,40 @@
+{
+  "name": "webcode-js-debug",
+  "displayName": "%displayName%",
+  "description": "%description%",
+  "version": "1.0.0",
+  "publisher": "vscode",
+  "license": "Apache-2.0",
+  "engines": {
+    "vscode": "^1.149.0"
+  },
+  "categories": [
+    "Debuggers"
+  ],
+  "capabilities": {
+    "virtualWorkspaces": true,
+    "untrustedWorkspaces": {
+      "supported": true
+    }
+  },
+  "browser": "./dist/browser/extension",
+  "activationEvents": [
+    "onDebugResolve:node",
+    "onDebugResolve:pwa-node",
+    "onDebugResolve:node-terminal",
+    "onDebugResolve:chrome",
+    "onDebugResolve:pwa-chrome",
+    "onDebugResolve:msedge",
+    "onDebugResolve:pwa-msedge",
+    "onDebugResolve:editor-browser",
+    "onDebugResolve:pwa-editor-browser"
+  ],
+  "scripts": {
+    "compile": "node ./esbuild.browser.mts",
+    "watch": "node ./esbuild.browser.mts --watch"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/webpodjs/webcode.git"
+  }
+}

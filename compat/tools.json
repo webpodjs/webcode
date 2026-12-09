@@ -1,0 +1,56 @@
+{
+  "$comment": "wpm tools the page registers in the pod at boot (web/src/tools.ts): their launchers in ~/.webpod/bin, each package downloaded on its first run and checked against its integrity (docs/git.md). scripts/compat.mjs checks that the wpmTools of compat/extensions.json are commands of these.",
+  "tools": [
+    {
+      "name": "@webpodjs/tool-git",
+      "version": "2.56.1-wp.2",
+      "integrity": "sha512-uzWxIAoE0hxV4zOobAl3ohZ+hkCAZlNpC5yYdFUY0cIPXhL7CoB1w/gL4g8NbKzTtrp1kbUolIam/WkH490nDg==",
+      "commands": [
+        "git"
+      ],
+      "for": "the built-in git extension (Source Control), and extensions that run git"
+    },
+    {
+      "name": "@webpodjs/tool-pyodide",
+      "version": "314.0.8-wp.2",
+      "integrity": "sha512-/gjbk7aWUSEfQMGOwBqB94oS8AR9ebr/ynpFEcDYGof3fAfTHwccAuQVz6MHm7C//93V6syswpT+hhNwOA06yg==",
+      "commands": [
+        "python",
+        "python3",
+        "python3.14",
+        "pip",
+        "pip3",
+        "pip3.14"
+      ],
+      "for": "python and pip in terminals and for extensions: Pyodide's CPython 3.14 on the host, with venv and pip (docs/python.md)"
+    },
+    {
+      "name": "@webpodjs/tool-cpython",
+      "version": "3.15.2-wp.4",
+      "integrity": "sha512-fABeLCex8cjm6c6wZ4Nd7UBgbMsUD9Las6N/8209R1WcUXPYJCIE6LyYWBptJopSQcHUo6aspSsHJiexK4NlwQ==",
+      "commands": [
+        "python3.15",
+        "cpython"
+      ],
+      "for": "the Python extension's interpreter: CPython 3.15's WASI build on the host, with threads, subprocesses and sockets (docs/python.md)"
+    },
+    {
+      "name": "@webpodjs/tool-ruff",
+      "version": "0.17.6-wp.1",
+      "integrity": "sha512-qZKx1n6t6TqqXxJeg2BedOMzubXboyG+i5nYzKXs9Y/rtuGVxcdI8saEnkGJDNDjMHOV1XmFvEIiQCdfsbqqug==",
+      "commands": [
+        "ruff"
+      ],
+      "for": "the Ruff extension (charliermarsh.ruff): Ruff's linter, formatter and language server, its WASI build on the host (docs/python.md)"
+    },
+    {
+      "name": "@webpodjs/tool-ty",
+      "version": "1.3.0-wp.1",
+      "integrity": "sha512-Ds9SZ/nqDzvmu1AqG7CcPOAz4MlLHDBhrTA2Dp+doFeQrlSPffB3ndXUfj6Sllau3cbEYdGo3hKCIrn5kyD1AQ==",
+      "commands": [
+        "ty"
+      ],
+      "for": "the ty extension (astral-sh.ty): ty's type checker and language server, its WASI build on the host (docs/python.md)"
+    }
+  ]
+}

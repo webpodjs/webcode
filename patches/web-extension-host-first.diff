@@ -1,0 +1,392 @@
+Runs an extension that can run in the web worker extension host there, whether it is installed locally or
+remotely, unless it is under development remotely. Upstream runs an extension with both a main and a browser entry
+point in the remote extension host when there is one; in WebCode the remote extension host is the slower one (a
+webpod host process) and may not be started at all. product.json may opt an extension out with the extension kind
+'-web', as the remote.extensionKind setting can (the type of product.json's extensionKind gets '-web').
+
+An extension that runs remotely keeps its dependencies with it (it may use their exports): a dependency picked for
+the web worker extension host moves to the remote one when it is installed there and can run there (git-base for
+git, which is built into both the web workbench and the server).
+
+TypeScript server plugins (contributes.typescriptServerPlugins: Vue, Svelte, Angular, styled-components, ...) run in
+the built-in TypeScript extension's tsserver, which loads those of the extensions in its own extension host, and
+need Node: when an enabled extension contributes one, the TypeScript extension and the extensions that contribute
+them run in the remote extension host; otherwise TypeScript stays in the web worker one. Vue (Official) 3 counts as
+one: it sets its plugins in its package.json when it activates. One installed while
+TypeScript runs in the web worker extension host waits for a reload of the window (canAddExtension). Not in Restricted
+Mode: plugins may load the folder's code (its node_modules); once the folder is trusted, a notification offers the
+reload that moves TypeScript.
+
+diff --git a/src/vs/base/common/product.ts b/src/vs/base/common/product.ts
+index 2c355d8ba36b66763a3ea56da2d1cb0aa5fe83fc..2af2276537290b2a6062e34ed9e43e94219665f4 100644
+--- a/src/vs/base/common/product.ts
++++ b/src/vs/base/common/product.ts
+@@ -269,7 +269,7 @@ export interface IProductConfiguration {
+ 
+ 	readonly portable?: string;
+ 
+-	readonly extensionKind?: { readonly [extensionId: string]: ('ui' | 'workspace' | 'web')[] };
++	readonly extensionKind?: { readonly [extensionId: string]: ('ui' | 'workspace' | 'web' | '-web')[] };
+ 	readonly extensionPointExtensionKind?: { readonly [extensionPointId: string]: ('ui' | 'workspace' | 'web')[] };
+ 	readonly extensionSyncedKeys?: { readonly [extensionId: string]: string[] };
+ 
+diff --git a/src/vs/workbench/services/extensions/browser/extensionService.ts b/src/vs/workbench/services/extensions/browser/extensionService.ts
+index 531e1adffd68c30b92a49bcf83c0d44b9b1cf71e..e239cba99b48081a1e9960f907f697a3bd02630f 100644
+--- a/src/vs/workbench/services/extensions/browser/extensionService.ts
++++ b/src/vs/workbench/services/extensions/browser/extensionService.ts
+@@ -28,7 +28,10 @@ import { IWebWorkerExtensionHostDataProvider, IWebWorkerExtensionHostInitData, W
+ import { FetchFileSystemProvider } from './webWorkerFileSystemProvider.js';
+ import { AbstractExtensionService, IExtensionHostFactory, LocalExtensions, RemoteExtensions, ResolvedExtensions, ResolverExtensions, checkEnabledAndProposedAPI, isResolverExtension } from '../common/abstractExtensionService.js';
+ import { ExtensionDescriptionRegistrySnapshot } from '../common/extensionDescriptionRegistry.js';
+-import { ExtensionHostKind, ExtensionRunningPreference, IExtensionHostKindPicker, extensionHostKindToString, extensionRunningPreferenceToString } from '../common/extensionHostKind.js';
++import { ExtensionHostKind, ExtensionRunningPreference, IExtensionHostKindPicker, TYPESCRIPT_EXTENSION_ID, contributesTypeScriptServerPlugins, extensionHostKindToString, extensionRunningPreferenceToString } from '../common/extensionHostKind.js';
++import { IHostService } from '../../host/browser/host.js';
++import Severity from '../../../../base/common/severity.js';
++import * as nls from '../../../../nls.js';
+ import { IExtensionManifestPropertiesService } from '../common/extensionManifestPropertiesService.js';
+ import { ExtensionRunningLocation } from '../common/extensionRunningLocation.js';
+ import { ExtensionRunningLocationTracker, filterExtensionDescriptions } from '../common/extensionRunningLocationTracker.js';
+@@ -68,6 +71,7 @@ export class ExtensionService extends AbstractExtensionService implements IExten
+ 		@IWorkspaceTrustManagementService private readonly _workspaceTrustManagementService: IWorkspaceTrustManagementService,
+ 		@IRemoteExplorerService private readonly _remoteExplorerService: IRemoteExplorerService,
+ 		@IDialogService dialogService: IDialogService,
++		@IHostService private readonly _hostService: IHostService,
+ 	) {
+ 		const extensionsProposedApi = instantiationService.createInstance(ExtensionsProposedApi);
+ 		const extensionHostFactory = new BrowserExtensionHostFactory(
+@@ -110,6 +114,33 @@ export class ExtensionService extends AbstractExtensionService implements IExten
+ 		});
+ 
+ 		this._initFetchFileSystem();
++
++		this._register(this._workspaceTrustManagementService.onDidChangeTrust(trusted => trusted && this._offerReloadForTypeScriptServerPlugins()));
++		Promise.all([this._workspaceTrustManagementService.workspaceTrustInitialized, this.whenInstalledExtensionsRegistered()]).then(() => this._offerReloadForTypeScriptServerPlugins());
++	}
++
++	/** TypeScript server plugins run once the folder is trusted: they may load its code (its node_modules). */
++	protected override _typeScriptServerPluginsEnabled(): boolean {
++		return this._workspaceTrustManagementService.isWorkspaceTrusted();
++	}
++
++	/**
++	 * Once the folder is trusted (or found trusted after the extension hosts started), extensions with TypeScript server
++	 * plugins that already run need the TypeScript extension in the remote extension host: a reload takes it there.
++	 */
++	private _offerReloadForTypeScriptServerPlugins(): void {
++		const typescript = this._runningLocations.getRunningLocation(new ExtensionIdentifier(TYPESCRIPT_EXTENSION_ID));
++		if (!this._typeScriptServerPluginsEnabled() || typescript?.kind !== ExtensionHostKind.LocalWebWorker) {
++			return;
++		}
++		const contributors = this.extensions.filter(extension => contributesTypeScriptServerPlugins(extension) && extension.extensionLocation.scheme === Schemas.vscodeRemote
++			&& this._runningLocations.readExtensionKinds(extension).includes('workspace'));
++		if (!contributors.length) {
++			return;
++		}
++		this._notificationService.prompt(Severity.Info,
++			nls.localize('webcode.typeScriptServerPlugins.reload', "{0} adds TypeScript server plugins, which start with TypeScript in the Node extension host: reload the window to start them.", contributors.map(extension => extension.displayName ?? extension.name).join(', ')),
++			[{ label: nls.localize('webcode.typeScriptServerPlugins.reloadWindow', "Reload Window"), run: () => this._hostService.reload() }]);
+ 	}
+ 
+ 	private _initFetchFileSystem(): void {
+@@ -323,6 +354,12 @@ export class BrowserExtensionHostKindPicker implements IExtensionHostKindPicker
+ 	}
+ 
+ 	public static pickRunningLocation(extensionKinds: ExtensionKind[], isInstalledLocally: boolean, isInstalledRemotely: boolean, preference: ExtensionRunningPreference): ExtensionHostKind | null {
++		// An extension that can run in the web worker extension host runs there, wherever it is installed, unless it
++		// is under development remotely: the remote extension host is the slower one (and may not be started at all).
++		// An extension opts out with the extension kind '-web' (product.json or the `remote.extensionKind` setting).
++		if (extensionKinds.includes('web') && (isInstalledLocally || isInstalledRemotely) && preference !== ExtensionRunningPreference.Remote) {
++			return ExtensionHostKind.LocalWebWorker;
++		}
+ 		const result: ExtensionHostKind[] = [];
+ 		let canRunRemotely = false;
+ 		for (const extensionKind of extensionKinds) {
+diff --git a/src/vs/workbench/services/extensions/common/abstractExtensionService.ts b/src/vs/workbench/services/extensions/common/abstractExtensionService.ts
+index 30f356d7967f81b24e37abb58dc91d7d39b8cdf5..fe79c573f7b77570685e582fca5845a3843f4fe2 100644
+--- a/src/vs/workbench/services/extensions/common/abstractExtensionService.ts
++++ b/src/vs/workbench/services/extensions/common/abstractExtensionService.ts
+@@ -39,7 +39,7 @@ import { IExtensionFeaturesRegistry, Extensions as ExtensionFeaturesExtensions,
+ import { IWorkbenchExtensionEnablementService, IWorkbenchExtensionManagementService } from '../../extensionManagement/common/extensionManagement.js';
+ import { ExtensionDescriptionRegistryLock, ExtensionDescriptionRegistrySnapshot, IActivationEventsReader, LockableExtensionDescriptionRegistry } from './extensionDescriptionRegistry.js';
+ import { parseExtensionDevOptions } from './extensionDevOptions.js';
+-import { ExtensionHostKind, ExtensionRunningPreference, IExtensionHostKindPicker } from './extensionHostKind.js';
++import { ExtensionHostKind, ExtensionRunningPreference, IExtensionHostKindPicker, TYPESCRIPT_EXTENSION_ID, contributesTypeScriptServerPlugins } from './extensionHostKind.js';
+ import { ExtensionHostManager } from './extensionHostManager.js';
+ import { IExtensionHostManager } from './extensionHostManagers.js';
+ import { IResolveAuthorityErrorResult } from './extensionHostProxy.js';
+@@ -89,7 +89,7 @@ export abstract class AbstractExtensionService extends Disposable implements IEx
+ 	private readonly _extensionStatus = new ExtensionIdentifierMap<ExtensionStatus>();
+ 	private readonly _allRequestedActivateEvents = new Set<string>();
+ 	private readonly _pendingRemoteActivationEvents = new Set<string>();
+-	private readonly _runningLocations: ExtensionRunningLocationTracker;
++	protected readonly _runningLocations: ExtensionRunningLocationTracker;
+ 	private readonly _remoteCrashTracker = new ExtensionHostCrashTracker();
+ 
+ 	private _deltaExtensionsQueue: DeltaExtensionsQueueItem[] = [];
+@@ -140,7 +140,8 @@ export abstract class AbstractExtensionService extends Disposable implements IEx
+ 			this._environmentService,
+ 			this._configurationService,
+ 			this._logService,
+-			this._extensionManifestPropertiesService
++			this._extensionManifestPropertiesService,
++			() => this._typeScriptServerPluginsEnabled()
+ 		);
+ 
+ 		this._register(this._extensionEnablementService.onEnablementChanged((extensions) => {
+@@ -385,6 +386,18 @@ export abstract class AbstractExtensionService extends Disposable implements IEx
+ 			return false;
+ 		}
+ 
++		// An extension that contributes TypeScript server plugins, added while the TypeScript extension runs in the web
++		// worker extension host, waits for a reload: both then run remotely (see determineExtensionHostKinds).
++		if (isRemote && extensionKinds.includes('workspace') && contributesTypeScriptServerPlugins(extension) && this._typeScriptServerPluginsEnabled()
++			&& this._runningLocations.getRunningLocation(new ExtensionIdentifier(TYPESCRIPT_EXTENSION_ID))?.kind === ExtensionHostKind.LocalWebWorker) {
++			return false;
++		}
++
++		return true;
++	}
++
++	/** Whether TypeScript server plugins may run (see determineExtensionHostKinds): the browser's, once the folder is trusted. */
++	protected _typeScriptServerPluginsEnabled(): boolean {
+ 		return true;
+ 	}
+ 
+diff --git a/src/vs/workbench/services/extensions/common/extensionHostKind.ts b/src/vs/workbench/services/extensions/common/extensionHostKind.ts
+index 9557a9d8ad7be93f8b85432d7c7e1f82aee21a22..5b8694fb6d2ccc223d22dbee9621d5d5e9d8d8c3 100644
+--- a/src/vs/workbench/services/extensions/common/extensionHostKind.ts
++++ b/src/vs/workbench/services/extensions/common/extensionHostKind.ts
+@@ -40,6 +40,21 @@ export function extensionRunningPreferenceToString(preference: ExtensionRunningP
+ 	}
+ }
+ 
++/**
++ * The built-in TypeScript extension. Its tsserver loads the TypeScript server plugins (`contributes.typescriptServerPlugins`:
++ * Vue, Svelte, Angular, styled-components, ...) of the extensions in its own extension host, and they need Node: when an
++ * extension contributes one, the TypeScript extension and that extension run in the remote extension host.
++ */
++export const TYPESCRIPT_EXTENSION_ID = 'vscode.typescript-language-features';
++
++/** Extensions that set their TypeScript server plugins when they activate (Vue (Official) 3: in its package.json, read by the TypeScript extension's code it patches). */
++const TYPESCRIPT_SERVER_PLUGINS_AT_RUN_TIME = ['vue.volar'];
++
++export function contributesTypeScriptServerPlugins(extension: IExtensionDescription): boolean {
++	const plugins = (extension.contributes as { typescriptServerPlugins?: unknown } | undefined)?.typescriptServerPlugins;
++	return (Array.isArray(plugins) && plugins.length > 0) || TYPESCRIPT_SERVER_PLUGINS_AT_RUN_TIME.includes(ExtensionIdentifier.toKey(extension.identifier));
++}
++
+ export interface IExtensionHostKindPicker {
+ 	pickExtensionHostKind(extensionId: ExtensionIdentifier, extensionKinds: ExtensionKind[], isInstalledLocally: boolean, isInstalledRemotely: boolean, preference: ExtensionRunningPreference): ExtensionHostKind | null;
+ }
+@@ -48,7 +63,8 @@ export function determineExtensionHostKinds(
+ 	_localExtensions: IExtensionDescription[],
+ 	_remoteExtensions: IExtensionDescription[],
+ 	getExtensionKind: (extensionDescription: IExtensionDescription) => ExtensionKind[],
+-	pickExtensionHostKind: (extensionId: ExtensionIdentifier, extensionKinds: ExtensionKind[], isInstalledLocally: boolean, isInstalledRemotely: boolean, preference: ExtensionRunningPreference) => ExtensionHostKind | null
++	pickExtensionHostKind: (extensionId: ExtensionIdentifier, extensionKinds: ExtensionKind[], isInstalledLocally: boolean, isInstalledRemotely: boolean, preference: ExtensionRunningPreference) => ExtensionHostKind | null,
++	typeScriptServerPlugins: boolean = true
+ ): Map<string, ExtensionHostKind | null> {
+ 	const localExtensions = toExtensionWithKind(_localExtensions, getExtensionKind);
+ 	const remoteExtensions = toExtensionWithKind(_remoteExtensions, getExtensionKind);
+@@ -84,6 +100,39 @@ export function determineExtensionHostKinds(
+ 		extensionHostKinds.set(ext.key, pickExtensionHostKind(ext.identifier, ext.kind, isInstalledLocally, isInstalledRemotely, preference));
+ 	});
+ 
++	// TypeScript server plugins run in the TypeScript extension's tsserver, the Node one: when an extension contributes
++	// one, the TypeScript extension and the extensions that contribute them run remotely, when they can run there. Not
++	// in Restricted Mode (typeScriptServerPlugins false): plugins may load the folder's code (its node_modules).
++	const typescript = allExtensions.get(ExtensionIdentifier.toKey(TYPESCRIPT_EXTENSION_ID));
++	const contributors = [...allExtensions.values()].filter(ext => contributesTypeScriptServerPlugins((ext.remote ?? ext.local)!.desc));
++	if (typeScriptServerPlugins && typescript?.remote?.kind.includes('workspace') && contributors.some(ext => ext.remote?.kind.includes('workspace'))) {
++		for (const ext of [typescript, ...contributors]) {
++			if (extensionHostKinds.get(ext.key) === ExtensionHostKind.LocalWebWorker && ext.remote?.kind.includes('workspace')) {
++				extensionHostKinds.set(ext.key, ExtensionHostKind.Remote);
++			}
++		}
++	}
++
++	// An extension that runs remotely needs its dependencies in the same extension host (it may use their exports):
++	// a dependency picked for the web worker extension host follows it when it is installed remotely and can run there.
++	let moved = true;
++	while (moved) {
++		moved = false;
++		allExtensions.forEach((ext) => {
++			if (extensionHostKinds.get(ext.key) !== ExtensionHostKind.Remote) {
++				return;
++			}
++			for (const dependency of (ext.remote ?? ext.local)!.desc.extensionDependencies ?? []) {
++				const key = ExtensionIdentifier.toKey(dependency);
++				const info = allExtensions.get(key);
++				if (info?.remote && extensionHostKinds.get(key) === ExtensionHostKind.LocalWebWorker && info.remote.kind.includes('workspace')) {
++					extensionHostKinds.set(key, ExtensionHostKind.Remote);
++					moved = true;
++				}
++			}
++		});
++	}
++
+ 	return extensionHostKinds;
+ }
+ 
+diff --git a/src/vs/workbench/services/extensions/common/extensionManifestPropertiesService.ts b/src/vs/workbench/services/extensions/common/extensionManifestPropertiesService.ts
+index d8a6a7eb7b4f6cef02fe26d442f590739edb9557..2610ac86748369c4902ffc9c8c58bfdc513dd23b 100644
+--- a/src/vs/workbench/services/extensions/common/extensionManifestPropertiesService.ts
++++ b/src/vs/workbench/services/extensions/common/extensionManifestPropertiesService.ts
+@@ -199,7 +199,7 @@ export class ExtensionManifestPropertiesService extends Disposable implements IE
+ 	readonly _serviceBrand: undefined;
+ 
+ 	private _extensionPointExtensionKindsMap: Map<string, ExtensionKind[]> | null = null;
+-	private _productExtensionKindsMap: ExtensionIdentifierMap<ExtensionKind[]> | null = null;
++	private _productExtensionKindsMap: ExtensionIdentifierMap<(ExtensionKind | '-web')[]> | null = null;
+ 	private _configuredExtensionKindsMap: ExtensionIdentifierMap<ExtensionKind | ExtensionKind[]> | null = null;
+ 
+ 	private _productVirtualWorkspaceSupportMap: ExtensionIdentifierMap<{ default?: boolean; override?: boolean }> | null = null;
+@@ -509,10 +509,10 @@ export class ExtensionManifestPropertiesService extends Disposable implements IE
+ 			return this.toArray(result);
+ 		}
+ 
+-		// check product.json
+-		result = this.getProductExtensionKind(manifest);
+-		if (typeof result !== 'undefined') {
+-			return result;
++		// check product.json: it may opt an extension out of web ('-web') like the setting
++		const productExtensionKind = this.getProductExtensionKind(manifest);
++		if (typeof productExtensionKind !== 'undefined') {
++			return productExtensionKind;
+ 		}
+ 
+ 		// check the manifest itself
+@@ -525,9 +525,9 @@ export class ExtensionManifestPropertiesService extends Disposable implements IE
+ 		return null;
+ 	}
+ 
+-	private getProductExtensionKind(manifest: IExtensionManifest): ExtensionKind[] | undefined {
++	private getProductExtensionKind(manifest: IExtensionManifest): (ExtensionKind | '-web')[] | undefined {
+ 		if (this._productExtensionKindsMap === null) {
+-			const productExtensionKindsMap = new ExtensionIdentifierMap<ExtensionKind[]>();
++			const productExtensionKindsMap = new ExtensionIdentifierMap<(ExtensionKind | '-web')[]>();
+ 			if (this.productService.extensionKind) {
+ 				for (const id of Object.keys(this.productService.extensionKind)) {
+ 					productExtensionKindsMap.set(id, this.productService.extensionKind[id]);
+diff --git a/src/vs/workbench/services/extensions/common/extensionRunningLocationTracker.ts b/src/vs/workbench/services/extensions/common/extensionRunningLocationTracker.ts
+index 7025ceb922d7834260c080b91df8c2be96b748a1..3e8bac6d1182216c80f413bf4f27f8211b7311b0 100644
+--- a/src/vs/workbench/services/extensions/common/extensionRunningLocationTracker.ts
++++ b/src/vs/workbench/services/extensions/common/extensionRunningLocationTracker.ts
+@@ -10,7 +10,7 @@ import { ExtensionIdentifier, ExtensionIdentifierMap, IExtensionDescription } fr
+ import { ILogService } from '../../../../platform/log/common/log.js';
+ import { IWorkbenchEnvironmentService } from '../../environment/common/environmentService.js';
+ import { IReadOnlyExtensionDescriptionRegistry } from './extensionDescriptionRegistry.js';
+-import { ExtensionHostKind, ExtensionRunningPreference, IExtensionHostKindPicker, determineExtensionHostKinds } from './extensionHostKind.js';
++import { ExtensionHostKind, ExtensionRunningPreference, IExtensionHostKindPicker, TYPESCRIPT_EXTENSION_ID, contributesTypeScriptServerPlugins, determineExtensionHostKinds } from './extensionHostKind.js';
+ import { IExtensionHostManager } from './extensionHostManagers.js';
+ import { IExtensionManifestPropertiesService } from './extensionManifestPropertiesService.js';
+ import { ExtensionRunningLocation, LocalProcessRunningLocation, LocalWebWorkerRunningLocation, RemoteRunningLocation } from './extensionRunningLocation.js';
+@@ -37,6 +37,8 @@ export class ExtensionRunningLocationTracker {
+ 		@IConfigurationService private readonly _configurationService: IConfigurationService,
+ 		@ILogService private readonly _logService: ILogService,
+ 		@IExtensionManifestPropertiesService private readonly _extensionManifestPropertiesService: IExtensionManifestPropertiesService,
++		/** Whether TypeScript server plugins may take the TypeScript extension remotely (determineExtensionHostKinds). */
++		public readonly typeScriptServerPluginsEnabled: () => boolean = () => true,
+ 	) { }
+ 
+ 	public set(extensionId: ExtensionIdentifier, runningLocation: ExtensionRunningLocation) {
+@@ -239,7 +241,8 @@ export class ExtensionRunningLocationTracker {
+ 			localExtensions,
+ 			remoteExtensions,
+ 			(extension) => this.readExtensionKinds(extension),
+-			(extensionId, extensionKinds, isInstalledLocally, isInstalledRemotely, preference) => this._extensionHostKindPicker.pickExtensionHostKind(extensionId, extensionKinds, isInstalledLocally, isInstalledRemotely, preference)
++			(extensionId, extensionKinds, isInstalledLocally, isInstalledRemotely, preference) => this._extensionHostKindPicker.pickExtensionHostKind(extensionId, extensionKinds, isInstalledLocally, isInstalledRemotely, preference),
++			this.typeScriptServerPluginsEnabled()
+ 		);
+ 
+ 		const extensions = new ExtensionIdentifierMap<IExtensionDescription>();
+@@ -327,7 +330,12 @@ export class ExtensionRunningLocationTracker {
+ 		for (const extension of toAdd) {
+ 			const extensionKind = this.readExtensionKinds(extension);
+ 			const isRemote = extension.extensionLocation.scheme === Schemas.vscodeRemote;
+-			const extensionHostKind = this._extensionHostKindPicker.pickExtensionHostKind(extension.identifier, extensionKind, !isRemote, isRemote, ExtensionRunningPreference.None);
++			let extensionHostKind = this._extensionHostKindPicker.pickExtensionHostKind(extension.identifier, extensionKind, !isRemote, isRemote, ExtensionRunningPreference.None);
++			// TypeScript server plugins go where the TypeScript extension runs remotely (see determineExtensionHostKinds)
++			if (extensionHostKind === ExtensionHostKind.LocalWebWorker && isRemote && extensionKind.includes('workspace') && contributesTypeScriptServerPlugins(extension)
++				&& this._runningLocation.get(TYPESCRIPT_EXTENSION_ID)?.kind === ExtensionHostKind.Remote) {
++				extensionHostKind = ExtensionHostKind.Remote;
++			}
+ 			let runningLocation: ExtensionRunningLocation | null = null;
+ 			if (extensionHostKind === ExtensionHostKind.LocalProcess) {
+ 				localProcessExtensions.push(extension);
+diff --git a/src/vs/workbench/services/extensions/test/browser/extensionService.test.ts b/src/vs/workbench/services/extensions/test/browser/extensionService.test.ts
+index 1cfe3080833a8ca3abcba90d1139a9412a9be725..277657f098243d4c3a67a774da69668d8eb0d89c 100644
+--- a/src/vs/workbench/services/extensions/test/browser/extensionService.test.ts
++++ b/src/vs/workbench/services/extensions/test/browser/extensionService.test.ts
+@@ -89,9 +89,9 @@ suite('BrowserExtensionService', () => {
+ 		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['web', 'workspace'], true, false, ExtensionRunningPreference.None), ExtensionHostKind.LocalWebWorker);
+ 		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['web', 'workspace'], true, true, ExtensionRunningPreference.None), ExtensionHostKind.LocalWebWorker);
+ 		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['workspace', 'web'], false, false, ExtensionRunningPreference.None), null);
+-		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['workspace', 'web'], false, true, ExtensionRunningPreference.None), ExtensionHostKind.Remote);
++		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['workspace', 'web'], false, true, ExtensionRunningPreference.None), ExtensionHostKind.LocalWebWorker);
+ 		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['workspace', 'web'], true, false, ExtensionRunningPreference.None), ExtensionHostKind.LocalWebWorker);
+-		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['workspace', 'web'], true, true, ExtensionRunningPreference.None), ExtensionHostKind.Remote);
++		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['workspace', 'web'], true, true, ExtensionRunningPreference.None), ExtensionHostKind.LocalWebWorker);
+ 
+ 		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['ui', 'web'], false, false, ExtensionRunningPreference.None), null);
+ 		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['ui', 'web'], false, true, ExtensionRunningPreference.None), ExtensionHostKind.LocalWebWorker);
+@@ -108,9 +108,9 @@ suite('BrowserExtensionService', () => {
+ 		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['ui', 'web', 'workspace'], true, false, ExtensionRunningPreference.None), ExtensionHostKind.LocalWebWorker);
+ 		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['ui', 'web', 'workspace'], true, true, ExtensionRunningPreference.None), ExtensionHostKind.LocalWebWorker);
+ 		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['ui', 'workspace', 'web'], false, false, ExtensionRunningPreference.None), null);
+-		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['ui', 'workspace', 'web'], false, true, ExtensionRunningPreference.None), ExtensionHostKind.Remote);
++		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['ui', 'workspace', 'web'], false, true, ExtensionRunningPreference.None), ExtensionHostKind.LocalWebWorker);
+ 		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['ui', 'workspace', 'web'], true, false, ExtensionRunningPreference.None), ExtensionHostKind.LocalWebWorker);
+-		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['ui', 'workspace', 'web'], true, true, ExtensionRunningPreference.None), ExtensionHostKind.Remote);
++		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['ui', 'workspace', 'web'], true, true, ExtensionRunningPreference.None), ExtensionHostKind.LocalWebWorker);
+ 
+ 		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['web', 'ui', 'workspace'], false, false, ExtensionRunningPreference.None), null);
+ 		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['web', 'ui', 'workspace'], false, true, ExtensionRunningPreference.None), ExtensionHostKind.LocalWebWorker);
+@@ -122,13 +122,20 @@ suite('BrowserExtensionService', () => {
+ 		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['web', 'workspace', 'ui'], true, true, ExtensionRunningPreference.None), ExtensionHostKind.LocalWebWorker);
+ 
+ 		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['workspace', 'ui', 'web'], false, false, ExtensionRunningPreference.None), null);
+-		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['workspace', 'ui', 'web'], false, true, ExtensionRunningPreference.None), ExtensionHostKind.Remote);
++		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['workspace', 'ui', 'web'], false, true, ExtensionRunningPreference.None), ExtensionHostKind.LocalWebWorker);
+ 		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['workspace', 'ui', 'web'], true, false, ExtensionRunningPreference.None), ExtensionHostKind.LocalWebWorker);
+-		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['workspace', 'ui', 'web'], true, true, ExtensionRunningPreference.None), ExtensionHostKind.Remote);
++		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['workspace', 'ui', 'web'], true, true, ExtensionRunningPreference.None), ExtensionHostKind.LocalWebWorker);
+ 		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['workspace', 'web', 'ui'], false, false, ExtensionRunningPreference.None), null);
+-		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['workspace', 'web', 'ui'], false, true, ExtensionRunningPreference.None), ExtensionHostKind.Remote);
++		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['workspace', 'web', 'ui'], false, true, ExtensionRunningPreference.None), ExtensionHostKind.LocalWebWorker);
+ 		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['workspace', 'web', 'ui'], true, false, ExtensionRunningPreference.None), ExtensionHostKind.LocalWebWorker);
+-		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['workspace', 'web', 'ui'], true, true, ExtensionRunningPreference.None), ExtensionHostKind.Remote);
++		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['workspace', 'web', 'ui'], true, true, ExtensionRunningPreference.None), ExtensionHostKind.LocalWebWorker);
++
++		// under development remotely: the upstream order
++		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['workspace', 'web'], false, true, ExtensionRunningPreference.Remote), ExtensionHostKind.Remote);
++		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['web', 'workspace'], true, true, ExtensionRunningPreference.Remote), ExtensionHostKind.Remote);
++		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['web'], false, true, ExtensionRunningPreference.Remote), ExtensionHostKind.LocalWebWorker);
++		// under development locally
++		assert.deepStrictEqual(BrowserExtensionHostKindPicker.pickRunningLocation(['workspace', 'web'], true, true, ExtensionRunningPreference.Local), ExtensionHostKind.LocalWebWorker);
+ 	});
+ });
+ 
+diff --git a/src/vs/workbench/services/extensions/test/common/extensionManifestPropertiesService.test.ts b/src/vs/workbench/services/extensions/test/common/extensionManifestPropertiesService.test.ts
+index f7f2ef475e2dfd60f86930f5bfca40dec0f6056a..2932f011ed66ea56127a2209d0637900947c92ba 100644
+--- a/src/vs/workbench/services/extensions/test/common/extensionManifestPropertiesService.test.ts
++++ b/src/vs/workbench/services/extensions/test/common/extensionManifestPropertiesService.test.ts
+@@ -87,6 +87,18 @@ suite('ExtensionManifestPropertiesService - ExtensionKind', () => {
+ 		assert.deepStrictEqual(testObject.getExtensionKind(<IExtensionManifest>{ browser: 'main.browser.js', publisher: 'pub', name: 'a' }), ['workspace']);
+ 	});
+ 
++	test('opt out from web through product.json even if it can run in web', () => {
++		const productService: IProductService = { ...TestProductService, extensionKind: { 'pub.a': ['workspace', '-web'] } };
++		testObject = disposables.add(new ExtensionManifestPropertiesService(productService, new TestConfigurationService(), new TestWorkspaceTrustEnablementService(), new NullLogService()));
++		assert.deepStrictEqual(testObject.getExtensionKind(<IExtensionManifest>{ main: 'main.js', browser: 'main.browser.js', publisher: 'pub', name: 'a' }), ['workspace']);
++	});
++
++	test('settings win over product.json', () => {
++		const productService: IProductService = { ...TestProductService, extensionKind: { 'pub.a': ['workspace', '-web'] } };
++		testObject = disposables.add(new ExtensionManifestPropertiesService(productService, new TestConfigurationService({ remote: { extensionKind: { 'pub.a': ['web'] } } }), new TestWorkspaceTrustEnablementService(), new NullLogService()));
++		assert.deepStrictEqual(testObject.getExtensionKind(<IExtensionManifest>{ main: 'main.js', browser: 'main.browser.js', publisher: 'pub', name: 'a' }), ['web']);
++	});
++
+ 	test('extension cannot opt out from web', () => {
+ 		// eslint-disable-next-line local/code-no-any-casts
+ 		assert.deepStrictEqual(testObject.getExtensionKind(<any>{ browser: 'main.browser.js', extensionKind: ['-web'] }), ['web']);

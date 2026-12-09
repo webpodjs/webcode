@@ -1,0 +1,56 @@
+// The WebCode app origin's Worker (README.md). The workbench and the embed page are static assets, answered before
+// this Worker runs with the headers of _headers; the Worker answers the rest: the Open VSX proxy under /_gallery,
+// the pods' CORS proxy under /_proxy (git's smart HTTP, GitHub release downloads, Alpine's packages), GitHub's device
+// code flow under /_auth/github, the files staged as their precompressed copies (precompressed.js), 404 and 405
+// otherwise. Every response keeps the page cross-origin isolated.
+import { handleGitHubAuth } from "./auth.js";
+import { handleGallery } from "./gallery.js";
+import { handlePrecompressed } from "./precompressed.js";
+import { handleCorsProxy, listOf } from "./proxy/cors-proxy.js";
+import { gitRequests, hostsOf } from "./proxy/git.js";
+import { releaseDownloads } from "./proxy/github-releases.js";
+import { alpinePackages } from "./proxy/alpine.js";
+
+const ISOLATION = {
+  "Cross-Origin-Opener-Policy": "same-origin",
+  "Cross-Origin-Embedder-Policy": "require-corp",
+  "Cross-Origin-Resource-Policy": "same-origin",
+};
+
+/**
+ * A static file's headers (_headers'): a path with a commit or a content hash in it is cached for good; a page (an HTML
+ * document) is not stored, which keeps WebKit from keeping it in its back-forward cache, frozen with its pod open (iOS's
+ * Safari: a page of the same pod that follows in the tab could not open it).
+ */
+export function fileHeaders(pathname) {
+  const immutable = /^\/(?:vscode|assets)\//.test(pathname);
+  const page = pathname === "/" || pathname.endsWith(".html");
+  return { ...ISOLATION, "Cross-Origin-Resource-Policy": "cross-origin", "Access-Control-Allow-Origin": "*", "X-Content-Type-Options": "nosniff", "Cache-Control": immutable ? "public, max-age=31536000, immutable" : page ? "no-store" : "no-cache" };
+}
+
+export default {
+  async fetch(req, env, ctx) {
+    // The zone's cache (caches.default): on a custom domain; on workers.dev it keeps nothing.
+    const gallery = await handleGallery(req, { upstream: env.GALLERY_UPSTREAM || undefined, cache: globalThis.caches?.default, waitUntil: ctx && ((p) => ctx.waitUntil(p)) });
+    if (gallery) return gallery;
+    const proxy = await handleCorsProxy(req, { kinds: [gitRequests(hostsOf(env.PROXY_GIT_HOSTS)), releaseDownloads, alpinePackages], origins: listOf(env.PROXY_ORIGINS) });
+    if (proxy) return proxy;
+    const auth = await handleGitHubAuth(req, { clientId: env.GITHUB_CLIENT_ID || undefined });
+    if (auth) return auth;
+    if (req.method !== "GET" && req.method !== "HEAD") {
+      return new Response("method not allowed\n", { status: 405, headers: { Allow: "GET, HEAD", ...ISOLATION } });
+    }
+    // The page at /: static assets serve files by their exact path (html_handling "none": no redirect of callback.html
+    // and the like), so / comes here; index.html with the page's headers (_headers).
+    const { pathname } = new URL(req.url);
+    if (pathname === "/" && env?.ASSETS) {
+      const page = await env.ASSETS.fetch(new Request(new URL("/index.html", req.url), { method: req.method, headers: req.headers }));
+      const headers = new Headers(page.headers);
+      for (const [k, v] of Object.entries(fileHeaders("/index.html"))) headers.set(k, v);
+      return new Response(page.body, { status: page.status, headers });
+    }
+    const file = await handlePrecompressed(req, env?.ASSETS, fileHeaders(pathname));
+    if (file) return file;
+    return new Response("not found\n", { status: 404, headers: { "Content-Type": "text/plain", "Cache-Control": "no-cache", ...ISOLATION } });
+  },
+};

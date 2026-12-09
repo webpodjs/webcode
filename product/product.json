@@ -1,0 +1,158 @@
+{
+	"nameShort": "WebCode",
+	"nameLong": "WebCode",
+	"webcodeVersion": "0.1.0",
+	"applicationName": "webcode",
+	"dataFolderName": ".webcode",
+	"sharedDataFolderName": ".webcode-shared",
+	"serverApplicationName": "webcode-server",
+	"serverDataFolderName": ".webcode-server",
+	"tunnelApplicationName": "webcode-tunnel",
+	"urlProtocol": "webcode",
+	"linuxIconName": "webcode",
+	"linuxDesktopName": "WebCode",
+	"quality": "stable",
+	"reportIssueUrl": "https://github.com/webpodjs/webcode/issues/new",
+	"extensionsGallery": {
+		"serviceUrl": "https://open-vsx.org/vscode/gallery",
+		"itemUrl": "https://open-vsx.org/vscode/item",
+		"resourceUrlTemplate": "https://open-vsx.org/vscode/unpkg/{publisher}/{name}/{version}/{path}",
+		"extensionUrlTemplate": "https://open-vsx.org/vscode/gallery/{publisher}/{name}/latest",
+		"controlUrl": "",
+		"nlsBaseUrl": ""
+	},
+	"linkProtectionTrustedDomains": [
+		"https://open-vsx.org",
+		"https://github.com",
+		"https://*.webpodsandbox.top"
+	],
+	"webviewContentExternalBaseUrlTemplate": null,
+	"builtInExtensionsEnabledWithAutoUpdates": [],
+	"trustedExtensionAuthAccess": {},
+	"voiceWsUrl": null,
+	"extensionUntrustedWorkspaceSupport": {
+		"vscode.typescript-language-features": {
+			"override": "limited"
+		}
+	},
+	"extensionKind": {
+		"amazonwebservices.amazon-q-vscode": [
+			"workspace",
+			"-web"
+		],
+		"cweijan.vscode-office": [
+			"workspace",
+			"-web"
+		],
+		"eamodio.gitlens": [
+			"workspace",
+			"-web"
+		],
+		"esbenp.prettier-vscode": [
+			"workspace",
+			"-web"
+		],
+		"ms-python.python": [
+			"workspace",
+			"-web"
+		],
+		"tomoki1207.pdf": [
+			"workspace"
+		],
+		"Vue.volar": [
+			"workspace",
+			"-web"
+		]
+	},
+	"extensionEnabledApiProposals": {
+		"GitHub.vscode-pull-request-github": [
+			"activeComment",
+			"agentSessionsWorkspace",
+			"authIssuers",
+			"chatContextProvider",
+			"chatParticipantAdditions",
+			"chatParticipantPrivate",
+			"chatSessionsProvider",
+			"codeActionRanges",
+			"codiconDecoration",
+			"commentReactor",
+			"commentReveal",
+			"commentThreadApplicability",
+			"commentingRangeHint",
+			"commentsDraftState",
+			"contribAccessibilityHelpContent",
+			"contribCommentEditorActionsMenu",
+			"contribCommentPeekContext",
+			"contribCommentThreadAdditionalMenu",
+			"contribCommentsViewThreadMenus",
+			"contribEditorContentMenu",
+			"contribShareMenu",
+			"diffCommand",
+			"externalUriOpener",
+			"languageModelToolResultAudience",
+			"markdownAlertSyntax",
+			"quickDiffProvider",
+			"remoteCodingAgents",
+			"shareProvider",
+			"tabInputMultiDiff",
+			"tokenInformation",
+			"treeItemMarkdownLabel",
+			"treeViewMarkdownMessage"
+		],
+		"MermaidChart.vscode-mermaid-chart": [
+			"scmProviderOptions"
+		],
+		"meta.pyrefly": [
+			"editorHoverVerbosityLevel"
+		],
+		"ms-python.debugpy": [
+			"contribViewsWelcome",
+			"debugVisualization",
+			"portsAttributes"
+		],
+		"ms-python.python": [
+			"codeActionAI",
+			"contribEditorContentMenu",
+			"notebookReplDocument",
+			"notebookVariableProvider",
+			"quickPickItemTooltip",
+			"quickPickSortByLabel",
+			"terminalDataWriteEvent",
+			"terminalExecuteCommandEvent",
+			"testObserver"
+		],
+		"ms-python.vscode-python-envs": [
+			"taskExecutionTerminal",
+			"terminalDataWriteEvent",
+			"terminalShellEnv"
+		],
+		"ms-toolsai.jupyter": [
+			"contribNotebookStaticPreloads",
+			"interactiveWindow",
+			"notebookCellExecution",
+			"notebookDeprecated",
+			"notebookExecution",
+			"notebookKernelSource",
+			"notebookMessaging",
+			"notebookMime",
+			"notebookReplDocument",
+			"notebookVariableProvider",
+			"portsAttributes",
+			"quickPickItemTooltip",
+			"quickPickSortByLabel"
+		],
+		"ms-toolsai.jupyter-renderers": [
+			"contribNotebookStaticPreloads"
+		],
+		"ms-vscode.js-debug": [
+			"browser",
+			"portsAttributes",
+			"tunnels",
+			"workspaceTrust"
+		],
+		"openai.chatgpt": [
+			"chatSessionsProvider",
+			"languageModelProxy"
+		]
+	}
+}

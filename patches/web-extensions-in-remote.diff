@@ -1,0 +1,21 @@
+Installs a web extension (one that runs in the web worker extension host only) on the remote extension management
+server when there is one, as the extensions that can run remotely, instead of in the browser's storage. In WebCode
+the remote server is the pod's extensions folder, managed in the page: every extension the user installs lives
+there, with the pod, and the web worker extension host runs the web ones from there.
+
+diff --git a/src/vs/workbench/services/extensionManagement/common/extensionManagementService.ts b/src/vs/workbench/services/extensionManagement/common/extensionManagementService.ts
+index cb03e51db91b456ba98a20c8db24f2dab0a20b9b..a8127c45f79cc4473e56ad1541e16fe66c7bb6cb 100644
+--- a/src/vs/workbench/services/extensionManagement/common/extensionManagementService.ts
++++ b/src/vs/workbench/services/extensionManagement/common/extensionManagementService.ts
+@@ -727,6 +727,11 @@ export class ExtensionManagementService extends CommontExtensionManagementServic
+ 				servers.push(this.extensionManagementServerService.remoteExtensionManagementServer);
+ 			}
+ 			if (kind === 'web' && this.extensionManagementServerService.webExtensionManagementServer) {
++				// A web extension goes to the remote (the pod) like the others when there is one: one place for all of
++				// them, which the web worker extension host runs from too.
++				if (this.extensionManagementServerService.remoteExtensionManagementServer && !servers.includes(this.extensionManagementServerService.remoteExtensionManagementServer)) {
++					servers.push(this.extensionManagementServerService.remoteExtensionManagementServer);
++				}
+ 				servers.push(this.extensionManagementServerService.webExtensionManagementServer);
+ 			}
+ 		}

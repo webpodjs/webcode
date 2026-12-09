@@ -1,0 +1,11 @@
+{
+  "name": "webcode-server-pack",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "pack": "node pack.mjs"
+  },
+  "devDependencies": {
+    "@webpodjs/tool-ripgrep": "16.0.0-wp.1"
+  }
+}

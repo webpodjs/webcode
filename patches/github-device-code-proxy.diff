@@ -1,0 +1,153 @@
+Offers GitHub's device code flow in the web worker extension host when the embedder proxies GitHub's endpoints
+(workbench.getCodeExchangeProxyEndpoints, IWorkbenchConstructionOptions.codeExchangeProxyEndpoints): github.com's
+/login/device/code and /login/oauth/access_token send no CORS headers. The flow then posts to the proxy, which may
+use a client id of its own (the built-in one is Microsoft's), and waits until the code expires instead of two
+minutes (it is the only flow there, and the code may be entered on another device). The device code flow needs no
+client secret and no redirect back to the page, which suits a cross-origin isolated page (COOP: same-origin cuts
+popups off).
+
+diff --git a/extensions/github-authentication/src/flows.ts b/extensions/github-authentication/src/flows.ts
+index d2091032d4902e94e8c06b024997726b356296a1..1901f4ab63d801216efe4b9a7694e1f0c200d9e7 100644
+--- a/extensions/github-authentication/src/flows.ts
++++ b/extensions/github-authentication/src/flows.ts
+@@ -20,6 +20,7 @@ interface IGitHubDeviceCodeResponse {
+ 	user_code: string;
+ 	verification_uri: string;
+ 	interval: number;
++	expires_in?: number;
+ }
+ 
+ interface IFlowOptions {
+@@ -58,6 +59,8 @@ export interface IFlowQuery {
+ 	target: GitHubTarget;
+ 	extensionHost: ExtensionHost;
+ 	isSupportedClient: boolean;
++	/** The embedder proxies GitHub's endpoints (`workbench.getCodeExchangeProxyEndpoints`). */
++	hasCodeExchangeProxy?: boolean;
+ }
+ 
+ interface IFlowTriggerOptions {
+@@ -393,7 +396,8 @@ class DeviceCodeFlow implements IFlow {
+ 		supportsGitHubEnterpriseServer: true,
+ 		supportsHostedGitHubEnterprise: true,
+ 		supportsRemoteExtensionHost: true,
+-		// CORS prevents this from working in web workers
++		// CORS prevents this from working in web workers, unless the requests go through the
++		// code exchange proxy (`IFlowQuery.hasCodeExchangeProxy`, `deviceCodeEndpoints`)
+ 		supportsWebWorkerExtensionHost: false,
+ 		supportsNoClientSecret: true,
+ 		supportsSupportedClients: true,
+@@ -403,8 +407,8 @@ class DeviceCodeFlow implements IFlow {
+ 		logger.info(`Trying device code flow... (${scopes})`);
+ 
+ 		// Get initial device code
+-		const uri = baseUri.with({
+-			path: '/login/device/code',
++		const endpoints = await deviceCodeEndpoints(baseUri);
++		const uri = endpoints.deviceCode.with({
+ 			query: `client_id=${Config.gitHubClientId}&scope=${scopes}`
+ 		});
+ 		const result = await fetching(uri.toString(true), {
+@@ -452,12 +456,12 @@ class DeviceCodeFlow implements IFlow {
+ 		const uriToOpen = await env.asExternalUri(open);
+ 		await env.openExternal(uriToOpen);
+ 
+-		return await this.waitForDeviceCodeAccessToken(logger, baseUri, json);
++		return await this.waitForDeviceCodeAccessToken(logger, endpoints.accessToken, json);
+ 	}
+ 
+ 	private async waitForDeviceCodeAccessToken(
+ 		logger: Log,
+-		baseUri: Uri,
++		accessTokenUri: Uri,
+ 		json: IGitHubDeviceCodeResponse,
+ 	): Promise<string> {
+ 		return await window.withProgress<string>({
+@@ -473,13 +477,13 @@ class DeviceCodeFlow implements IFlow {
+ 				]
+ 			})
+ 		}, async (_, token) => {
+-			const refreshTokenUri = baseUri.with({
+-				path: '/login/oauth/access_token',
++			const refreshTokenUri = accessTokenUri.with({
+ 				query: `client_id=${Config.gitHubClientId}&device_code=${json.device_code}&grant_type=urn:ietf:params:oauth:grant-type:device_code`
+ 			});
+ 
+-			// Try for 2 minutes
+-			const attempts = 120 / json.interval;
++			// Try for 2 minutes, or until the code expires when the flow goes through the code exchange proxy:
++			// there, it is the only flow, and entering the code on another device can take longer.
++			const attempts = (accessTokenUri.authority === 'github.com' ? 120 : (json.expires_in ?? 120)) / json.interval;
+ 			for (let i = 0; i < attempts; i++) {
+ 				await new Promise(resolve => setTimeout(resolve, json.interval * 1000));
+ 				if (token.isCancellationRequested) {
+@@ -522,6 +526,25 @@ class DeviceCodeFlow implements IFlow {
+ 	}
+ }
+ 
++/**
++ * The device code flow's endpoints: github.com's, or the code exchange proxy's when the embedder has one for GitHub
++ * (github.com's endpoints send no CORS headers, so a web worker extension host cannot reach them). The proxy may
++ * use a client id of its own.
++ */
++async function deviceCodeEndpoints(baseUri: Uri): Promise<{ deviceCode: Uri; accessToken: Uri }> {
++	const proxyEndpoints: { [providerId: string]: string } | undefined = await commands.executeCommand('workbench.getCodeExchangeProxyEndpoints');
++	if (proxyEndpoints?.github && baseUri.authority === 'github.com') {
++		return {
++			deviceCode: Uri.parse(`${proxyEndpoints.github}login/device/code`),
++			accessToken: Uri.parse(`${proxyEndpoints.github}login/oauth/access_token`),
++		};
++	}
++	return {
++		deviceCode: baseUri.with({ path: '/login/device/code' }),
++		accessToken: baseUri.with({ path: '/login/oauth/access_token' }),
++	};
++}
++
+ class PatFlow implements IFlow {
+ 	label = l10n.t('personal access token');
+ 	options: IFlowOptions = {
+@@ -634,7 +657,7 @@ export function getFlows(query: IFlowQuery) {
+ 				useFlow &&= flow.options.supportsRemoteExtensionHost;
+ 				break;
+ 			case ExtensionHost.WebWorker:
+-				useFlow &&= flow.options.supportsWebWorkerExtensionHost;
++				useFlow &&= flow.options.supportsWebWorkerExtensionHost || (flow instanceof DeviceCodeFlow && !!query.hasCodeExchangeProxy && query.target === GitHubTarget.DotCom);
+ 				break;
+ 		}
+ 
+diff --git a/extensions/github-authentication/src/githubServer.ts b/extensions/github-authentication/src/githubServer.ts
+index 8cdd01ede35a0d7b807452c692dbf8c7dc8f1206..e8baec6b707be333372f2d8ced99a81a147f1912 100644
+--- a/extensions/github-authentication/src/githubServer.ts
++++ b/extensions/github-authentication/src/githubServer.ts
+@@ -194,7 +194,9 @@ export class GitHubServer implements IGitHubServer {
+ 		const supportedTarget = isSupportedTarget(this._type, this._ghesUri);
+ 
+ 		const isNodeEnvironment = typeof process !== 'undefined' && typeof process?.versions?.node === 'string';
++		const proxyEndpoints: { [providerId: string]: string } | undefined = await vscode.commands.executeCommand('workbench.getCodeExchangeProxyEndpoints');
+ 		const flows = getFlows({
++			hasCodeExchangeProxy: !!proxyEndpoints?.github,
+ 			target: this._type === AuthProviderType.github
+ 				? GitHubTarget.DotCom
+ 				: supportedTarget ? GitHubTarget.HostedEnterprise : GitHubTarget.Enterprise,
+diff --git a/extensions/github-authentication/src/test/flows.test.ts b/extensions/github-authentication/src/test/flows.test.ts
+index af997b3a3579f8de51fed6030d9c09688d9c1c2c..5a3448fe2fedb553414c12254732947d05d1b810 100644
+--- a/extensions/github-authentication/src/test/flows.test.ts
++++ b/extensions/github-authentication/src/test/flows.test.ts
+@@ -257,6 +257,16 @@ suite('getFlows', () => {
+ 			assert.strictEqual(flows.length, 1, `Expected 1 flow for WebWorker configuration, got ${flows.length}: ${flows.map(f => f.label).join(',')}`);
+ 			assert.strictEqual(flows[0].label, Flows.UrlHandlerFlow);
+ 		});
++
++		test('a web worker extension host gets the device code flow through a code exchange proxy', async () => {
++			const config = vscode.workspace.getConfiguration('github-authentication');
++			await config.update('preferDeviceCodeFlow', false, vscode.ConfigurationTarget.Global);
++
++			const query = { extensionHost: ExtensionHost.WebWorker, isSupportedClient: false, target: GitHubTarget.DotCom };
++			assert.ok(!getFlows(query).some(f => f.label === Flows.DeviceCodeFlow));
++			assert.ok(getFlows({ ...query, hasCodeExchangeProxy: true }).some(f => f.label === Flows.DeviceCodeFlow));
++			assert.ok(!getFlows({ ...query, target: GitHubTarget.Enterprise, hasCodeExchangeProxy: true }).some(f => f.label === Flows.DeviceCodeFlow));
++		});
+ 	});
+ });
+ 

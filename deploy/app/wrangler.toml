@@ -1,0 +1,56 @@
+# The WebCode app origin (README.md): the workbench and the embed page as static assets (dist/public, build.sh),
+# the Open VSX proxy (/_gallery) in the Worker. The top level deploys to any account (workers.dev); env.production
+# is webpod.top's (deploy.sh, README.md "Deploy").
+# Not production's name: a deploy of the top level in WebCode's account leaves webpod.top's Worker alone.
+name = "webcode-app-dev"
+main = "src/worker.js"
+compatibility_date = "2026-08-01"
+
+# Answered before the Worker runs, with the headers in _headers. A path that is not a file falls through to the
+# Worker (/_gallery, /_proxy, /_auth, 404).
+[assets]
+directory = "dist/public"
+# The Worker answers / with index.html (worker.js).
+binding = "ASSETS"
+html_handling = "none"
+run_worker_first = ["/_gallery/*", "/_proxy/*", "/_auth/*"]
+
+[vars]
+# The Open VSX instance the gallery proxy forwards to.
+GALLERY_UPSTREAM = "https://open-vsx.org"
+# The pods' CORS proxy (/_proxy) serves git's smart HTTP to these git hosts, comma-separated ("*.example.com": its
+# subdomains), and GitHub release downloads. The page routes the same hosts through it (VITE_WEBCODE_PROXY_GIT_HOSTS).
+PROXY_GIT_HOSTS = "github.com,gitlab.com,bitbucket.org"
+# The Origins that may use it, comma-separated: WebCode's execution origins, where the pods' net Workers make its
+# requests (the site dist/exec is deployed to, and the one on the app's own site that iPhones and iPads use). Empty: the proxy answers 403 to everything (it is not opened to any
+# site). Set it with the execution origin's domain: PROXY_ORIGINS = "https://<the execution origin's host>".
+PROXY_ORIGINS = ""
+# The client id of WebCode's GitHub OAuth app (device flow enabled) for GitHub sign-in (/_auth/github). Empty:
+# sign-in through GitHub is off (the proxy answers 503). The device code flow needs no client secret.
+GITHUB_CLIENT_ID = "Ov23limKQr0p5Njf9He6"
+
+# webpod.top. Variables are not inherited by an environment: the same ones, with the execution origin's Origin.
+[env.production]
+name = "webcode-app"
+workers_dev = false
+routes = [{ pattern = "webpod.top", custom_domain = true }]
+
+[env.production.vars]
+GALLERY_UPSTREAM = "https://open-vsx.org"
+PROXY_GIT_HOSTS = "github.com,gitlab.com,bitbucket.org"
+PROXY_ORIGINS = "https://webpodexec.top,https://exec.webpod.top"
+GITHUB_CLIENT_ID = "Ov23limKQr0p5Njf9He6"
+
+# Staging: a Worker of its own, production's variables, on staging.webpod.top (webpod.top's site, as the same-site
+# execution origin exec.webpod.top requires) and on workers.dev (webcode-app-staging.<account>.workers.dev). Its frames
+# are on a cdn of its own, *.webpodjs.com/stg/ (cdn/wrangler.toml, deploy.sh).
+[env.staging]
+name = "webcode-app-staging"
+workers_dev = true
+routes = [{ pattern = "staging.webpod.top", custom_domain = true }]
+
+[env.staging.vars]
+GALLERY_UPSTREAM = "https://open-vsx.org"
+PROXY_GIT_HOSTS = "github.com,gitlab.com,bitbucket.org"
+PROXY_ORIGINS = "https://webpodexec.top,https://exec.webpod.top"
+GITHUB_CLIENT_ID = "Ov23limKQr0p5Njf9He6"

@@ -1,0 +1,10 @@
+{
+  "ty.path": [
+    "/root/.webpod/bin/ty"
+  ],
+  "ruff.path": [
+    "/root/.webpod/bin/ruff"
+  ],
+  "basedpyright.importStrategy": "useBundled",
+  "python.defaultInterpreterPath": "python3.15"
+}

@@ -1,0 +1,214 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { cacheTtl, fillDisplayNames, handleGallery, memoryCache, rewriteUrls } from "../src/gallery.js";
+import { readdirSync, readFileSync } from "node:fs";
+import worker, { fileHeaders } from "../src/worker.js";
+
+const APP = "https://app.example";
+
+/** A fake upstream that records requests and answers from a table. */
+function upstream(answers) {
+  const calls = [];
+  const fetch = async (url, init) => {
+    calls.push({ url: String(url), init });
+    const a = answers[new URL(url).pathname] ?? { status: 404, body: "nope", type: "text/plain" };
+    return new Response(a.body, { status: a.status ?? 200, headers: { "Content-Type": a.type ?? "application/json", ...(a.headers ?? {}) } });
+  };
+  return { calls, fetch };
+}
+
+const req = (path, init) => new Request(APP + path, init);
+
+test("only paths below the mount point are handled", async () => {
+  const u = upstream({});
+  assert.equal(await handleGallery(req("/index.html"), u), null);
+  assert.equal(await handleGallery(req("/_galleryx/vscode/item"), u), null);
+  assert.equal(u.calls.length, 0);
+});
+
+test("extensionquery: POST forwarded with its body and allowed headers; asset URLs point back here", async () => {
+  const body = '{"results":[{"extensions":[{"versions":[{"assetUri":"https://open-vsx.org/vscode/asset/a/b/1.0.0","files":[{"source":"https:\\/\\/open-vsx.org\\/api\\/a\\/b\\/1.0.0\\/file\\/icon.png"}]}]}]}]}';
+  const u = upstream({ "/vscode/gallery/extensionquery": { body } });
+  const r = await handleGallery(req("/_gallery/vscode/gallery/extensionquery", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-market-user-id": "secret-id", cookie: "a=b", "x-client-name": "WebCode" },
+    body: "{\"filters\":[]}",
+  }), u);
+  assert.equal(r.status, 200);
+  assert.equal(u.calls[0].url, "https://open-vsx.org/vscode/gallery/extensionquery");
+  assert.equal(u.calls[0].init.method, "POST");
+  assert.equal(new TextDecoder().decode(u.calls[0].init.body), "{\"filters\":[]}");
+  const sent = u.calls[0].init.headers;
+  assert.equal(sent.get("x-client-name"), "WebCode");
+  assert.equal(sent.get("x-market-user-id"), null);
+  assert.equal(sent.get("cookie"), null);
+  const text = await r.text();
+  assert.match(text, /https:\/\/app\.example\/_gallery\/vscode\/asset\/a\/b\/1\.0\.0/);
+  assert.match(text, /https:\\\/\\\/app\.example\\\/_gallery\\\/api/);
+  assert.doesNotMatch(text, /open-vsx\.org/);
+  assert.equal(r.headers.get("Cross-Origin-Resource-Policy"), "cross-origin");
+  assert.equal(r.headers.get("Access-Control-Allow-Origin"), "*");
+});
+
+test("a version's files are kept by browsers for good, with the query string kept", async () => {
+  const u = upstream({ "/vscode/asset/esbenp/prettier-vscode/12.4.0/Microsoft.VisualStudio.Services.Icons.Default": { body: "PNG", type: "image/png", headers: { "Set-Cookie": "x=y" } } });
+  const r = await handleGallery(req("/_gallery/vscode/asset/esbenp/prettier-vscode/12.4.0/Microsoft.VisualStudio.Services.Icons.Default?redirect=true"), u);
+  assert.equal(r.status, 200);
+  assert.equal(await r.text(), "PNG");
+  assert.equal(r.headers.get("Cache-Control"), "public, max-age=31536000, immutable");
+  assert.equal(r.headers.get("Set-Cookie"), null);
+  assert.equal(u.calls[0].url, "https://open-vsx.org/vscode/asset/esbenp/prettier-vscode/12.4.0/Microsoft.VisualStudio.Services.Icons.Default?redirect=true");
+  assert.equal(r.headers.get("X-WebCode-Cache"), null);
+});
+
+const VSIX = "/vscode/asset/esbenp/prettier-vscode/12.4.0/Microsoft.VisualStudio.Services.VSIXPackage";
+
+test("the cache: a version's files for 30 days, then from the cache; a range or a conditional request goes upstream", async () => {
+  const u = upstream({ [VSIX]: { body: "PK-zip", type: "application/octet-stream" } });
+  const puts = [];
+  const cache = memoryCache();
+  const spy = { match: (r) => cache.match(r), put: async (r, res) => { puts.push([r.url, res.headers.get("Cache-Control")]); await cache.put(r, res); } };
+  const first = await handleGallery(req("/_gallery" + VSIX + "?targetPlatform=universal"), { ...u, cache: spy });
+  assert.equal(first.headers.get("X-WebCode-Cache"), "miss");
+  assert.equal(await first.text(), "PK-zip");
+  assert.deepEqual(puts, [[APP + "/_gallery" + VSIX + "?targetPlatform=universal", "public, max-age=2592000"]]);
+  const second = await handleGallery(req("/_gallery" + VSIX + "?targetPlatform=universal"), { ...u, cache: spy });
+  assert.equal(second.headers.get("X-WebCode-Cache"), "hit");
+  assert.equal(second.headers.get("Cache-Control"), "public, max-age=31536000, immutable");
+  assert.equal(await second.text(), "PK-zip");
+  assert.equal(u.calls.length, 1);
+  // Another platform's package is another key; a range and a revalidation go upstream, not kept.
+  await handleGallery(req("/_gallery" + VSIX + "?targetPlatform=alpine-x64"), { ...u, cache: spy });
+  await handleGallery(req("/_gallery" + VSIX + "?targetPlatform=universal", { headers: { range: "bytes=0-1" } }), { ...u, cache: spy });
+  await handleGallery(req("/_gallery" + VSIX + "?targetPlatform=universal", { headers: { "if-none-match": "\"e\"" } }), { ...u, cache: spy });
+  assert.equal(u.calls.length, 4);
+  assert.equal(puts.length, 2);
+});
+
+test("the cache: queries by their body and the latest versions for 5 minutes; errors are not kept", async () => {
+  const u = upstream({ "/vscode/gallery/extensionquery": { body: '{"results":[]}' }, "/vscode/gallery/a/b/latest": { body: "{}" } });
+  const cache = memoryCache();
+  const waited = [];
+  const query = (body) => handleGallery(req("/_gallery/vscode/gallery/extensionquery", { method: "POST", headers: { "content-type": "application/json" }, body }), { ...u, cache, waitUntil: (p) => waited.push(p) });
+  assert.equal((await query('{"filters":[1]}')).headers.get("X-WebCode-Cache"), "miss");
+  await Promise.all(waited);
+  assert.equal((await query('{"filters":[1]}')).headers.get("X-WebCode-Cache"), "hit");
+  assert.equal((await query('{"filters":[2]}')).headers.get("X-WebCode-Cache"), "miss");
+  assert.equal(u.calls.length, 2);
+  assert.equal(cacheTtl("POST", "/vscode/gallery/extensionquery"), 300);
+  assert.equal(cacheTtl("GET", "/vscode/gallery/a/b/latest"), 300);
+  assert.equal(cacheTtl("GET", "/api/esbenp/prettier-vscode/12.4.0/file/esbenp.prettier-vscode-12.4.0.vsix"), 2592000);
+  assert.equal(cacheTtl("GET", "/vscode/item"), 0);
+  const missing = await handleGallery(req("/_gallery/vscode/gallery/c/d/latest"), { ...u, cache });
+  assert.equal(missing.status, 404);
+  assert.equal((await handleGallery(req("/_gallery/vscode/gallery/c/d/latest"), { ...u, cache })).headers.get("X-WebCode-Cache"), "miss");
+});
+
+test("memoryCache: an answer for its max-age, none too large, the oldest out first", async () => {
+  const cache = memoryCache(40);
+  const key = (n) => new Request("https://app.example/" + n);
+  const answer = (body, age = 60) => new Response(body, { headers: { "Cache-Control": "public, max-age=" + age } });
+  for (let n = 1; n <= 5; n++) await cache.put(key(n), answer("012345678" + n));
+  assert.equal(await cache.match(key(1)), undefined);
+  assert.equal(await (await cache.match(key(5))).text(), "0123456785");
+  assert.equal(await (await cache.match(key(2))).text(), "0123456782");
+  await cache.put(key(6), answer("x".repeat(11)));
+  assert.equal(await cache.match(key(6)), undefined);
+  await cache.put(key(7), answer("x", 0));
+  assert.equal(await cache.match(key(7)), undefined);
+});
+
+test("latest and the search API are not kept by browsers as immutable", async () => {
+  const u = upstream({ "/api/esbenp/prettier-vscode/latest": { body: "{}", headers: { "Cache-Control": "no-cache, public" } } });
+  const r = await handleGallery(req("/_gallery/api/esbenp/prettier-vscode/latest"), u);
+  assert.equal(r.headers.get("Cache-Control"), "no-cache, public");
+});
+
+test("unknown paths 404, wrong methods 405, preflight 204, oversized queries 413, upstream down 502", async () => {
+  const u = upstream({});
+  assert.equal((await handleGallery(req("/_gallery/admin"), u)).status, 404);
+  assert.equal((await handleGallery(req("/_gallery/vscode/gallery/extensionquery"), u)).status, 405);
+  assert.equal((await handleGallery(req("/_gallery/vscode/unpkg/a/b/1.0.0/x", { method: "DELETE" }), u)).status, 405);
+  const pre = await handleGallery(req("/_gallery/vscode/gallery/extensionquery", { method: "OPTIONS" }), u);
+  assert.equal(pre.status, 204);
+  assert.match(pre.headers.get("Access-Control-Allow-Headers"), /x-market-client-id/);
+  const big = await handleGallery(req("/_gallery/vscode/gallery/extensionquery", { method: "POST", body: "x".repeat(70000) }), u);
+  assert.equal(big.status, 413);
+  assert.equal(u.calls.length, 0);
+  const down = await handleGallery(req("/_gallery/vscode/item?itemName=a.b"), { fetch: async () => { throw new Error("down"); } });
+  assert.equal(down.status, 502);
+});
+
+test("a connection dropped in a JSON answer is asked for once more; twice is a 502", async () => {
+  let calls = 0;
+  const cut = () => new Response(new ReadableStream({ start: (c) => { c.enqueue(new TextEncoder().encode('{"res')); c.error(new TypeError("terminated")); } }), { headers: { "Content-Type": "application/json" } });
+  const flaky = async (_url, init) => (++calls === 1 ? cut() : new Response(new Uint8Array(init.body).length ? '{"results":[]}' : "", { headers: { "Content-Type": "application/json" } }));
+  const r = await handleGallery(req("/_gallery/vscode/gallery/extensionquery", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }), { fetch: flaky });
+  assert.equal(r.status, 200);
+  assert.equal(await r.text(), '{"results":[]}');
+  assert.equal(calls, 2);
+  calls = 0;
+  const failed = await handleGallery(req("/_gallery/vscode/gallery/a/b/latest"), { fetch: async () => (calls++, cut()) });
+  assert.equal(failed.status, 502);
+  assert.equal(calls, 2);
+});
+
+test("HEAD has no body; a custom upstream is used as is", async () => {
+  const u = upstream({ "/vscode/unpkg/a/b/1.0.0/extension/package.json": { body: "{}" } });
+  const r = await handleGallery(req("/_gallery/vscode/unpkg/a/b/1.0.0/extension/package.json", { method: "HEAD" }), { ...u, upstream: "https://mirror.example/" });
+  assert.equal(r.status, 200);
+  assert.equal(r.body, null);
+  assert.equal(u.calls[0].url, "https://mirror.example/vscode/unpkg/a/b/1.0.0/extension/package.json");
+});
+
+test("extensions without a display name get their name, publishers theirs; other JSON is left alone", async () => {
+  const body = JSON.stringify({ results: [{ extensions: [
+    { extensionName: "MagicPython", displayName: null, publisher: { publisherName: "magicstack", displayName: null } },
+    { extensionName: "yaml", displayName: "YAML", publisher: { publisherName: "redhat", displayName: "Red Hat" } },
+  ] }] });
+  const u = upstream({ "/vscode/gallery/extensionquery": { body }, "/vscode/gallery/magicstack/MagicPython/latest": { body: '{"extensionName":"MagicPython","displayName":null}' } });
+  const q = await (await handleGallery(req("/_gallery/vscode/gallery/extensionquery", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }), u)).json();
+  assert.deepEqual(q.results[0].extensions.map((e) => [e.displayName, e.publisher.displayName]), [["MagicPython", "magicstack"], ["YAML", "Red Hat"]]);
+  const latest = await (await handleGallery(req("/_gallery/vscode/gallery/magicstack/MagicPython/latest"), u)).json();
+  assert.equal(latest.displayName, "MagicPython");
+  assert.equal(fillDisplayNames("not json"), "not json");
+  assert.equal(fillDisplayNames('{"a":null}'), '{"a":null}');
+});
+
+test("rewriteUrls: plain and escaped forms", () => {
+  assert.equal(rewriteUrls('"https://open-vsx.org/x" "https:\\/\\/open-vsx.org\\/y"', "https://open-vsx.org", "https://a/_g"),
+    '"https://a/_g/x" "https:\\/\\/a\\/_g\\/y"');
+});
+
+test("worker: / is the page, index.html, with the page's headers", async () => {
+  const asked = [];
+  const ASSETS = { fetch: async (r) => (asked.push(new URL(r.url).pathname), new Response("<!doctype html>", { headers: { "Content-Type": "text/html", ETag: '"p"' } })) };
+  const r = await worker.fetch(req("/?repo=github.com/a/b"), { ASSETS });
+  assert.deepEqual(asked, ["/index.html"]);
+  assert.equal(r.status, 200);
+  assert.equal(await r.text(), "<!doctype html>");
+  assert.equal(r.headers.get("ETag"), '"p"');
+  assert.equal(r.headers.get("Cross-Origin-Opener-Policy"), "same-origin");
+  assert.equal(r.headers.get("Cross-Origin-Embedder-Policy"), "require-corp");
+  assert.equal(r.headers.get("Cache-Control"), "no-store");
+  assert.equal((await worker.fetch(req("/other"), { ASSETS })).status, 404);
+});
+
+test("worker: gallery under /_gallery, 404 / 405 otherwise, isolated", async () => {
+  const r = await worker.fetch(req("/missing"), {});
+  assert.equal(r.status, 404);
+  assert.equal(r.headers.get("Cross-Origin-Embedder-Policy"), "require-corp");
+  assert.equal((await worker.fetch(req("/missing", { method: "POST" }), {})).status, 405);
+  assert.equal((await worker.fetch(req("/_gallery/nope"), {})).status, 404);
+});
+
+test("_headers: every page of the build is not stored, as fileHeaders says", () => {
+  const rules = readFileSync(new URL("../_headers", import.meta.url), "utf8");
+  const web = new URL("../../../web/", import.meta.url);
+  const pages = ["/index.html", ...readdirSync(new URL("public/", web)).filter((f) => f.endsWith(".html")).map((f) => "/" + f)];
+  assert.ok(pages.length >= 3, pages.join());
+  for (const page of pages) {
+    assert.match(rules, new RegExp("^" + page.replace(/\./g, "\\.") + "\\n  ! Cache-Control\\n  Cache-Control: no-store$", "m"), page);
+    assert.equal(fileHeaders(page)["Cache-Control"], "no-store", page);
+  }
+});

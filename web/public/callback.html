@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<!-- WebCode's sign-in callback (src/urlCallback.ts): hands the URL it was opened with to the workbench, through
+     localStorage, and closes. -->
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>WebCode</title>
+	<style>body { font: 14px system-ui, sans-serif; margin: 40px; color: #333; }</style>
+</head>
+<body>
+	<p id="message">You can close this window and go back to WebCode.</p>
+	<script>
+		(function () {
+			const params = new URL(location.href).searchParams;
+			const get = (name) => { const v = params.get('vscode-' + name); params.delete('vscode-' + name); return v; };
+			const id = get('reqid');
+			const uri = { scheme: get('scheme'), authority: get('authority') };
+			const path = get('path');
+			const query = get('query');
+			const fragment = get('fragment');
+			if (!id || !uri.scheme || !uri.authority) {
+				document.getElementById('message').textContent = 'This sign-in link is not complete.';
+				return;
+			}
+			if (path) uri.path = path;
+			if (query) new URLSearchParams(query).forEach((value, key) => params.set(key, value));
+			const rest = params.toString();
+			if (rest) uri.query = rest;
+			if (fragment) uri.fragment = fragment;
+			localStorage.setItem('vscode-web.url-callbacks[' + id + ']', JSON.stringify(uri));
+			window.close();
+		})();
+	</script>
+</body>
+</html>

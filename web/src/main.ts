@@ -1,0 +1,239 @@
+// The WebCode page: boots the pod and the web workbench in parallel.
+//
+// Query parameters: ?pod=<id> picks the pod (default "default"); ?pod=off opens the plain web
+// workbench without a pod; ?folder=<path>, ?workspace=<path> or ?ew=true what it opens (workspace.ts); ?repo=<git
+// repository> or ?template=<name> a project to clone or create, then open (openFromUrl.ts).
+import { Pod } from "@webpodjs/sdk";
+import { bootPod, executionOrigin } from "virtual:webpod";
+import { createRemoteResourceProvider } from "./remoteResources";
+import { contributeRemoteServicesBootOptions } from "./remoteServices";
+import { SERVER_APP_ROOT, constrainedDevice, contributeBootOptions, createWebSocketFactory, downloadServerWhen, terminalEnv } from "./server";
+import { authOptions } from "./auth";
+import { browserCommands, setUpBrowserIntegration } from "./browser";
+import { extensionOptions } from "./extensions";
+import { LANGUAGES, loadMessages } from "./languages";
+import { serverTreeFiles } from "./serverFiles";
+import { contributeToolsBootOptions } from "./tools";
+import { contributeNetworkBootOptions } from "./network";
+import { holdPod } from "./tabs";
+import { phoneConfigurationDefaults, preventPageZoom } from "./phone";
+import { createWorkspaceProvider } from "./workspace";
+import { openFromUrl, parseRepo, urlWithFolder } from "./openFromUrl";
+import { isStorageError, podStorage, type PodStorage } from "./podStorage";
+import { showStorageError } from "./storageError";
+import { chooseExecutionOrigin } from "./execOrigin";
+import type { ConstructionOptions, WorkbenchModule } from "./workbench";
+
+const VSCODE = new URL(__WEBCODE_VSCODE_PATH__, document.baseURI).href;
+const WORKSPACE_ROOT = "/workspace";
+
+const params = new URL(location.href).searchParams;
+const podParam = params.get("pod");
+const podId = podParam && podParam !== "off" ? podParam : "default";
+// For tests (?e2e): a pod's storage as WebPod can report it, a boot that fails as it can (test/e2e/smoke.mjs). The
+// test's init script sets them: a link cannot.
+const test = params.has("e2e") ? (globalThis as { webcodeTest?: { podStorage?: PodStorage; podBootError?: { code: string; message: string } } }).webcodeTest : undefined;
+
+// The workbench's script (26 MB, 5 MB compressed): how fast it comes says how the rest loads. Chromium: fetched from the
+// page's start and timed; the module's import then reads that download from the HTTP cache, also while it is in flight.
+// Other browsers would download it again for the import (WebKit does not cache a file that large, also not over
+// reloads, nor keep a modulepreload's module while the pod boots): there the import is the one download, and is timed.
+const WORKBENCH_SCRIPT = VSCODE + "out/vs/workbench/workbench.web.main.internal.js";
+const CHROMIUM = !!(navigator as Navigator & { userAgentData?: unknown }).userAgentData;
+const workbenchScript = CHROMIUM ? probeNetwork(WORKBENCH_SCRIPT) : undefined;
+
+// Installing the app, the keyboard in full screen (browser.ts).
+setUpBrowserIntegration();
+
+// One tab per pod: wait until this tab has the pod before anything boots it.
+const tab = podParam !== "off" ? await holdPod(podId) : undefined;
+
+// ?repo= / ?template=: the project's folder is what the workbench opens; the page's URL becomes that folder's, so that a
+// reload opens it as it is (the workbench clones or creates it: openFromUrl.ts).
+const project = podParam !== "off" ? openFromUrl(params, WORKSPACE_ROOT) : undefined;
+if (project) {
+	history.replaceState(history.state, "", urlWithFolder(new URL(location.href), project.folder));
+	params.set("folder", project.folder);
+}
+
+// The service worker for the pod's extension resources, first: a first visit waits for it to take the page.
+const remoteResourceProvider = podParam !== "off" ? createRemoteResourceProvider() : undefined;
+
+// Source mode (vscode-sources.ts): the workbench from VS Code's transpiled sources, which load
+// their own CSS and have no message bundle.
+const sources = (globalThis as { __WEBCODE_SOURCES__?: { product: Record<string, unknown> } }).__WEBCODE_SOURCES__;
+
+/** The workbench's scripts. */
+async function loadWorkbench(): Promise<WorkbenchModule> {
+	(globalThis as { _VSCODE_FILE_ROOT?: string })._VSCODE_FILE_ROOT = VSCODE + "out/";
+	if (!sources) {
+		loadCss(VSCODE + "out/vs/workbench/workbench.web.main.internal.css");
+		await loadMessages(VSCODE);
+	}
+	// Chromium, on a slow network: once the page's own fetch has it all (from the HTTP cache then).
+	if (workbenchScript && !(await workbenchScript.fast)) await workbenchScript.loaded;
+	return import(/* @vite-ignore */ WORKBENCH_SCRIPT);
+}
+const workbenchModule = loadWorkbench();
+// Whether the network is fast. Outside Chromium: the workbench is in within 5 s (its 5 MB at about 13-16 Mbit/s or more,
+// and its module evaluated), or from the cache.
+const fastNetwork = workbenchScript?.fast ?? Promise.race([
+	workbenchModule.then(() => true, () => true),
+	new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 5000)),
+]);
+
+// The pod: it boots while the workbench loads (outside Chromium once the workbench is in: that says the network is
+// fast), unless the network is slow (the workbench's script from the network at
+// under 13-16 Mbit/s). Then the pod's assets (about 80 MB on a first visit) would share the link with it, and the first
+// screen wait for them all: the pod boots once the workbench is there.
+let pod: Promise<Pod> | undefined;
+// Where the pods run (execOrigin.ts): the build's execution origin, or the one on WebCode's own site where the build has
+// one (in Safari and on iPhone and iPad by default, WEBCODE_EXEC_SAME_SITE): WebPod refuses that one unless told, as its
+// code could then set cookies for WebCode's site; the start page says so (webcodeExecSameSite).
+// ?execOrigin=same-site|cross-site: for tests only (with ?e2e).
+const execution = chooseExecutionOrigin(__WEBCODE_EXEC_SAME_SITE__, navigator, location.hostname, params.has("e2e") ? params.get("execOrigin") : null);
+if (execution.sameSite) {
+	Pod.allowSameSiteExecutionOrigin = true;
+	(globalThis as { webcodeExecSameSite?: boolean }).webcodeExecSameSite = true;
+}
+if (import.meta.env.DEV || params.has("e2e")) (globalThis as { webcodeExecution?: unknown }).webcodeExecution = execution;
+if (podParam !== "off") {
+	// ?podLog: all of WebPod's log (engine, FS and net Workers, host processes) on the console, not only warnings.
+	const onLog = params.has("podLog") ? { onLog: (level: string, text: string) => console.info("[webpod " + level + "] " + text) } : {};
+	const options = contributeNetworkBootOptions(contributeToolsBootOptions(contributeRemoteServicesBootOptions(contributeBootOptions({ image: "node-fast", id: podId, hostExec: { node: true, ...onLog }, ...onLog, ...(execution.frame ? { executionOrigin: execution.frame } : {}) }))));
+	const boot = test?.podBootError ? () => Promise.reject(Object.assign(new Error(test.podBootError!.message), { code: test.podBootError!.code })) : () => bootPod(options);
+	pod = fastNetwork.then((fast) => (fast ? undefined : workbenchModule.catch(() => undefined))).then(boot);
+	// The server's tree (25 MB): on a fast network at once, on a slow one after the pod's assets (the files and a
+	// terminal show sooner, Node extensions come a little later).
+	const started = pod;
+	downloadServerWhen(fastNetwork.then((fast) => (fast ? undefined : started.then((p) => p.ready.guest))));
+	// For tests (?e2e) and the console under vite dev.
+	if (import.meta.env.DEV || params.has("e2e")) (globalThis as { webcodePod?: Promise<Pod> }).webcodePod = pod;
+	const booting = pod;
+	tab?.onTakeover(async () => (await booting).dispose());
+	pod.then(
+		(p) => console.info("[webcode] pod " + podId + " ready", p),
+		(e) => {
+			console.error("[webcode] pod " + podId + " failed to boot", e);
+			// WebPod could not confirm the pod's storage: the page says so, and nothing else is done to the pod. Going on in
+			// another pod: a new id, the rest of the URL (its folder is this pod's) left out.
+			if (isStorageError(e)) {
+				const newPod = new URL(location.pathname, location.href);
+				newPod.searchParams.set("pod", podParam && podParam !== "off" ? podParam.slice(0, 32) + "-" + Math.random().toString(36).slice(2, 6) : "pod-" + Math.random().toString(36).slice(2, 6));
+				const frame = execution.frame ?? executionOrigin;
+				showStorageError(podId, e, { newPod: newPod.href, executionHost: frame ? new URL(frame).host : undefined });
+			}
+		},
+	);
+}
+
+preventPageZoom();
+
+function loadCss(href: string): void {
+	const link = document.createElement("link");
+	link.rel = "stylesheet";
+	link.href = href;
+	document.head.appendChild(link);
+}
+
+/**
+ * Fetches a large file and says early whether the network is fast: its body (as decoded) comes at 64 Mbit/s or more
+ * between its first and third MB, about 13-16 Mbit/s of Brotli or gzip on the wire (or it comes from the cache). The
+ * first MB is not timed: TCP starts slowly. A file shorter than that counts as fast, as does a failed fetch (the page
+ * loads it again, as before).
+ */
+function probeNetwork(url: string): { fast: Promise<boolean>; loaded: Promise<void> } {
+	let decide!: (fast: boolean) => void;
+	const fast = new Promise<boolean>((resolve) => (decide = resolve));
+	const loaded = (async () => {
+		try {
+			const res = await fetch(url);
+			const reader = res.body!.getReader();
+			let bytes = 0, from = 0;
+			for (;;) {
+				const { done, value } = await reader.read();
+				if (done) break;
+				bytes += value.byteLength;
+				if (!from && bytes >= 1 << 20) from = performance.now();
+				if (from && bytes >= 3 << 20) decide(((bytes - (1 << 20)) * 8) / Math.max(performance.now() - from, 1) / 1000 >= 64);
+			}
+		} catch (e) {
+			console.warn("[webcode] the workbench's script:", e);
+		}
+		decide(true);
+	})();
+	return { fast, loaded };
+}
+
+async function main(): Promise<void> {
+	const workbench = await workbenchModule;
+
+	const webSocketFactory = pod && createWebSocketFactory(pod);
+	const remoteAuthority = webSocketFactory ? "webpod+" + podId : undefined;
+	const extensions = extensionOptions();
+	const workspaceProvider = remoteAuthority
+		? createWorkspaceProvider(params, remoteAuthority, WORKSPACE_ROOT, workbench.URI)
+		: { workspace: undefined, trusted: true, open: async () => false };
+	// Terminals start in the folder the workbench opened.
+	const opened = workspaceProvider.workspace && "folderUri" in workspaceProvider.workspace ? (workspaceProvider.workspace.folderUri as { path: string }).path : WORKSPACE_ROOT;
+	const serverFiles = pod ? serverTreeFiles() : undefined;
+	// The project's folder exists before the workbench reads it (the workbench's pod is this one): it is filled in later.
+	const workbenchPod = pod && project ? pod.then(async (p) => { await p.fs.mkdir(project.folder, { recursive: true }).catch(() => {}); return p; }) : pod;
+	if (import.meta.env.DEV) (globalThis as { webcodeServerFiles?: unknown }).webcodeServerFiles = serverFiles;
+	const options: ConstructionOptions = {
+		commands: [
+			...browserCommands((message) => void workbench.window.showInformationMessage(message)),
+			// For the start page's repository field: whether ?repo= takes the text.
+			{ id: "webcode.parseRepository", handler: (text: unknown) => typeof text === "string" && parseRepo(text) !== undefined },
+		],
+		...authOptions(workbench),
+		webviewEndpoint: extensions.webviewEndpoint,
+		webcodeExtensions: extensions.webcodeExtensions,
+		// Read by the workbench's language services (src/vs/workbench/services/webcode/browser/webcodeLanguages.ts).
+		webcodeLanguages: { languages: LANGUAGES },
+		remoteAuthority,
+		webSocketFactory,
+		remoteResourceProvider: remoteAuthority ? await remoteResourceProvider : undefined,
+		workspaceProvider,
+		// Every folder is under Workspace Trust (docs/workspace-trust.md): Restricted Mode until the user trusts it.
+		enableWorkspaceTrust: true,
+		productConfiguration: { ...sources?.product, ...extensions.productConfiguration },
+		configurationDefaults: {
+			// The build has no Copilot: hide the chat and inline suggestions it would provide.
+			"chat.disableAIFeatures": true,
+			// The secondary side bar is chat's: without it, an empty column (a third of an iPad's width).
+			"workbench.secondarySideBar.defaultVisibility": "hidden",
+			// Without chat, nothing reads its customization files: do not look for them (agents, skills, hooks,
+			// instructions in ~/.copilot, ~/.claude, ~/.agents and the workspace). In the pod's home each look
+			// is a request to the guest, at the moment the pod comes up and the server starts.
+			"chat.promptFilesLocations": false,
+			"chat.instructionsFilesLocations": false,
+			"chat.modeFilesLocations": false,
+			"chat.agentFilesLocations": false,
+			"chat.agentSkillsLocations": false,
+			"chat.hookFilesLocations": false,
+			"chat.useAgentsMdFile": false,
+			"chat.useNestedAgentsMdFiles": false,
+			"chat.useClaudeMdFile": false,
+			"chat.useAgentSkills": false,
+			"chat.useHooks": false,
+			"chat.useClaudeHooks": false,
+			"github.copilot.chat.codeGeneration.useInstructionFiles": false,
+			// The pod's shell profile (a login shell: /etc/profile and /etc/profile.d). Without a default, a browser on
+			// another OS than the pod's (macOS, Windows, iOS) gets a generated profile of the shell alone, without -l.
+			"terminal.integrated.defaultProfile.linux": "sh",
+			// No modal at startup: the folder opens in Restricted Mode, with its banner (a folder from a URL may not have
+			// its files yet; Install asks for trust).
+			"security.workspace.trust.startupPrompt": "never",
+			...phoneConfigurationDefaults(),
+			...extensions.configurationDefaults,
+		},
+		// Read by the workbench's IWebCodeService (src/vs/workbench/services/webcode).
+		webcode: workbenchPod ? { pod: workbenchPod, podId, workspaceRoot: opened, readOnlyTrees: serverFiles ? [serverFiles] : [], remoteEnvironment: { appRoot: SERVER_APP_ROOT }, openFromUrl: project, env: terminalEnv(), previewPage: new URL("preview.html", document.baseURI).href, storage: workbenchPod.then((p) => test?.podStorage ?? podStorage(p)), constrainedDevice: constrainedDevice() } : undefined,
+	};
+	workbench.create(document.body, options);
+	// For tests (?e2e) and the console under vite dev: the workbench's commands, and its URI class.
+	if (import.meta.env.DEV || params.has("e2e")) (globalThis as { webcodeWorkbench?: unknown }).webcodeWorkbench = { commands: workbench.commands, URI: workbench.URI };
+}
+
+main().catch((e) => console.error("[webcode] the workbench failed to load", e));

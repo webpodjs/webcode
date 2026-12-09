@@ -1,0 +1,163 @@
+A port that is forwarded automatically and fails (the tunnel provider answers with an error: a pod's
+preview that does not load) was dropped silently: no notification, nothing in the Ports view, and the
+user only sees that the port was not found. Upstream shows errors of manual forwards only.
+
+Now an automatic forward that fails shows an error notification (it stays until dismissed) with the
+reason and Retry, and the Ports view has a row for the port ("Not forwarded: <reason>", the Candidate
+type) whose inline Forward Port tries it again. The row goes once the port is forwarded or no longer
+listens (TunnelModel.failed).
+
+diff --git a/src/vs/workbench/contrib/remote/browser/remoteExplorer.ts b/src/vs/workbench/contrib/remote/browser/remoteExplorer.ts
+index c7da1285d08031bd9c761fae8df42e839682dd1f..e4f1a97c7f411c1faca5771beeac4475d2763885 100644
+--- a/src/vs/workbench/contrib/remote/browser/remoteExplorer.ts
++++ b/src/vs/workbench/contrib/remote/browser/remoteExplorer.ts
+@@ -351,6 +351,17 @@ export class AutomaticPortForwarding extends Disposable implements IWorkbenchCon
+ 	}
+ }
+ 
++/**
++ * An automatic forward failed: says why, and offers to try again (the Ports view has a row for it too). An error, so
++ * that it stays until dismissed: the user did not ask for this forward, and a toast that hides would go unseen.
++ */
++function notifyForwardError(notificationService: INotificationService, remoteExplorerService: IRemoteExplorerService, remote: { host: string; port: number }, error: string, attributes: Attributes | null): void {
++	notificationService.prompt(Severity.Error, nls.localize('remote.autoForward.error', "Port {0} could not be forwarded: {1}", remote.port, error), [{
++		label: nls.localize('remote.autoForward.retry', "Retry"),
++		run: () => remoteExplorerService.forward({ remote: { host: remote.host, port: remote.port }, source: AutoTunnelSource }, attributes)
++	}]);
++}
++
+ export class OnAutoForwardedAction extends Disposable {
+ 	private lastNotifyTime: Date;
+ 	private static NOTIFY_COOL_DOWN = 5000; // milliseconds
+@@ -629,6 +640,8 @@ class OutputAutomaticPortForwarding extends Disposable {
+ 			const forwarded = await this.remoteExplorerService.forward({ remote: localUrl, source: AutoTunnelSource }, attributes ?? null);
+ 			if (forwarded && (typeof forwarded !== 'string')) {
+ 				this.notifier.doAction([forwarded]);
++			} else if (typeof forwarded === 'string') {
++				notifyForwardError(this.notificationService, this.remoteExplorerService, localUrl, forwarded, attributes ?? null);
+ 			}
+ 		}));
+ 	}
+@@ -775,6 +788,9 @@ class ProcAutomaticPortForwarding extends Disposable {
+ 				continue;
+ 			}
+ 			const forwarded = await this.remoteExplorerService.forward({ remote: value, source: AutoTunnelSource }, portAttributes ?? null);
++			if (typeof forwarded === 'string') {
++				notifyForwardError(this.notificationService, this.remoteExplorerService, value, forwarded, portAttributes ?? null);
++			}
+ 			if (!alreadyForwarded && forwarded) {
+ 				this.logService.trace(`ForwardedPorts: (ProcForwarding) Port ${value.port} has been forwarded`);
+ 				this.autoForwarded.add(address);
+diff --git a/src/vs/workbench/contrib/remote/browser/tunnelView.ts b/src/vs/workbench/contrib/remote/browser/tunnelView.ts
+index 0a58d0d85d915644f28489c94c45d02acb69cb76..309e682ca0109a4168f8539f642d3ff4b4383e63 100644
+--- a/src/vs/workbench/contrib/remote/browser/tunnelView.ts
++++ b/src/vs/workbench/contrib/remote/browser/tunnelView.ts
+@@ -52,7 +52,7 @@ import { IHoverDelegate } from '../../../../base/browser/ui/hover/hoverDelegate.
+ import { STATUS_BAR_REMOTE_ITEM_BACKGROUND } from '../../../common/theme.js';
+ import { Codicon } from '../../../../base/common/codicons.js';
+ import { defaultButtonStyles } from '../../../../platform/theme/browser/defaultStyles.js';
+-import { Attributes, CandidatePort, Tunnel, TunnelCloseReason, TunnelModel, TunnelSource, forwardedPortsViewEnabled, makeAddress, mapHasAddressLocalhostOrAllInterfaces, parseAddress } from '../../../services/remote/common/tunnelModel.js';
++import { Attributes, AutoTunnelSource, CandidatePort, Tunnel, TunnelCloseReason, TunnelModel, TunnelSource, forwardedPortsViewEnabled, makeAddress, mapHasAddressLocalhostOrAllInterfaces, parseAddress } from '../../../services/remote/common/tunnelModel.js';
+ import { getDefaultHoverDelegate } from '../../../../base/browser/ui/hover/hoverDelegateFactory.js';
+ import { IHoverService } from '../../../../platform/hover/browser/hover.js';
+ 
+@@ -111,7 +111,7 @@ export class TunnelViewModel implements ITunnelViewModel {
+ 		@ITunnelService private readonly tunnelService: ITunnelService
+ 	) {
+ 		this.model = remoteExplorerService.tunnelModel;
+-		this.onForwardedPortsChanged = Event.any(this.model.onForwardPort, this.model.onClosePort, this.model.onPortName, this.model.onCandidatesChanged);
++		this.onForwardedPortsChanged = Event.any(this.model.onForwardPort, this.model.onClosePort, this.model.onPortName, this.model.onCandidatesChanged, this.model.onDidChangeFailed);
+ 	}
+ 
+ 	get all(): TunnelItem[] {
+@@ -126,6 +126,7 @@ export class TunnelViewModel implements ITunnelViewModel {
+ 		if (this.model.detected.size > 0) {
+ 			result.push(...this.detected);
+ 		}
++		result.push(...this.failed);
+ 
+ 		result.push(this.input);
+ 		return result;
+@@ -161,8 +162,19 @@ export class TunnelViewModel implements ITunnelViewModel {
+ 		});
+ 	}
+ 
++	/** Ports whose forwarding failed: a row each with the reason, and Forward Port to try again. */
++	private get failed(): TunnelItem[] {
++		return Array.from(this.model.failed.values()).map(failure => {
++			const tunnelItem = new TunnelItem(TunnelType.Candidate, failure.host, failure.port, AutoTunnelSource, false, TunnelProtocol.Http, undefined,
++				nls.localize('remote.tunnel.notForwarded', "Not forwarded: {0}", failure.error), undefined, false, undefined, undefined, undefined, undefined,
++				this.remoteExplorerService, this.tunnelService);
++			this.addProcessInfoFromCandidate(tunnelItem);
++			return tunnelItem;
++		});
++	}
++
+ 	isEmpty(): boolean {
+-		return (this.detected.length === 0) &&
++		return (this.detected.length === 0) && (this.model.failed.size === 0) &&
+ 			((this.forwarded.length === 0) || (this.forwarded.length === 1 &&
+ 				(this.forwarded[0].tunnelType === TunnelType.Add) && !this.remoteExplorerService.getEditableData(undefined)));
+ 	}
+@@ -227,6 +239,9 @@ class LocalAddressColumn implements ITableColumn<ITunnelItem, ActionBarCell> {
+ 		}
+ 
+ 		const label = row.localAddress ?? '';
++		if (row.tunnelType === TunnelType.Candidate) {
++			return { label, tunnel: row, editId: TunnelEditId.None, tooltip: label };
++		}
+ 		let tooltip: string = label;
+ 		if (row instanceof TunnelItem) {
+ 			tooltip = row.tooltipPostfix;
+@@ -1143,6 +1158,11 @@ export namespace ForwardPortAction {
+ 			const remoteExplorerService = accessor.get(IRemoteExplorerService);
+ 			const notificationService = accessor.get(INotificationService);
+ 			const tunnelService = accessor.get(ITunnelService);
++			// A port whose forwarding failed: try it again.
++			if (isITunnelItem(arg) && arg.tunnelType === TunnelType.Candidate) {
++				const remote = { host: arg.remoteHost, port: arg.remotePort };
++				return remoteExplorerService.forward({ remote, elevateIfNeeded: true }).then(tunnelOrError => error(notificationService, tunnelOrError, remote.host, remote.port));
++			}
+ 			remoteExplorerService.setEditable(undefined, TunnelEditId.New, {
+ 				onFinish: async (value, success) => {
+ 					remoteExplorerService.setEditable(undefined, TunnelEditId.New, null);
+diff --git a/src/vs/workbench/services/remote/common/tunnelModel.ts b/src/vs/workbench/services/remote/common/tunnelModel.ts
+index 78cfd2c7dff9d093882fee09faf54a128efebeab..57c17a76dfe9f98dca3bf1aa38354383adcc1a30 100644
+--- a/src/vs/workbench/services/remote/common/tunnelModel.ts
++++ b/src/vs/workbench/services/remote/common/tunnelModel.ts
+@@ -408,6 +408,10 @@ export class TunnelModel extends Disposable {
+ 	public onClosePort = this._onClosePort.event;
+ 	private _onPortName = this._register(new Emitter<{ host: string; port: number }>());
+ 	public onPortName = this._onPortName.event;
++	/** Ports whose forwarding failed, with the reason; one goes once it is forwarded or no longer a candidate. */
++	readonly failed: Map<string, { host: string; port: number; error: string }> = new Map();
++	private _onDidChangeFailed = this._register(new Emitter<void>());
++	public onDidChangeFailed = this._onDidChangeFailed.event;
+ 	private _candidates: Map<string, CandidatePort> | undefined;
+ 	private _onCandidatesChanged = this._register(new Emitter<Map<string, { host: string; port: number }>>());
+ 	// onCandidateChanged returns the removed candidates
+@@ -726,7 +730,12 @@ export class TunnelModel extends Disposable {
+ 			if (typeof tunnel === 'string') {
+ 				// There was an error  while creating the tunnel.
+ 				noTunnelValue = tunnel;
++				this.failed.set(key, { host: tunnelProperties.remote.host, port: tunnelProperties.remote.port, error: tunnel });
++				this._onDidChangeFailed.fire();
+ 			} else if (tunnel && tunnel.localAddress) {
++				if (this.failed.delete(key)) {
++					this._onDidChangeFailed.fire();
++				}
+ 				const matchingCandidate = mapHasAddressLocalhostOrAllInterfaces<CandidatePort>(this._candidates ?? new Map(), tunnelProperties.remote.host, tunnelProperties.remote.port);
+ 				const protocol = (tunnel.protocol ?
+ 					((tunnel.protocol === TunnelProtocol.Https) ? TunnelProtocol.Https : TunnelProtocol.Http)
+@@ -914,6 +923,11 @@ export class TunnelModel extends Disposable {
+ 				forwardedValue.pid = value.pid;
+ 			}
+ 		});
++		for (const [key, failure] of this.failed) {
++			if (!mapHasAddressLocalhostOrAllInterfaces(candidatesMap, failure.host, failure.port)) {
++				this.failed.delete(key);
++			}
++		}
+ 		removedCandidates.forEach((_value, key) => {
+ 			const parsedAddress = parseAddress(key);
+ 			if (!parsedAddress) {

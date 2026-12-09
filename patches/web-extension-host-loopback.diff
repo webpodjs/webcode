@@ -1,0 +1,17 @@
+Lets the web worker extension host's frame load the workbench's worker scripts from http://127.0.0.1 too, as from
+http://localhost: its CSP allowed only the latter (and https), so with a page on http://127.0.0.1 (WebCode's dev and
+preview servers, the end-to-end tests) the extension host failed to start (exit code 81).
+
+diff --git a/src/vs/workbench/services/extensions/worker/webWorkerExtensionHostIframe.html b/src/vs/workbench/services/extensions/worker/webWorkerExtensionHostIframe.html
+index 24a163996bc6d1125e6c8de81021d3594ac53979..127bd4cda7449ea813f4a08d58e8b136bfe01840 100644
+--- a/src/vs/workbench/services/extensions/worker/webWorkerExtensionHostIframe.html
++++ b/src/vs/workbench/services/extensions/worker/webWorkerExtensionHostIframe.html
+@@ -4,7 +4,7 @@
+ 		<meta http-equiv="Content-Security-Policy" content="
+ 			default-src 'none';
+ 			child-src 'self' data: blob:;
+-			script-src 'self' 'unsafe-eval' 'sha256-zCZxFOGcizsyd5dEZ4U2z3kJKMKtSsyx4NIVjRnJGW4=' https: http://localhost:* blob:;
++			script-src 'self' 'unsafe-eval' 'sha256-zCZxFOGcizsyd5dEZ4U2z3kJKMKtSsyx4NIVjRnJGW4=' https: http://localhost:* http://127.0.0.1:* blob:;
+ 			connect-src 'self' https: wss: http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*;"/>
+ 	</head>
+ 	<body>

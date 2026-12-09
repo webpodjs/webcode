@@ -1,0 +1,38 @@
+{
+	"id": "./",
+	"name": "WebCode",
+	"short_name": "WebCode",
+	"description": "A code editor and a Linux pod, in the browser.",
+	"start_url": "./",
+	"scope": "./",
+	"display": "standalone",
+	"display_override": [
+		"window-controls-overlay"
+	],
+	"launch_handler": {
+		"client_mode": [
+			"navigate-existing",
+			"auto"
+		]
+	},
+	"background_color": "#1f1f1f",
+	"theme_color": "#1f1f1f",
+	"icons": [
+		{
+			"src": "icons/code-192.png",
+			"type": "image/png",
+			"sizes": "192x192"
+		},
+		{
+			"src": "icons/code-512.png",
+			"type": "image/png",
+			"sizes": "512x512"
+		},
+		{
+			"src": "icons/code-512.png",
+			"type": "image/png",
+			"sizes": "512x512",
+			"purpose": "maskable"
+		}
+	]
+}

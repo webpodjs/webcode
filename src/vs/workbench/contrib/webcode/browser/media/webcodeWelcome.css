@@ -1,0 +1,51 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) WebCode contributors.
+ *  Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+.webcode-welcome { height: 100%; overflow: auto; container-type: inline-size; color: var(--vscode-foreground); outline: none; }
+.webcode-welcome .page { max-width: 1080px; margin: 0 auto; padding: 36px 40px; }
+.webcode-welcome h1 { font-size: 30px; font-weight: 400; line-height: 1.25; margin: 0 0 4px; }
+.webcode-welcome .tagline { color: var(--vscode-descriptionForeground); font-size: 15px; margin: 6px 0 26px; }
+.webcode-welcome .columns { display: grid; grid-template-columns: 1.3fr 1fr; gap: 40px; }
+.webcode-welcome h2 { font-size: 15px; font-weight: 600; margin: 0 0 10px; }
+.webcode-welcome .column > h2:not(:first-child) { margin-top: 22px; }
+.webcode-welcome form.repository { display: flex; gap: 8px; }
+.webcode-welcome form.repository input { flex: 1; min-width: 0; font: inherit; padding: 6px 8px; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, var(--vscode-widget-border, transparent)); border-radius: 2px; }
+.webcode-welcome form.repository input:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+.webcode-welcome button { font: inherit; cursor: pointer; }
+.webcode-welcome form.repository button { color: var(--vscode-button-foreground); background: var(--vscode-button-background); border: 0; border-radius: 2px; padding: 6px 16px; }
+.webcode-welcome form.repository button:hover { background: var(--vscode-button-hoverBackground); }
+.webcode-welcome .hint { color: var(--vscode-descriptionForeground); font-size: 12px; margin: 6px 0 0; }
+.webcode-welcome .hint.error { color: var(--vscode-errorForeground); }
+.webcode-welcome .templates { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.webcode-welcome button.template { display: flex; align-items: center; gap: 8px; padding: 9px 10px; text-align: left; color: var(--vscode-foreground); background: var(--vscode-welcomePage-tileBackground, var(--vscode-editorWidget-background)); border: 1px solid var(--vscode-widget-border, transparent); border-radius: 6px; }
+.webcode-welcome button.template:hover { background: var(--vscode-welcomePage-tileHoverBackground, var(--vscode-list-hoverBackground)); }
+.webcode-welcome .swatch { width: 14px; height: 14px; border-radius: 3px; flex: none; }
+.webcode-welcome .swatch.vanilla { background: #f7df1e; } .webcode-welcome .swatch.react { background: #61dafb; } .webcode-welcome .swatch.vue { background: #42b883; } .webcode-welcome .swatch.svelte { background: #ff3e00; }
+.webcode-welcome .swatch.preact { background: #673ab8; } .webcode-welcome .swatch.solid { background: #446b9e; } .webcode-welcome .swatch.lit { background: #324fff; } .webcode-welcome .swatch.qwik { background: #ac7ef4; }
+.webcode-welcome label.typescript, .webcode-welcome label.startup { display: flex; align-items: center; gap: 6px; font-size: 12px; margin-top: 8px; }
+.webcode-welcome a { color: var(--vscode-textLink-foreground); text-decoration: none; cursor: pointer; }
+.webcode-welcome a:hover { color: var(--vscode-textLink-activeForeground); text-decoration: underline; }
+.webcode-welcome .recent .entry, .webcode-welcome .links > div, .webcode-welcome .recent > div { padding: 3px 0; }
+.webcode-welcome .recent .entry { display: flex; gap: 8px; align-items: baseline; overflow: hidden; white-space: nowrap; }
+.webcode-welcome .recent .detail { color: var(--vscode-descriptionForeground); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+.webcode-welcome .empty { color: var(--vscode-descriptionForeground); }
+.webcode-welcome details.about { border-top: 1px solid var(--vscode-widget-border, var(--vscode-editorGroup-border)); margin-top: 28px; padding-top: 14px; }
+.webcode-welcome details.about summary { font-weight: 600; font-size: 14px; cursor: pointer; }
+.webcode-welcome details.about p { margin: 8px 0; line-height: 1.5; max-width: 900px; color: var(--vscode-descriptionForeground); }
+.webcode-welcome details.about p.warning { color: var(--vscode-editorWarning-foreground, var(--vscode-foreground)); }
+.webcode-welcome details.about strong { color: var(--vscode-foreground); margin-right: 6px; }
+.webcode-welcome label.startup { margin-top: 18px; }
+.webcode-welcome h1 .badge { display: inline-block; vertical-align: middle; margin-left: 10px; padding: 1px 8px; font-size: 12px; font-weight: 600; line-height: 18px; border-radius: 9px; color: var(--vscode-badge-foreground); background: var(--vscode-badge-background); }
+.webcode-welcome details.preview { margin: -12px 0 24px; padding: 8px 12px; border-radius: 4px; border: 1px solid var(--vscode-widget-border, transparent); background: var(--vscode-editorWidget-background); font-size: 13px; }
+.webcode-welcome details.preview summary { cursor: pointer; }
+.webcode-welcome details.preview ul { margin: 8px 0 2px; padding-left: 20px; line-height: 1.5; color: var(--vscode-descriptionForeground); }
+.webcode-welcome .footer { margin-top: 18px; font-size: 12px; color: var(--vscode-descriptionForeground); }
+@container (max-width: 700px) {
+	.webcode-welcome .page { padding: 20px 16px; }
+	.webcode-welcome h1 { font-size: 24px; }
+	.webcode-welcome .columns { grid-template-columns: 1fr; gap: 8px; }
+	.webcode-welcome .column > h2 { margin-top: 22px; }
+	.webcode-welcome .templates { grid-template-columns: repeat(2, 1fr); }
+}

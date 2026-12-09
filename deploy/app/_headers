@@ -1,0 +1,34 @@
+# Headers of the app origin's static assets (build.sh copies this file into dist/public). Rules that match a path add
+# up, so every header is set by one rule only.
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+  # The web worker extension host (on the webview origin) imports the workbench's worker scripts as modules: they are
+  # CORS requests. Every file here is public.
+  Cross-Origin-Resource-Policy: cross-origin
+  Access-Control-Allow-Origin: *
+  X-Content-Type-Options: nosniff
+# What these paths name never changes (a commit or a content hash in them: web/vite.config.ts, cacheControl); the rest,
+# the page and the small indexes it reads first, is revalidated.
+/*
+  Cache-Control: no-cache
+/vscode/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+/assets/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+/webcode-server/server-tree.*.gz
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+# The pages are not stored: WebKit then keeps no page in its back-forward cache, frozen with its pod open (iOS's Safari:
+# a page of the same pod that follows in the tab could not open it). / is the Worker's (fileHeaders), with the same.
+/index.html
+  ! Cache-Control
+  Cache-Control: no-store
+/callback.html
+  ! Cache-Control
+  Cache-Control: no-store
+/preview.html
+  ! Cache-Control
+  Cache-Control: no-store

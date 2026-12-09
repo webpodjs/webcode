@@ -1,0 +1,106 @@
+A layout for a main window too narrow for the side bar beside the editor area (a phone): setSideBarReplacesEditor(true)
+on IWorkbenchLayoutService (optional; WebCode's narrow layout calls it, contrib/webcode/browser/narrowLayout.ts) makes
+the side bar take the editor area's place when it shows, one part at a time. The editor area (and the panel) hide while
+the side bar shows, without the panel showing instead of the editor area as it otherwise must; the editor area showing
+again (an editor opens, a group activates) or the panel showing hides the side bar. Turning it on hides a visible side
+bar; turning it off shows the editor area if nothing else is in its place. A side bar beside the editor area cannot be
+wider than the window less the editor area's minimum width (about 220 px), which leaves it a third of a phone's width.
+
+diff --git a/src/vs/workbench/browser/layout.ts b/src/vs/workbench/browser/layout.ts
+index 8a540a1c4f875682ec0694137bbf20da5db8749e..c21b4c0c12c70bba4bef525b8229b9d763000308 100644
+--- a/src/vs/workbench/browser/layout.ts
++++ b/src/vs/workbench/browser/layout.ts
+@@ -223,6 +223,9 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
+ 
+ 	private auxiliaryBarMaximizeHiddenClaims = 0;
+ 
++	/** The side bar takes the editor area's place when it shows (see setSideBarReplacesEditor). */
++	private sideBarReplacesEditor = false;
++
+ 	private readonly _onDidLayoutMainContainer = this._register(new Emitter<IDimension>());
+ 	readonly onDidLayoutMainContainer = this._onDidLayoutMainContainer.event;
+ 
+@@ -2402,10 +2405,16 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
+ 		this.updateSashEndpoints();
+ 
+ 		// The editor and panel cannot be hidden at the same time
+-		// unless we have a maximized auxiliary bar or a chat part shows
+-		if (hidden && !this.isVisible(Parts.PANEL_PART) && !this.isAuxiliaryBarMaximized() && !this.isVisible(Parts.CHAT_PART)) {
++		// unless we have a maximized auxiliary bar or a chat part shows, or the side bar takes the editor area's place
++		const sideBarInPlace = this.sideBarReplacesEditor && this.isVisible(Parts.SIDEBAR_PART);
++		if (hidden && !this.isVisible(Parts.PANEL_PART) && !this.isAuxiliaryBarMaximized() && !this.isVisible(Parts.CHAT_PART) && !sideBarInPlace) {
+ 			this.setPanelHidden(false, true);
+ 		}
++
++		// The editor area showing again (an editor opens) takes its place back from the side bar
++		if (!hidden && sideBarInPlace) {
++			this.setSideBarHidden(true);
++		}
+ 	}
+ 
+ 	getLayoutClasses(): string[] {
+@@ -2447,6 +2456,16 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
+ 		// Propagate to grid
+ 		this.setViewVisibleKeepingEditorWidth(this.sideBarPartView, !hidden);
+ 
++		// In the editor area's place: the editor area (and the panel) hide while the side bar shows
++		if (this.sideBarReplacesEditor) {
++			if (!hidden && this.isVisible(Parts.PANEL_PART)) {
++				this.setPanelHidden(true);
++			}
++			if (this.isVisible(Parts.EDITOR_PART, mainWindow) !== hidden) {
++				this.setEditorHidden(!hidden);
++			}
++		}
++
+ 		// If sidebar becomes hidden, also hide the current active Viewlet if any
+ 		if (hidden && this.paneCompositeService.getActivePaneComposite(ViewContainerLocation.Sidebar)) {
+ 			this.paneCompositeService.hideActivePaneComposite(ViewContainerLocation.Sidebar);
+@@ -2653,6 +2672,11 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
+ 			return; // return: leaving maximised auxiliary bar made this part visible
+ 		}
+ 
++		// The panel shows with the editor area, which takes its place back from the side bar
++		if (!hidden && this.sideBarReplacesEditor && this.isVisible(Parts.SIDEBAR_PART)) {
++			this.setSideBarHidden(true);
++		}
++
+ 		const wasHidden = !this.isVisible(Parts.PANEL_PART);
+ 		const isPanelMaximized = this.isPanelMaximized();
+ 
+@@ -2950,6 +2974,18 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
+ 		}
+ 	}
+ 
++	setSideBarReplacesEditor(replaces: boolean): void {
++		if (this.sideBarReplacesEditor === replaces) {
++			return;
++		}
++		this.sideBarReplacesEditor = replaces;
++		if (replaces && this.isVisible(Parts.SIDEBAR_PART)) {
++			this.setSideBarHidden(true);
++		} else if (!replaces && !this.isVisible(Parts.EDITOR_PART, mainWindow) && !this.isVisible(Parts.PANEL_PART)) {
++			this.setEditorHidden(false);
++		}
++	}
++
+ 	setPartHidden(hidden: boolean, part: Parts): void {
+ 		switch (part) {
+ 			case Parts.ACTIVITYBAR_PART:
+diff --git a/src/vs/workbench/services/layout/browser/layoutService.ts b/src/vs/workbench/services/layout/browser/layoutService.ts
+index f579ce2848d0474df071bf98d8d8d93330206097..14346576a0a03209f7c83a9f78466c023837d541 100644
+--- a/src/vs/workbench/services/layout/browser/layoutService.ts
++++ b/src/vs/workbench/services/layout/browser/layoutService.ts
+@@ -623,6 +623,12 @@ export interface IWorkbenchLayoutService extends ILayoutService {
+ 	isVisible(part: MULTI_WINDOW_PARTS, targetWindow: Window): boolean;
+ 	isVisible(part: Parts, targetWindow: Window): boolean;
+ 
++	/**
++	 * Whether the side bar takes the editor area's place in the main window when it shows, for a window too narrow for
++	 * both: the editor area hides while the side bar shows, and showing it again (an editor opens) hides the side bar.
++	 */
++	setSideBarReplacesEditor?(replaces: boolean): void;
++
+ 	/**
+ 	 * Set part hidden or not in the target window.
+ 	 */

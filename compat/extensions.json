@@ -1,0 +1,1444 @@
+{
+  "$schema": "./schema.json",
+  "extensions": [
+    {
+      "id": "meta.pyrefly",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "restrictedModeNote": "Pyrefly can be configured to execute binaries. A malicious actor could exploit this to run arbitrary code on your machine.",
+      "knownIssues": [
+        "Its bundled server (bin/pyrefly) is a native binary: it runs in the guest (emulated)"
+      ],
+      "checkedVersion": "1.5.9002",
+      "status": "tested",
+      "apiProposals": [
+        "editorHoverVerbosityLevel"
+      ]
+    },
+    {
+      "id": "Anthropic.claude-code",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "restrictedModeNote": "Claude Code can run commands and use settings from this folder, so it stays off until you trust the folder.",
+      "checkedVersion": "2.1.339",
+      "status": "tested"
+    },
+    {
+      "id": "ms-python.python",
+      "entryPoints": [
+        "browser",
+        "main"
+      ],
+      "location": "host",
+      "reason": "The web build only offers basic language features",
+      "restrictedMode": "unsupported",
+      "restrictedModeNote": "The Python extension is not available in untrusted workspaces. Use Pylance to get partial IntelliSense support for Python files.",
+      "knownIssues": [
+        "The pod's Pythons are WebPod's on the host (compat/tools.json). It would report Pyodide's python as invalid (its sys.executable is a .mjs file): WebCode's default interpreter is python3.15, CPython's WASI build, which has no pip, so what pip installs (Pyodide's) is not its",
+        "Test discovery fails: it reads the results from a FIFO (mkfifo, net.Socket({ fd })), which host processes cannot open (ERR_INVALID_FD_TYPE)",
+        "No Pylance on Open VSX: use basedpyright for language features",
+        "The environment locator (python-env-tools) is a native binary that runs in the guest"
+      ],
+      "checkedVersion": "2026.10.0",
+      "status": "tested",
+      "replacements": [
+        "detachhead.basedpyright for language features",
+        "astral-sh.ty or a WebAssembly build of ty for type checking",
+        "charliermarsh.ruff with a WebAssembly ruff"
+      ],
+      "apiProposals": [
+        "codeActionAI",
+        "contribEditorContentMenu",
+        "notebookReplDocument",
+        "notebookVariableProvider",
+        "quickPickItemTooltip",
+        "quickPickSortByLabel",
+        "terminalDataWriteEvent",
+        "terminalExecuteCommandEvent",
+        "testObserver"
+      ],
+      "wpmTools": [
+        "python3.15"
+      ],
+      "settings": {
+        "python.defaultInterpreterPath": "python3.15"
+      }
+    },
+    {
+      "id": "ms-python.debugpy",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "knownIssues": [
+        "On python3.15 (CPython's WASI build) the adapter starts but stops at initialize: a thread blocked reading stdin holds up the other threads' output; Pyodide's python has no threads",
+        "Debug adapters and debuggees that are native run in the guest (emulated)"
+      ],
+      "checkedVersion": "2026.6.0",
+      "status": "tested",
+      "apiProposals": [
+        "contribViewsWelcome",
+        "debugVisualization",
+        "portsAttributes"
+      ]
+    },
+    {
+      "id": "redhat.java",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "limited",
+      "checkedVersion": "1.60.2026120808",
+      "status": "reviewed",
+      "knownIssues": [
+        "The Java language server needs a JDK in the guest (emulated)",
+        "Needs a JDK 25 or later in the pod"
+      ]
+    },
+    {
+      "id": "ms-python.vscode-python-envs",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "restrictedModeNote": "This extension doesn't support untrusted workspaces.",
+      "checkedVersion": "1.46.0",
+      "status": "tested",
+      "apiProposals": [
+        "taskExecutionTerminal",
+        "terminalDataWriteEvent",
+        "terminalShellEnv"
+      ]
+    },
+    {
+      "id": "devsense.composer-php-vscode",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "supported",
+      "restrictedModeNote": "The extension may require workspace trust to use 'php' 3rd party tool, or to navigate to PHP documentation website, or to navigate to the product website.",
+      "knownIssues": [
+        "Debug adapters and debuggees that are native run in the guest (emulated)"
+      ],
+      "checkedVersion": "1.76.19596",
+      "status": "tested"
+    },
+    {
+      "id": "devsense.profiler-php-vscode",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "supported",
+      "restrictedModeNote": "All functionality is enabled as long as you can open a remote file.",
+      "knownIssues": [
+        "Debug adapters and debuggees that are native run in the guest (emulated)"
+      ],
+      "checkedVersion": "1.76.19596",
+      "status": "scanned"
+    },
+    {
+      "id": "Shopify.ruby-lsp",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "restrictedModeNote": "Ruby LSP may execute project code through Bundler and add-ons. Trust this workspace to enable the extension.",
+      "knownIssues": [
+        "Debug adapters and debuggees that are native run in the guest (emulated)",
+        "Needs Ruby in the pod"
+      ],
+      "checkedVersion": "0.10.8",
+      "status": "tested"
+    },
+    {
+      "id": "devsense.phptools-vscode",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "limited",
+      "restrictedModeNote": "In untrusted workspaces, some features and settings might be limited. For example, the extension will not be able to verify PHP executables or to start a built-in PHP server.",
+      "knownIssues": [
+        "Bundled native binaries run in the guest (emulated): out/server/devsense.php.ls",
+        "Debug adapters and debuggees that are native run in the guest (emulated)"
+      ],
+      "checkedVersion": "1.76.19596",
+      "status": "tested"
+    },
+    {
+      "id": "golang.Go",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "checkedVersion": "0.58.0",
+      "status": "reviewed",
+      "knownIssues": [
+        "gopls and the go toolchain are native: they run in the guest (emulated), when installed",
+        "Its webviews cannot load their files from the pod yet (/vscode-resource requests)",
+        "Activation failed (to investigate with the go toolchain installed)"
+      ]
+    },
+    {
+      "id": "vscjava.vscode-java-dependency",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "checkedVersion": "0.27.7",
+      "status": "tested"
+    },
+    {
+      "id": "llvm-vs-code-extensions.vscode-clangd",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only; downloads or runs a clangd binary",
+      "restrictedMode": "unsupported",
+      "restrictedModeNote": "Clangd isn't safe to run on untrusted code as it embeds clang as a parser. Parsing source files as one navigates a code base, carries the risk of being exploited.",
+      "checkedVersion": "0.6.0",
+      "status": "reviewed",
+      "knownIssues": [
+        "A native clangd runs in the guest (emulated)",
+        "Downloading clangd from GitHub releases goes through the app's CORS proxy (to retest)"
+      ],
+      "replacements": [
+        "clangd.path set to a WebAssembly clangd launcher"
+      ]
+    },
+    {
+      "id": "vscjava.vscode-java-debug",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "knownIssues": [
+        "Debug adapters and debuggees that are native run in the guest (emulated)"
+      ],
+      "checkedVersion": "0.60.0",
+      "status": "tested"
+    },
+    {
+      "id": "vscjava.vscode-java-test",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "checkedVersion": "0.47.0",
+      "status": "tested",
+      "knownIssues": [
+        "Waits for redhat.java, which needs a JDK 25 or later in the pod"
+      ]
+    },
+    {
+      "id": "vscjava.vscode-maven",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "limited",
+      "checkedVersion": "0.45.3",
+      "status": "tested"
+    },
+    {
+      "id": "vscjava.vscode-gradle",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "checkedVersion": "3.18.0",
+      "status": "tested"
+    },
+    {
+      "id": "vscjava.vscode-java-pack",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "checkedVersion": "0.31.2",
+      "status": "tested"
+    },
+    {
+      "id": "eamodio.gitlens",
+      "entryPoints": [
+        "browser",
+        "main"
+      ],
+      "location": "host",
+      "reason": "The web build only supports virtual (GitHub) repositories; the Node build works with the pod's repositories through git",
+      "restrictedMode": "limited",
+      "checkedVersion": "19.7.0",
+      "status": "tested",
+      "wpmTools": [
+        "git"
+      ]
+    },
+    {
+      "id": "ms-azuretools.vscode-containers",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "limited",
+      "restrictedModeNote": "Workspace must be trusted in order to perform relevant container actions.",
+      "knownIssues": [
+        "Debug adapters and debuggees that are native run in the guest (emulated)"
+      ],
+      "checkedVersion": "2.4.5",
+      "status": "tested"
+    },
+    {
+      "id": "openai.chatgpt",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "knownIssues": [
+        "A very large package (356 MB, 13,519 files, 1 GB unpacked): installing takes minutes"
+      ],
+      "checkedVersion": "26.51201.41126",
+      "status": "tested",
+      "apiProposals": [
+        "chatSessionsProvider",
+        "languageModelProxy"
+      ]
+    },
+    {
+      "id": "magicstack.MagicPython",
+      "entryPoints": [],
+      "location": "web",
+      "reason": "Declarative (no code)",
+      "restrictedMode": "supported",
+      "checkedVersion": "1.1.1",
+      "status": "tested"
+    },
+    {
+      "id": "EricSia.pythonsnippets3",
+      "entryPoints": [],
+      "location": "web",
+      "reason": "Declarative (no code)",
+      "restrictedMode": "supported",
+      "checkedVersion": "3.3.18",
+      "status": "tested",
+      "knownIssues": [
+        "Its Django snippets (django-html, django-txt) need an extension of those languages"
+      ]
+    },
+    {
+      "id": "ms-toolsai.jupyter",
+      "entryPoints": [
+        "browser",
+        "main"
+      ],
+      "location": "web",
+      "reason": "Browser entry point",
+      "restrictedMode": "limited",
+      "restrictedModeNote": "Execution of cells in Interactive Window and Notebooks is not supported in untrusted workspaces.",
+      "knownIssues": [
+        "The web build connects to remote Jupyter servers only; local kernels need Python and ZeroMQ (native) in the guest"
+      ],
+      "checkedVersion": "2025.9.1",
+      "status": "reviewed",
+      "apiProposals": [
+        "contribNotebookStaticPreloads",
+        "interactiveWindow",
+        "notebookCellExecution",
+        "notebookDeprecated",
+        "notebookExecution",
+        "notebookKernelSource",
+        "notebookMessaging",
+        "notebookMime",
+        "notebookReplDocument",
+        "notebookVariableProvider",
+        "portsAttributes",
+        "quickPickItemTooltip",
+        "quickPickSortByLabel"
+      ]
+    },
+    {
+      "id": "Vue.volar",
+      "entryPoints": [
+        "browser",
+        "main"
+      ],
+      "location": "host",
+      "reason": "Its browser build only asks for another extension (TypeScript IntelliSense for Web) and waits for the answer; its Node build is the language server and the TypeScript plugin, which takes the TypeScript extension to the Node extension host",
+      "restrictedMode": "limited",
+      "restrictedModeNote": "The Vue language server only starts in a trusted workspace, because it can load plugins from the workspace. Syntax highlighting works in Restricted Mode.",
+      "checkedVersion": "3.4.1",
+      "status": "tested"
+    },
+    {
+      "id": "ms-toolsai.jupyter-renderers",
+      "entryPoints": [
+        "browser",
+        "main"
+      ],
+      "location": "web",
+      "reason": "Browser entry point",
+      "restrictedMode": "unsupported",
+      "checkedVersion": "1.3.0",
+      "status": "tested",
+      "apiProposals": [
+        "contribNotebookStaticPreloads"
+      ]
+    },
+    {
+      "id": "ms-toolsai.jupyter-keymap",
+      "entryPoints": [],
+      "location": "web",
+      "reason": "Declarative (no code)",
+      "restrictedMode": "supported",
+      "checkedVersion": "1.1.2",
+      "status": "tested"
+    },
+    {
+      "id": "esbenp.prettier-vscode",
+      "entryPoints": [
+        "browser",
+        "main"
+      ],
+      "location": "host",
+      "reason": "Reads .prettierrc files and loads Prettier plugins in the Node extension host (its Node entry point is an ES module: webpod 0.3.4 on)",
+      "restrictedMode": "limited",
+      "restrictedModeNote": "Only the built-in version of Prettier will be used when running in untrusted mode.",
+      "checkedVersion": "12.4.0",
+      "status": "tested"
+    },
+    {
+      "id": "ms-toolsai.vscode-jupyter-cell-tags",
+      "entryPoints": [
+        "browser",
+        "main"
+      ],
+      "location": "web",
+      "reason": "Browser entry point",
+      "restrictedMode": "unsupported",
+      "checkedVersion": "0.1.9",
+      "status": "scanned"
+    },
+    {
+      "id": "redhat.vscode-yaml",
+      "entryPoints": [
+        "browser",
+        "main"
+      ],
+      "location": "web",
+      "reason": "Browser entry point",
+      "restrictedMode": "supported",
+      "checkedVersion": "2.1.2026120808",
+      "status": "tested"
+    },
+    {
+      "id": "ms-toolsai.vscode-jupyter-slideshow",
+      "entryPoints": [
+        "browser",
+        "main"
+      ],
+      "location": "web",
+      "reason": "Browser entry point",
+      "restrictedMode": "unsupported",
+      "checkedVersion": "0.1.6",
+      "status": "scanned"
+    },
+    {
+      "id": "devsense.intelli-php-vscode",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "supported",
+      "restrictedModeNote": "The extension may require workspace trust to use 'php' 3rd party tool, or to navigate to PHP documentation website, or to navigate to the product website.",
+      "knownIssues": [
+        "Debug adapters and debuggees that are native run in the guest (emulated)",
+        "Not published for alpine-x64 (the pod's platform)"
+      ],
+      "checkedVersion": "0.12.17700",
+      "status": "tested"
+    },
+    {
+      "id": "rust-lang.rust-analyzer",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "restrictedModeNote": "rust-analyzer invokes binaries set up by its configuration as well as the Rust toolchain's binaries. A malicious actor could exploit this to run arbitrary code on your machine.",
+      "knownIssues": [
+        "The bundled rust-analyzer is a native binary: it runs in the guest (emulated); cargo and rustc are not in the image"
+      ],
+      "checkedVersion": "0.4.3147",
+      "status": "tested"
+    },
+    {
+      "id": "saoudrizwan.claude-dev",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "checkedVersion": "4.1.28",
+      "status": "tested"
+    },
+    {
+      "id": "ms-azuretools.vscode-docker",
+      "entryPoints": [],
+      "location": "web",
+      "reason": "Declarative (no code)",
+      "restrictedMode": "supported",
+      "checkedVersion": "2.0.0",
+      "status": "tested"
+    },
+    {
+      "id": "PKief.material-icon-theme",
+      "entryPoints": [
+        "browser",
+        "main"
+      ],
+      "location": "web",
+      "reason": "Browser entry point",
+      "restrictedMode": "supported",
+      "checkedVersion": "5.41.0",
+      "status": "tested"
+    },
+    {
+      "id": "dbaeumer.vscode-eslint",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only; ESLint runs in the Node extension host",
+      "restrictedMode": "unsupported",
+      "restrictedModeNote": "The extension requires workspace trust because it loads configuration files and code from the workspace and executes it.",
+      "checkedVersion": "3.0.34",
+      "status": "tested",
+      "wpmTools": []
+    },
+    {
+      "id": "GitHub.vscode-pull-request-github",
+      "entryPoints": [
+        "browser",
+        "main"
+      ],
+      "location": "web",
+      "reason": "Browser entry point",
+      "restrictedMode": "supported",
+      "checkedVersion": "0.174.0",
+      "status": "reviewed",
+      "knownIssues": [
+        "Needs GitHub sign-in (the app's sign-in callback)"
+      ],
+      "apiProposals": [
+        "activeComment",
+        "agentSessionsWorkspace",
+        "authIssuers",
+        "chatContextProvider",
+        "chatParticipantAdditions",
+        "chatParticipantPrivate",
+        "chatSessionsProvider",
+        "codeActionRanges",
+        "codiconDecoration",
+        "commentReactor",
+        "commentReveal",
+        "commentThreadApplicability",
+        "commentingRangeHint",
+        "commentsDraftState",
+        "contribAccessibilityHelpContent",
+        "contribCommentEditorActionsMenu",
+        "contribCommentPeekContext",
+        "contribCommentThreadAdditionalMenu",
+        "contribCommentsViewThreadMenus",
+        "contribEditorContentMenu",
+        "contribShareMenu",
+        "diffCommand",
+        "externalUriOpener",
+        "languageModelToolResultAudience",
+        "markdownAlertSyntax",
+        "quickDiffProvider",
+        "remoteCodingAgents",
+        "shareProvider",
+        "tabInputMultiDiff",
+        "tokenInformation",
+        "treeItemMarkdownLabel",
+        "treeViewMarkdownMessage"
+      ]
+    },
+    {
+      "id": "Dart-Code.dart-code",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "knownIssues": [
+        "Debug adapters and debuggees that are native run in the guest (emulated)"
+      ],
+      "checkedVersion": "3.149.20261204",
+      "status": "tested"
+    },
+    {
+      "id": "Dart-Code.flutter",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "checkedVersion": "3.149.20261204",
+      "status": "tested"
+    },
+    {
+      "id": "jlcodes.antigravity-cockpit",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "checkedVersion": "2.1.53",
+      "status": "tested"
+    },
+    {
+      "id": "quarto.quarto",
+      "entryPoints": [
+        "browser",
+        "main"
+      ],
+      "location": "web",
+      "reason": "Browser entry point",
+      "restrictedMode": "unsupported",
+      "checkedVersion": "1.140.0",
+      "status": "tested"
+    },
+    {
+      "id": "kilocode.kilo-code",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "knownIssues": [
+        "A large package (150 MB, 585 MB unpacked): installing takes about a minute"
+      ],
+      "checkedVersion": "7.8.40",
+      "status": "tested"
+    },
+    {
+      "id": "googlecloudtools.datacloud",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "checkedVersion": "1.3.0",
+      "status": "tested"
+    },
+    {
+      "id": "GitHub.vscode-github-actions",
+      "entryPoints": [
+        "browser",
+        "main"
+      ],
+      "location": "web",
+      "reason": "Browser entry point",
+      "restrictedMode": "unsupported",
+      "knownIssues": [
+        "Debug adapters and debuggees that are native run in the guest (emulated)"
+      ],
+      "checkedVersion": "0.32.3",
+      "status": "scanned"
+    },
+    {
+      "id": "anyscalecompute.anyscale-workspaces",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "checkedVersion": "0.2.48",
+      "status": "tested",
+      "knownIssues": [
+        "Activation failed: writes settings of the Jupyter extension (jupyter.widgetScriptSources), which it does not depend on"
+      ]
+    },
+    {
+      "id": "Google.geminicodeassist",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "limited",
+      "restrictedModeNote": "Some settings are restricted when using untrusted workspaces.",
+      "checkedVersion": "2.111.0",
+      "status": "tested",
+      "knownIssues": [
+        "Loads VS Code's node-pty, which WebPod 0.4.1 on runs on a terminal of the guest's (before: activation fails)"
+      ]
+    },
+    {
+      "id": "charliermarsh.ruff",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only; ruff.path is the pod's ruff, WebPod's WASI build on the host (its bundled native ruff would run in the guest)",
+      "restrictedMode": "limited",
+      "checkedVersion": "2026.98.0",
+      "status": "tested",
+      "wpmTools": [
+        "ruff"
+      ],
+      "settings": {
+        "ruff.path": [
+          "/root/.webpod/bin/ruff"
+        ]
+      }
+    },
+    {
+      "id": "amazonwebservices.aws-toolkit-vscode",
+      "entryPoints": [
+        "browser",
+        "main"
+      ],
+      "location": "web",
+      "reason": "Browser entry point",
+      "restrictedMode": "unsupported",
+      "knownIssues": [
+        "Debug adapters and debuggees that are native run in the guest (emulated)",
+        "Watching its global storage fails in the web worker extension host (upstream web limitation)"
+      ],
+      "checkedVersion": "4.21.0",
+      "status": "tested"
+    },
+    {
+      "id": "MS-CEINTL.vscode-language-pack-zh-hans",
+      "entryPoints": [],
+      "location": "web",
+      "reason": "Declarative (no code)",
+      "restrictedMode": "supported",
+      "checkedVersion": "1.148.0",
+      "status": "tested"
+    },
+    {
+      "id": "mechatroner.rainbow-csv",
+      "entryPoints": [
+        "browser",
+        "main"
+      ],
+      "location": "web",
+      "reason": "Browser entry point",
+      "restrictedMode": "unsupported",
+      "checkedVersion": "3.24.1",
+      "status": "tested"
+    },
+    {
+      "id": "ms-vscode.js-debug",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "limited",
+      "restrictedModeNote": "Trust is required to debug code in this workspace.",
+      "checkedVersion": "1.140.1",
+      "status": "tested",
+      "knownIssues": [
+        "The program being debugged runs in the guest (emulated): host mode has no inspector. Node launch configurations attach through an inspector port, which the built-in webcode-js-debug extension sets; child processes are not debugged",
+        "No JavaScript Debug Terminal, auto attach or browser debugging (docs/debugging.md)"
+      ],
+      "apiProposals": [
+        "browser",
+        "portsAttributes",
+        "tunnels",
+        "workspaceTrust"
+      ]
+    },
+    {
+      "id": "posit.shiny",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "checkedVersion": "1.5.1",
+      "status": "tested"
+    },
+    {
+      "id": "rangav.vscode-thunder-client",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "checkedVersion": "3.2.7",
+      "status": "scanned"
+    },
+    {
+      "id": "ritwickdey.LiveServer",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "knownIssues": [
+        "Native Node modules have no host-mode build: node_modules/fsevents/fsevents.node"
+      ],
+      "checkedVersion": "5.7.10",
+      "status": "tested"
+    },
+    {
+      "id": "GitLab.gitlab-workflow",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "knownIssues": [
+        "Bundled native binaries run in the guest (emulated): assets/language-server/rg/linux-x64/rg, assets/language-server/vendor/seccomp/x64/apply-seccomp"
+      ],
+      "checkedVersion": "7.11.1",
+      "status": "tested"
+    },
+    {
+      "id": "detachhead.basedpyright",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "checkedVersion": "1.40.2",
+      "status": "tested",
+      "settings": {
+        "basedpyright.importStrategy": "useBundled"
+      },
+      "knownIssues": [
+        "With its default importStrategy (fromEnvironment) and without ms-python.python, activation fails (\"Python extension is not installed\"): WebCode's default is useBundled"
+      ]
+    },
+    {
+      "id": "Angular.ng-template",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "limited",
+      "restrictedModeNote": "Angular language features are disabled in untrusted workspaces to prevent execution of untrusted local code.",
+      "checkedVersion": "22.2.0",
+      "status": "tested"
+    },
+    {
+      "id": "aryansudhir.contextcheck",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "checkedVersion": "0.1.1",
+      "status": "scanned"
+    },
+    {
+      "id": "Codeium.windsurfPyright",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "unsupported",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "checkedVersion": "1.29.6",
+      "status": "tested",
+      "knownIssues": [
+        "Refuses to activate outside Devin (its license)"
+      ]
+    },
+    {
+      "id": "ms-vscode.powershell",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "knownIssues": [
+        "Debug adapters and debuggees that are native run in the guest (emulated)"
+      ],
+      "checkedVersion": "2025.4.0",
+      "status": "tested"
+    },
+    {
+      "id": "synedra.auto-run-command",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "checkedVersion": "1.6.1",
+      "status": "tested"
+    },
+    {
+      "id": "bradlc.vscode-tailwindcss",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only; the language server is JavaScript",
+      "restrictedMode": "unsupported",
+      "checkedVersion": "0.16.0",
+      "status": "reviewed"
+    },
+    {
+      "id": "shd101wyy.markdown-preview-enhanced",
+      "entryPoints": [
+        "browser",
+        "main"
+      ],
+      "location": "web",
+      "reason": "Browser entry point",
+      "restrictedMode": "unsupported",
+      "checkedVersion": "0.8.42",
+      "status": "tested"
+    },
+    {
+      "id": "hashicorp.terraform",
+      "entryPoints": [
+        "browser",
+        "main"
+      ],
+      "location": "web",
+      "reason": "Browser entry point",
+      "restrictedMode": "unsupported",
+      "checkedVersion": "2.40.1",
+      "status": "reviewed",
+      "knownIssues": [
+        "The web build has syntax features only; the Node build needs terraform-ls (native)"
+      ]
+    },
+    {
+      "id": "ms-vscode.cmake-tools",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "knownIssues": [
+        "Debug adapters and debuggees that are native run in the guest (emulated)"
+      ],
+      "checkedVersion": "1.25.10",
+      "status": "tested"
+    },
+    {
+      "id": "EditorConfig.EditorConfig",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "supported",
+      "checkedVersion": "0.18.2",
+      "status": "tested"
+    },
+    {
+      "id": "cweijan.vscode-office",
+      "entryPoints": [
+        "browser",
+        "main"
+      ],
+      "location": "host",
+      "reason": "Its browser build fails to activate (Cannot load module 'pdf-lib'); its Node one works",
+      "restrictedMode": "unsupported",
+      "checkedVersion": "4.2.3",
+      "status": "tested"
+    },
+    {
+      "id": "REditorSupport.r",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "restrictedModeNote": "Trust the workspace to enable R processes and session connections. R syntax highlighting is available in Restricted Mode.",
+      "checkedVersion": "3.4.0",
+      "status": "tested",
+      "knownIssues": [
+        "Needs R (r.rpath), which the pod does not have: the language server does not start"
+      ]
+    },
+    {
+      "id": "ms-vscode.live-server",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "restrictedModeNote": "Live Preview runs a server to host workspace files.",
+      "checkedVersion": "0.4.20",
+      "status": "scanned"
+    },
+    {
+      "id": "SonarSource.sonarlint-vscode",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "checkedVersion": "6.5.0",
+      "status": "tested",
+      "knownIssues": [
+        "Needs a Java runtime (sonarlint.ls.javaHome), which the pod does not have (a JRE in the guest is emulated)"
+      ]
+    },
+    {
+      "id": "amazonwebservices.amazon-q-vscode",
+      "entryPoints": [
+        "browser",
+        "main"
+      ],
+      "location": "host",
+      "reason": "Its browser build reads and watches its global storage as file: URIs (file:///vscode-userdata:/User/...), which the web worker extension host has not; its Node one works",
+      "restrictedMode": "unsupported",
+      "knownIssues": [
+        "Native Node modules have no host-mode build: resources/language-server/servers/crypt32-x64.node, resources/language-server/servers/registry.node"
+      ],
+      "checkedVersion": "2.11.0",
+      "status": "tested"
+    },
+    {
+      "id": "streetsidesoftware.code-spell-checker",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "limited",
+      "restrictedModeNote": "JavaScript configuration files will NOT be loaded.",
+      "checkedVersion": "4.10.0",
+      "status": "tested"
+    },
+    {
+      "id": "anysphere.pyright",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "checkedVersion": "1.1.327",
+      "status": "tested"
+    },
+    {
+      "id": "bmewburn.vscode-intelephense-client",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "limited",
+      "restrictedModeNote": "An alternate Node.js runtime or maximum memory value cannot be provided via workspace settings in an untrusted workspace.",
+      "checkedVersion": "1.18.5",
+      "status": "tested"
+    },
+    {
+      "id": "ms-dotnettools.vscode-dotnet-runtime",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "limited",
+      "restrictedModeNote": "Workspace and folder values that select existing .NET executables, bypass path validation, or configure a proxy are ignored until the workspace is trusted.",
+      "checkedVersion": "3.2.0",
+      "status": "tested"
+    },
+    {
+      "id": "svelte.svelte-vscode",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only; the language server is JavaScript",
+      "restrictedMode": "limited",
+      "restrictedModeNote": "The extension requires workspace trust because it executes code specified by the workspace. Loading the user's node_modules and loading svelte config files is disabled when untrusted",
+      "checkedVersion": "110.3.4",
+      "status": "reviewed",
+      "knownIssues": [
+        "The TypeScript plugin needs the Node TypeScript server"
+      ]
+    },
+    {
+      "id": "ms-vscode.js-debug-companion",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "unsupported",
+      "reason": "Launches and debugs browsers on the local machine for the JavaScript debugger: a UI extension WebCode has no place for",
+      "restrictedMode": "supported",
+      "checkedVersion": "1.1.3",
+      "status": "tested"
+    },
+    {
+      "id": "MermaidChart.vscode-mermaid-chart",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "checkedVersion": "2.8.3",
+      "status": "tested",
+      "apiProposals": [
+        "scmProviderOptions"
+      ]
+    },
+    {
+      "id": "ms-vscode.vscode-js-profile-table",
+      "entryPoints": [
+        "browser",
+        "main"
+      ],
+      "location": "unsupported",
+      "reason": "Browser entry point",
+      "restrictedMode": "supported",
+      "checkedVersion": "1.0.11",
+      "status": "tested",
+      "knownIssues": [
+        "Not on Open VSX"
+      ]
+    },
+    {
+      "id": "Prisma.prisma-insider",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "checkedVersion": "31.12.17",
+      "status": "tested"
+    },
+    {
+      "id": "VMware.vscode-spring-boot",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "checkedVersion": "2.5.0",
+      "status": "tested",
+      "knownIssues": [
+        "Needs a Java runtime, which the pod does not have: its language client fails to start"
+      ]
+    },
+    {
+      "id": "vscodevim.vim",
+      "entryPoints": [
+        "browser",
+        "main"
+      ],
+      "location": "web",
+      "reason": "Browser entry point",
+      "restrictedMode": "supported",
+      "checkedVersion": "1.33.1",
+      "status": "tested"
+    },
+    {
+      "id": "RooVeterinaryInc.roo-cline",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "checkedVersion": "3.54.0",
+      "status": "tested"
+    },
+    {
+      "id": "jmxgrog.vscode-nuget-package-manager",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "checkedVersion": "1.1.6",
+      "status": "tested"
+    },
+    {
+      "id": "DavidAnson.vscode-markdownlint",
+      "entryPoints": [
+        "browser",
+        "main"
+      ],
+      "location": "web",
+      "reason": "Browser entry point",
+      "restrictedMode": "limited",
+      "restrictedModeNote": "In untrusted workspaces, JavaScript is blocked for custom rules, markdown-it plugins, and configuration files.",
+      "checkedVersion": "0.63.1",
+      "status": "tested"
+    },
+    {
+      "id": "tomoki1207.pdf",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "A UI extension (extensionKind ui) with a Node entry point only: WebCode runs it in the pod, its viewer is a webview",
+      "restrictedMode": "unsupported",
+      "checkedVersion": "1.2.2",
+      "status": "tested",
+      "extensionKind": [
+        "workspace"
+      ]
+    },
+    {
+      "id": "aryansudhir.cognispec",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "checkedVersion": "0.1.0",
+      "status": "scanned"
+    },
+    {
+      "id": "Continue.continue",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "knownIssues": [
+        "Bundled native binaries run in the guest (emulated): bin/napi-v3/linux/x64/libonnxruntime.so.1.14.0, out/node_modules/@vscode/ripgrep/bin/rg",
+        "Native Node modules have no host-mode build: bin/napi-v3/linux/x64/onnxruntime_binding.node, out/build/Release/node_sqlite3.node, out/crypt32-x64-DGNGT7PC.node"
+      ],
+      "checkedVersion": "2.0.0",
+      "status": "tested"
+    },
+    {
+      "id": "posit.publisher",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "limited",
+      "restrictedModeNote": "This extension is not functional in Restricted Mode, but will recognize the change from restricted to trusted.",
+      "checkedVersion": "2.14.0",
+      "status": "tested"
+    },
+    {
+      "id": "ms-python.black-formatter",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "checkedVersion": "2026.8.0",
+      "status": "tested"
+    },
+    {
+      "id": "redhat.vscode-xml",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "limited",
+      "checkedVersion": "0.30.0",
+      "status": "tested",
+      "knownIssues": [
+        "Its native language server does not start and there is no Java for the Java one"
+      ]
+    },
+    {
+      "id": "MS-CEINTL.vscode-language-pack-ja",
+      "entryPoints": [],
+      "location": "web",
+      "reason": "Declarative (no code)",
+      "restrictedMode": "supported",
+      "checkedVersion": "1.148.0",
+      "status": "tested"
+    },
+    {
+      "id": "vscode-icons-team.vscode-icons",
+      "entryPoints": [
+        "browser",
+        "main"
+      ],
+      "location": "web",
+      "reason": "Browser entry point",
+      "restrictedMode": "supported",
+      "checkedVersion": "13.0.0",
+      "status": "tested"
+    },
+    {
+      "id": "openai.codex-audio",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "unsupported",
+      "reason": "Records and plays audio on the local machine: a UI extension (extensionKind ui) with a Node entry point only, which WebCode has no place for",
+      "restrictedMode": "supported",
+      "knownIssues": [
+        "Native Node modules have no host-mode build: vendor/pvrecorder/lib/linux/x86_64/pv_recorder.node"
+      ],
+      "checkedVersion": "26.1201.41126",
+      "status": "tested"
+    },
+    {
+      "id": "Google.gemini-cli-vscode-ide-companion",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "checkedVersion": "0.20.0",
+      "status": "tested"
+    },
+    {
+      "id": "Prisma.prisma",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only; the language server and its engines are JavaScript and WebAssembly",
+      "restrictedMode": "unsupported",
+      "checkedVersion": "31.13.0",
+      "status": "reviewed"
+    },
+    {
+      "id": "highagency.pencildev",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "knownIssues": [
+        "Bundled native binaries run in the guest (emulated): out/mcp-server-linux-x64, out/mcp-server-linux-arm64"
+      ],
+      "checkedVersion": "0.6.86",
+      "status": "tested"
+    },
+    {
+      "id": "usernamehw.errorlens",
+      "entryPoints": [
+        "browser",
+        "main"
+      ],
+      "location": "web",
+      "reason": "Browser entry point",
+      "restrictedMode": "unsupported",
+      "checkedVersion": "3.30.0",
+      "status": "tested"
+    },
+    {
+      "id": "vadimcn.vscode-lldb",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only",
+      "restrictedMode": "unsupported",
+      "knownIssues": [
+        "Debug adapters and debuggees that are native run in the guest (emulated)"
+      ],
+      "checkedVersion": "1.12.3",
+      "status": "tested"
+    },
+    {
+      "id": "astro-build.astro-vscode",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only; the language server is JavaScript",
+      "restrictedMode": "unsupported",
+      "checkedVersion": "2.17.5",
+      "status": "reviewed",
+      "knownIssues": [
+        "The TypeScript plugin needs the Node TypeScript server"
+      ]
+    },
+    {
+      "id": "astral-sh.ty",
+      "entryPoints": [
+        "main"
+      ],
+      "location": "host",
+      "reason": "Node only; ty.path is the pod's ty, WebPod's WASI build on the host (its bundled native ty would run in the guest)",
+      "restrictedMode": "limited",
+      "checkedVersion": "2026.132.0",
+      "status": "tested",
+      "wpmTools": [
+        "ty"
+      ],
+      "settings": {
+        "ty.path": [
+          "/root/.webpod/bin/ty"
+        ]
+      }
+    }
+  ]
+}

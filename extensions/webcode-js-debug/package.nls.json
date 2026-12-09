@@ -1,0 +1,4 @@
+{
+	"displayName": "JavaScript Debugging in WebCode",
+	"description": "Adapts the JavaScript debugger's launch configurations to WebCode's pod."
+}
