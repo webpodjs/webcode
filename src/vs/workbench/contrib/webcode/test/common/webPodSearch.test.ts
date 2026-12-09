@@ -4,14 +4,18 @@
  *--------------------------------------------------------------------------------------------*/
 
 import assert from 'assert';
+import { timeout } from '../../../../../base/common/async.js';
 import { CancellationTokenSource } from '../../../../../base/common/cancellation.js';
+import { Emitter } from '../../../../../base/common/event.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
+import { runWithFakedTimers } from '../../../../../base/test/common/virtualScheduling/index.js';
+import { FileChangesEvent, FileChangeType } from '../../../../../platform/files/common/files.js';
 import { NullLogService } from '../../../../../platform/log/common/log.js';
 import { IFileMatch, IFileQuery, ISearchProgressItem, ITextQuery, ITextSearchMatch, QueryType } from '../../../../services/search/common/search.js';
 import { FakeWebPod, IFakeSpawn } from '../../../../services/webcode/test/common/fakeWebPod.js';
 import { fixRegexNewline, getRgArgs } from '../../common/ripgrep.js';
-import { getRgFilesArgs, PodRipgrep, WebPodSearchResultProvider } from '../../common/webPodSearch.js';
+import { FILE_LISTING_REFRESH_DELAY, getRgFilesArgs, PodRipgrep, WebPodSearchResultProvider } from '../../common/webPodSearch.js';
 
 const folder = URI.from({ scheme: 'vscode-remote', authority: 'webpod+test', path: '/workspace' });
 
@@ -39,11 +43,13 @@ suite('WebPod search', () => {
 	const store = ensureNoDisposablesAreLeakedInTestSuite();
 	let pod: FakeWebPod;
 	let search: WebPodSearchResultProvider;
+	let filesChanged: Emitter<FileChangesEvent>;
 
 	setup(() => {
 		pod = new FakeWebPod();
 		pod.fs.addDir('/workspace');
-		search = store.add(new WebPodSearchResultProvider(Promise.resolve(pod), new PodRipgrep(Promise.resolve(pod), { command: 'rg' }, new NullLogService())));
+		filesChanged = store.add(new Emitter<FileChangesEvent>());
+		search = store.add(new WebPodSearchResultProvider(Promise.resolve(pod), new PodRipgrep(Promise.resolve(pod), { command: 'rg' }, new NullLogService()), filesChanged.event));
 	});
 
 	function answer(handler: (spawn: IFakeSpawn) => void) {
@@ -103,23 +109,51 @@ suite('WebPod search', () => {
 		source.dispose();
 	});
 
-	test('file search lists the folder once per session and filters by the pattern', async () => {
+	const paths = (results: IFileMatch[]) => results.map(r => r.resource.path).sort();
+
+	test('file search lists the folder once for the sessions and filters by the pattern', async () => {
 		answer(s => {
 			s.write('./src/app.ts\n./src/b');
 			s.write('ar.ts\n./README.md\n');
 			s.exit(0);
 		});
-		const paths = (results: IFileMatch[]) => results.map(r => r.resource.path).sort();
 		assert.deepStrictEqual(paths((await search.fileSearch(fileQuery('', 'k'))).results), ['/workspace/README.md', '/workspace/src/app.ts', '/workspace/src/bar.ts']);
 		assert.deepStrictEqual(paths((await search.fileSearch(fileQuery('sapp', 'k'))).results), ['/workspace/src/app.ts']);
 		assert.deepStrictEqual(paths((await search.fileSearch(fileQuery('readme', 'k'))).results), ['/workspace/README.md']);
 		assert.strictEqual(pod.spawns.length, 1);
 		assert.ok(pod.spawns[0].args.includes('--files'));
 
+		// Another session (quick open again): the same listing.
 		await search.clearCache('k');
-		await search.fileSearch(fileQuery('app', 'k'));
+		assert.deepStrictEqual(paths((await search.fileSearch(fileQuery('app', 'k2'))).results), ['/workspace/src/app.ts']);
+		assert.strictEqual(pod.spawns.length, 1);
+
+		// A query of its own lists the folder for itself.
+		await search.fileSearch(fileQuery('app'));
 		assert.strictEqual(pod.spawns.length, 2);
 	});
+
+	test('file search lists a folder again once files were added or deleted there', () => runWithFakedTimers({}, async () => {
+		let listing = './src/app.ts\n';
+		answer(s => {
+			s.write(listing);
+			s.exit(0);
+		});
+		await search.fileSearch(fileQuery('', 'k'));
+		listing += './src/new.ts\n';
+		// A change of a file, or out of the folder: nothing to list again.
+		filesChanged.fire(new FileChangesEvent([{ type: FileChangeType.UPDATED, resource: URI.joinPath(folder, 'src/app.ts') }], false));
+		filesChanged.fire(new FileChangesEvent([{ type: FileChangeType.ADDED, resource: folder.with({ path: '/root/x' }) }], false));
+		await timeout(FILE_LISTING_REFRESH_DELAY * 2);
+		assert.strictEqual(pod.spawns.length, 1);
+
+		filesChanged.fire(new FileChangesEvent([{ type: FileChangeType.ADDED, resource: URI.joinPath(folder, 'src/new.ts') }], false));
+		// Until the folder's listing is made again, the one before.
+		assert.deepStrictEqual(paths((await search.fileSearch(fileQuery('', 'k2'))).results), ['/workspace/src/app.ts']);
+		await timeout(FILE_LISTING_REFRESH_DELAY * 2);
+		assert.strictEqual(pod.spawns.length, 2);
+		assert.deepStrictEqual(paths((await search.fileSearch(fileQuery('', 'k3'))).results), ['/workspace/src/app.ts', '/workspace/src/new.ts']);
+	}));
 
 	test('file search arguments', () => {
 		assert.deepStrictEqual(getRgFilesArgs({
