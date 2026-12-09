@@ -54,7 +54,9 @@ extensions, and the server need not be running:
   extension host's frame (patch `web-extension-host-remote-resources`): the frame is on another origin than the
   window, and its requests would not reach the window's service worker.
 
-The pod is Alpine Linux on x64: extensions are installed for the target platform `alpine-x64` (or `universal`).
+The pod is Alpine Linux on x64: extensions are installed for the target platform `alpine-x64` (or `universal`). An extension with both builds of a
+version on Open VSX (ms-python.python) keeps the `alpine-x64` one: patch `extension-update-target-platform` compares
+an installed extension with the gallery's build for the pod's platform, not with whichever build a query answered.
 Without a pod (`?pod=off`), extensions are installed in the browser, as upstream.
 
 ## Downloads from GitHub releases

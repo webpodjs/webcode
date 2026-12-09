@@ -1,0 +1,74 @@
+An extension installed from the gallery, and an installed extension compared with the gallery for updates, take the
+gallery's build for the server's target platform when the gallery has one. Gallery answers of queries for another
+target platform (the Extensions view's are for the web's, which puts a universal build first) reach both: Open VSX
+has a universal and an alpine-x64 build of ms-python.python's versions, so the pod got the universal build at install,
+which was then outdated against the alpine-x64 build (same version, another target platform), and once updated to it
+outdated against the next universal answer: it was updated at every load of the window.
+
+diff --git a/src/vs/platform/extensionManagement/common/abstractExtensionManagementService.ts b/src/vs/platform/extensionManagement/common/abstractExtensionManagementService.ts
+index 833dd7b449a3e23485638788c4e2ab5c1c6c92a4..9d927bafdf58b4af221675a72ac702bc728a5908 100644
+--- a/src/vs/platform/extensionManagement/common/abstractExtensionManagementService.ts
++++ b/src/vs/platform/extensionManagement/common/abstractExtensionManagementService.ts
+@@ -769,6 +769,12 @@ export abstract class AbstractExtensionManagementService extends CommontExtensio
+ 			compatibleExtension = (await this.galleryService.getExtensions([{ ...extension.identifier, preRelease: includePreRelease }], { targetPlatform, compatible: true, productVersion }, CancellationToken.None))[0] || null;
+ 		}
+ 
++		// The gallery's build for this platform when it has one: a universal build may come from a query for another one
++		const otherBuild = targetPlatform !== TargetPlatform.WEB && extension.properties.targetPlatform !== targetPlatform && extension.allTargetPlatforms.includes(targetPlatform);
++		if (!compatibleExtension && otherBuild) {
++			compatibleExtension = (await this.galleryService.getExtensions([{ ...extension.identifier, version: extension.version }], { targetPlatform, compatible: true, productVersion }, CancellationToken.None))[0] || null;
++		}
++
+ 		if (!compatibleExtension && await this.galleryService.isExtensionCompatible(extension, includePreRelease, targetPlatform, productVersion)) {
+ 			compatibleExtension = extension;
+ 		}
+diff --git a/src/vs/workbench/contrib/extensions/browser/extensionsWorkbenchService.ts b/src/vs/workbench/contrib/extensions/browser/extensionsWorkbenchService.ts
+index 66d1af1f0a70f12e7997f910a623a33163f8019f..3216c2ac4f825cb40695b82b80b837f07fd7c9a8 100644
+--- a/src/vs/workbench/contrib/extensions/browser/extensionsWorkbenchService.ts
++++ b/src/vs/workbench/contrib/extensions/browser/extensionsWorkbenchService.ts
+@@ -867,7 +867,10 @@ class Extensions extends Disposable {
+ 				if (gallery.blockingInfo?.scope === ExtensionBlockingScope.Extension) {
+ 					return;
+ 				}
+-				if (await this.galleryService.isExtensionCompatible(gallery, extension.local.preRelease, targetPlatform, productVersion)) {
++				// A gallery answer for another target platform (a query's, the web's) may pick a universal build where the
++				// extension has one for this server's platform too: take that one, else the two builds take turns as updates.
++				const otherBuild = targetPlatform !== TargetPlatform.WEB && gallery.properties.targetPlatform !== targetPlatform && gallery.allTargetPlatforms.includes(targetPlatform);
++				if (!otherBuild && await this.galleryService.isExtensionCompatible(gallery, extension.local.preRelease, targetPlatform, productVersion)) {
+ 					compatibleGalleryExtensions.push(gallery);
+ 				} else {
+ 					compatibleGalleryExtensionsToFetch.push({ ...extension.local.identifier, preRelease: extension.local.preRelease });
+diff --git a/src/vs/workbench/contrib/extensions/test/electron-browser/extensionsWorkbenchService.test.ts b/src/vs/workbench/contrib/extensions/test/electron-browser/extensionsWorkbenchService.test.ts
+index 38b096a9b97ed5476bb8036029f1b923c88c551c..dc7698c9d565da933a959a6a21c097890ad5cb71 100644
+--- a/src/vs/workbench/contrib/extensions/test/electron-browser/extensionsWorkbenchService.test.ts
++++ b/src/vs/workbench/contrib/extensions/test/electron-browser/extensionsWorkbenchService.test.ts
+@@ -818,6 +818,29 @@ suite('ExtensionsWorkbenchServiceTest', () => {
+ 		});
+ 	});
+ 
++	test('test a gallery answer with another build of the version takes this platform\'s build', async () => {
++		const targetPlatform = getTargetPlatform(platform, arch);
++		const local = aLocalExtension('platformed', { version: '1.0.0' }, { targetPlatform });
++		const universal = aGalleryExtension(local.manifest.name, { version: '1.0.0', allTargetPlatforms: [TargetPlatform.UNIVERSAL, targetPlatform] }, { targetPlatform: TargetPlatform.UNIVERSAL });
++		const platformed = aGalleryExtension(local.manifest.name, { version: '1.0.0', allTargetPlatforms: [TargetPlatform.UNIVERSAL, targetPlatform] }, { targetPlatform });
++		instantiationService.stubPromise(IExtensionManagementService, 'getInstalled', [local]);
++		instantiationService.stubPromise(IExtensionGalleryService, 'query', aPage(universal));
++		instantiationService.stubPromise(IExtensionGalleryService, 'isExtensionCompatible', true);
++		const queried: (TargetPlatform | undefined)[] = [];
++		instantiationService.stub(IExtensionGalleryService, 'getExtensions', async (_infos: IExtensionInfo[], options: IExtensionQueryOptions) => { queried.push(options.targetPlatform); return [platformed]; });
++		testObject = await aWorkbenchService();
++
++		const synced = Event.toPromise(Event.filter(testObject.onChange, extension => !!extension?.gallery));
++		await testObject.queryGallery(CancellationToken.None);
++		await synced;
++
++		assert.deepStrictEqual({
++			galleryTargetPlatform: testObject.local[0].gallery?.properties.targetPlatform,
++			outdated: testObject.local[0].outdated,
++			queried,
++		}, { galleryTargetPlatform: targetPlatform, outdated: false, queried: [targetPlatform] });
++	});
++
+ 	test('test gallery queries do not wait for installed extension synchronization', async () => {
+ 		const local = aLocalExtension('background-sync', { version: '1.0.0' });
+ 		const gallery = aGalleryExtension(local.manifest.name, { version: '2.0.0' });
