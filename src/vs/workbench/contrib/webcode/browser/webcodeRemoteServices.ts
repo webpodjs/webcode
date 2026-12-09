@@ -96,8 +96,9 @@ class WebCodeRemoteServicesContribution extends Disposable implements IWorkbench
 registerWorkbenchContribution2(WebCodeRemoteServicesContribution.ID, WebCodeRemoteServicesContribution, WorkbenchPhase.BlockStartup);
 
 /**
- * Lists the pod's workspace folders for quick open once the window is idle after startup, as quick open's first
- * query would (`rg --files` of a large folder takes seconds in the pod): quick open then answers at once.
+ * Lists the pod's workspace folders for quick open once the window is restored and idle, as quick open's first
+ * query would (`rg --files` of a large folder takes seconds in the pod, in a host process): quick open then answers
+ * at once.
  */
 class WebCodeFileListingPrefetch extends Disposable implements IWorkbenchContribution {
 
@@ -132,4 +133,4 @@ class WebCodeFileListingPrefetch extends Disposable implements IWorkbenchContrib
 	}
 }
 
-registerWorkbenchContribution2(WebCodeFileListingPrefetch.ID, WebCodeFileListingPrefetch, WorkbenchPhase.Eventually);
+registerWorkbenchContribution2(WebCodeFileListingPrefetch.ID, WebCodeFileListingPrefetch, WorkbenchPhase.AfterRestored);
