@@ -1,0 +1,70 @@
+When a commit fails because git has no user.name or user.email (a new pod has neither), the error
+dialog offers "Set Name and Email...": two input boxes, prefilled with the global config's values or,
+when signed in to GitHub, the account's login and noreply address. The values go to the global git
+config (in the pod's home, which persists) and the command runs again. Nothing is set without the
+user. Upstream only links to the documentation (a terminal and git config).
+
+diff --git a/extensions/git/src/commands.ts b/extensions/git/src/commands.ts
+index d5cc582fb0105ac0eb3c70060d2b1823330a27fd..3b9b9bd945abc78963b3a3633bd01b3a73fe9d62 100644
+--- a/extensions/git/src/commands.ts
++++ b/extensions/git/src/commands.ts
+@@ -5,7 +5,7 @@
+ 
+ import * as os from 'os';
+ import * as path from 'path';
+-import { Command, commands, Disposable, MessageOptions, Position, QuickPickItem, Range, SourceControlResourceState, TextDocumentShowOptions, TextEditor, Uri, ViewColumn, window, workspace, WorkspaceEdit, WorkspaceFolder, TimelineItem, env, Selection, TextDocumentContentProvider, InputBoxValidationSeverity, TabInputText, TabInputTextDiff, TabInputTextMerge, QuickPickItemKind, TextDocument, LogOutputChannel, l10n, Memento, UIKind, QuickInputButton, ThemeIcon, SourceControlHistoryItem, SourceControl, InputBoxValidationMessage, Tab, TabInputCustom, TabInputNotebook, TabInputNotebookDiff, QuickInputButtonLocation, languages, SourceControlArtifact, ProgressLocation } from 'vscode';
++import { authentication, Command, commands, Disposable, MessageOptions, Position, QuickPickItem, Range, SourceControlResourceState, TextDocumentShowOptions, TextEditor, Uri, ViewColumn, window, workspace, WorkspaceEdit, WorkspaceFolder, TimelineItem, env, Selection, TextDocumentContentProvider, InputBoxValidationSeverity, TabInputText, TabInputTextDiff, TabInputTextMerge, QuickPickItemKind, TextDocument, LogOutputChannel, l10n, Memento, UIKind, QuickInputButton, ThemeIcon, SourceControlHistoryItem, SourceControl, InputBoxValidationMessage, Tab, TabInputCustom, TabInputNotebook, TabInputNotebookDiff, QuickInputButtonLocation, languages, SourceControlArtifact, ProgressLocation } from 'vscode';
+ import TelemetryReporter from '@vscode/extension-telemetry';
+ import type { CommitOptions, RemoteSourcePublisher, Remote, Branch, Ref } from './api/git';
+ import { ForcePushMode, GitErrorCodes, RefType, Status } from './api/git.constants';
+@@ -5663,6 +5663,11 @@ export class CommandCenter {
+ 					case GitErrorCodes.NoUserNameConfigured:
+ 					case GitErrorCodes.NoUserEmailConfigured:
+ 						message = l10n.t('Make sure you configure your "user.name" and "user.email" in git.');
++						choices.set(l10n.t('Set Name and Email...'), async () => {
++							if (await this.configureUserIdentity()) {
++								commands.executeCommand(id, ...args);
++							}
++						});
+ 						choices.set(l10n.t('Learn More'), () => commands.executeCommand('vscode.open', Uri.parse('https://aka.ms/vscode-setup-git')));
+ 						break;
+ 					case GitErrorCodes.EmptyCommitMessage:
+@@ -5716,6 +5721,38 @@ export class CommandCenter {
+ 		return result;
+ 	}
+ 
++	/**
++	 * Asks for the user's name and email for commits, prefilled with the GitHub account's login and
++	 * noreply address when signed in, and sets them in the global git config.
++	 */
++	private async configureUserIdentity(): Promise<boolean> {
++		const getGlobal = (key: string) => this.git.exec(os.homedir(), ['config', '--global', '--get', key]).then(r => r.stdout.trim(), () => '');
++		let name = await getGlobal('user.name');
++		let email = await getGlobal('user.email');
++		try {
++			const [account] = await authentication.getAccounts('github');
++			if (account) {
++				name ||= account.label;
++				email ||= `${account.id}+${account.label}@users.noreply.github.com`;
++			}
++		} catch {
++			// No GitHub authentication provider.
++		}
++		const title = l10n.t('Git: Name and Email');
++		const required = (value: string) => value.trim() ? undefined : l10n.t('A value is required.');
++		name = (await window.showInputBox({ title, prompt: l10n.t('Your name in commits (git config --global user.name)'), value: name, ignoreFocusOut: true, validateInput: required }))?.trim() ?? '';
++		if (!name) {
++			return false;
++		}
++		email = (await window.showInputBox({ title, prompt: l10n.t('Your email in commits (git config --global user.email)'), value: email, ignoreFocusOut: true, validateInput: required }))?.trim() ?? '';
++		if (!email) {
++			return false;
++		}
++		await this.git.exec(os.homedir(), ['config', '--global', 'user.name', name]);
++		await this.git.exec(os.homedir(), ['config', '--global', 'user.email', email]);
++		return true;
++	}
++
+ 	private async showErrorNotification(type: 'error' | 'warning' | 'information', message: string, options: MessageOptions, choices: Map<string, () => void>): Promise<void> {
+ 		let result: string | undefined;
+ 		const allChoices = Array.from(choices.keys());
