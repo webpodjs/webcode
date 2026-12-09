@@ -17,10 +17,15 @@ const ISOLATION = {
   "Cross-Origin-Resource-Policy": "same-origin",
 };
 
-/** A static file's headers (_headers'): a path with a commit or a content hash in it is cached for good. */
+/**
+ * A static file's headers (_headers'): a path with a commit or a content hash in it is cached for good; a page (an HTML
+ * document) is not stored, which keeps WebKit from keeping it in its back-forward cache, frozen with its pod open (iOS's
+ * Safari: a page of the same pod that follows in the tab could not open it).
+ */
 export function fileHeaders(pathname) {
   const immutable = /^\/(?:vscode|assets)\//.test(pathname);
-  return { ...ISOLATION, "Cross-Origin-Resource-Policy": "cross-origin", "Access-Control-Allow-Origin": "*", "X-Content-Type-Options": "nosniff", "Cache-Control": immutable ? "public, max-age=31536000, immutable" : "no-cache" };
+  const page = pathname === "/" || pathname.endsWith(".html");
+  return { ...ISOLATION, "Cross-Origin-Resource-Policy": "cross-origin", "Access-Control-Allow-Origin": "*", "X-Content-Type-Options": "nosniff", "Cache-Control": immutable ? "public, max-age=31536000, immutable" : page ? "no-store" : "no-cache" };
 }
 
 export default {
