@@ -1,8 +1,10 @@
 <!DOCTYPE html>
 <!-- An example of a site's page with WebCode in it (docs/embedding.md, "An example"): a project of files embedded with
      the SDK, which WebCode serves at /embed/sdk.js, and the page driving it: a command run in the pod, a file written and
-     opened, the editor's problems, the project's server and its preview, the project opened in WebCode in a tab of its
-     own. Serve it from any origin (serve.mjs). ?webcode=<origin>: WebCode's, https://webpod.top by default. -->
+     opened, the editor's problems, the project opened in WebCode in a tab of its own. Its server runs in a terminal of
+     the embed once the user trusts the folder (terminal: "npm start"), and shows beside the editor; the page gets its
+     address (vm.onPreview). Serve it from any origin (serve.mjs). ?webcode=<origin>: WebCode's, https://webpod.top by
+     default. -->
 <html lang="en">
 <head>
 	<meta charset="utf-8">
@@ -21,7 +23,6 @@
 		<strong>WebCode embed example</strong>
 		<button id="run" disabled>Run index.js</button>
 		<button id="greet" disabled>Change the greeting</button>
-		<button id="serve" disabled>Start the server</button>
 		<button id="problems" disabled>Problems</button>
 		<button id="open" disabled>Open in WebCode</button>
 		<span id="status">Loading WebCode's SDK…</span>
@@ -52,25 +53,26 @@
 		};
 		const failed = (e) => log("error: " + (e.code ? e.code + ": " : "") + e.message + "\n");
 
-		/** A process of the pod: its output into the log, then its exit code. */
-		async function show(command, args, run) {
+		/** Runs a command of the pod: its output into the log, then its exit code. */
+		async function run(command, args) {
 			log("$ " + [command, ...args].join(" ") + "\n");
-			const reader = run.output.getReader();
+			const child = vm.run(command, args);
+			const reader = child.output.getReader();
 			for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) log(chunk.value);
-			log("(exit " + (await run.exit) + ")\n");
+			log("(exit " + (await child.exit) + ")\n");
 		}
 
 		// The iframe in #webcode's place; it waits for a click on Start (clickToStart), and the VM's calls with it.
-		const vm = await embed("webcode", { project, openFile: ["index.js", "README.md"], terminal: false, view: "both", origin, height: "100%" }).catch((e) => {
+		const vm = await embed("webcode", { project, openFile: ["index.js", "README.md"], terminal: "npm start", view: "both", origin, height: "100%" }).catch((e) => {
 			status(e.message);
 			throw e;
 		});
 		status("Connected: Start in the frame boots the pod.");
-		vm.fs.stat("package.json").then(() => status("Started: the pod has the project."), failed);
+		vm.fs.stat("package.json").then(() => status("Started. Trust the folder in the frame to run npm start: the server."), failed);
 		vm.onPreview(({ port, url }) => log("preview of port " + port + ": " + url + "\n"));
-		for (const id of ["run", "greet", "serve", "problems", "open"]) $(id).disabled = false;
+		for (const id of ["run", "greet", "problems", "open"]) $(id).disabled = false;
 
-		$("run").onclick = () => show("node", ["index.js"], vm.run("node", ["index.js"])).catch(failed);
+		$("run").onclick = () => run("node", ["index.js"]).catch(failed);
 		$("greet").onclick = async () => {
 			try {
 				const text = await vm.fs.readFile("index.js");
@@ -81,15 +83,6 @@
 			} catch (e) {
 				failed(e);
 			}
-		};
-		let server;
-		$("serve").onclick = async () => {
-			if (server) return void server.kill().catch(failed);
-			server = vm.run("node", ["server.js"]);
-			$("serve").textContent = "Stop the server";
-			await show("node", ["server.js"], server).catch(failed);
-			server = undefined;
-			$("serve").textContent = "Start the server";
 		};
 		$("problems").onclick = async () => {
 			try {
