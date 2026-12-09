@@ -167,12 +167,12 @@ function webcodeServer(): Plugin {
 
 /**
  * The Open VSX proxy under /_gallery and the pods' CORS proxy under /_proxy (git's smart HTTP, GitHub release
- * downloads, Alpine's packages), as the app origin's Worker serves them (deploy/app/src/gallery.js, proxy/; WEBCODE_PROXY_GIT_HOSTS and
- * WEBCODE_PROXY_ORIGINS: the Worker's PROXY_GIT_HOSTS and PROXY_ORIGINS, by default the dev execution origin: the
- * port two above the server's, on either loopback name), and the image proxy under /_img, as the frames' origin
- * serves it (deploy/cdn/src/image.js): under the dev server the frames are on names under localhost of the same
- * server; GitHub's device code flow under /_auth/github (deploy/app/src/auth.js), with WebCode's OAuth app
- * (WEBCODE_GITHUB_CLIENT_ID overrides its client id).
+ * downloads, Alpine's packages), as the app origin's Worker serves them (deploy/app/src/gallery.js, proxy/;
+ * WEBCODE_PROXY_GIT_HOSTS and WEBCODE_PROXY_ORIGINS: the Worker's PROXY_GIT_HOSTS and PROXY_ORIGINS, by default the
+ * dev execution origin: the port two above the server's, on either loopback name), and the image proxy under /_img,
+ * as the frames' origin serves it (deploy/cdn/src/image.js): under the dev server the frames are on names under
+ * localhost of the same server; GitHub's device code flow under /_auth/github (deploy/app/src/auth.js), with
+ * WebCode's OAuth app (WEBCODE_GITHUB_CLIENT_ID overrides its client id).
  */
 function proxies(): Plugin {
   let proxyOrigins: string[] = [];

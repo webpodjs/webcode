@@ -43,7 +43,7 @@ test("Alpine's repositories: GET and HEAD under /alpine/ on dl-cdn.alpinelinux.o
   no("https://dl-cdn.alpinelinux.org.evil.example/alpine/v3.24/main/x86_64/APKINDEX.tar.gz");
 });
 
-test("a package: anonymous, with the client's Range; the Worker's cache keeps packages a day and indexes five minutes", async () => {
+test("a package: anonymous, with the client's Range; the Worker's cache keeps packages a day, indexes five minutes, a 404 a minute", async () => {
   const u = upstream((url) => new Response(url.endsWith(".apk") ? "pkg" : "index", { headers: { "Content-Type": "application/octet-stream" } }));
   const r = await handleCorsProxy(proxied(PACKAGE, { headers: [["Authorization", "Basic x"], ["Cookie", "a=b"], ["Range", "bytes=0-2"], ["User-Agent", "apk-tools/3"]] }), u);
   assert.equal(r.status, 200);
@@ -55,9 +55,9 @@ test("a package: anonymous, with the client's Range; the Worker's cache keeps pa
   assert.equal(init.headers.get("cookie"), null);
   assert.equal(init.headers.get("range"), "bytes=0-2");
   assert.equal(init.headers.get("user-agent"), "apk-tools/3");
-  assert.deepEqual(init.cf, { cacheTtl: 86400, cacheEverything: true });
+  assert.deepEqual(init.cf, { cacheTtlByStatus: { "200-299": 86400, "404": 60, "500-599": 0 }, cacheEverything: true });
   await handleCorsProxy(proxied(INDEX), u);
-  assert.deepEqual(u.calls[1].init.cf, { cacheTtl: 300, cacheEverything: true });
+  assert.deepEqual(u.calls[1].init.cf, { cacheTtlByStatus: { "200-299": 300, "404": 60, "500-599": 0 }, cacheEverything: true });
   assert.equal(alpineCacheTtl(new URL(INDEX)), 300);
 });
 

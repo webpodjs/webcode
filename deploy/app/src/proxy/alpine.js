@@ -6,7 +6,8 @@
 // indexes and packages from dl-cdn.alpinelinux.org, which sends no CORS headers. Read-only and anonymous: GET and HEAD
 // of what is under /alpine/, without the client's Authorization or cookies. A package's file is never replaced (its
 // name has its version): the Worker's cache keeps it for a day; an index (APKINDEX.tar.gz) changes as packages are
-// added, for five minutes. The page routes the host through the proxy (web/src/network.ts).
+// added, for five minutes (a 404 for a minute: cors-proxy.js). The page routes the host through the proxy
+// (web/src/network.ts).
 
 export const ALPINE_HOST = "dl-cdn.alpinelinux.org";
 
