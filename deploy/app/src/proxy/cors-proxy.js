@@ -5,11 +5,11 @@
 // The app's CORS proxy for the pods, under /_proxy (webpod's CORS proxy protocol v1, docs/design/cors-proxy-protocol.md
 // in webpodjs/webpod): the pod's network (its net Worker, the browser's fetch()) reaches through it the servers that
 // send no CORS headers. A pod has one CORS proxy (network.corsProxy, web/src/network.ts), so this one endpoint serves
-// every kind of request the pods need, and only those: git's smart HTTP (git.js) and GitHub release downloads
-// (github-releases.js). Each kind names its hosts and its requests; anything else is denied before anything is
-// fetched. https on port 443 only, without credentials in the URL, for the Origins allowed (WebCode's execution
-// origin, where the pods' net Workers make their requests). Redirects go back to the client, which follows them
-// through the proxy again: each is checked. Nothing here keeps or logs the requests' headers.
+// every kind of request the pods need, and only those: git's smart HTTP (git.js), GitHub release downloads
+// (github-releases.js) and Alpine's packages (alpine.js). Each kind names its hosts and its requests; anything else is
+// denied before anything is fetched. https on port 443 only, without credentials in the URL, for the Origins allowed
+// (WebCode's execution origin, where the pods' net Workers make their requests). Redirects go back to the client,
+// which follows them through the proxy again: each is checked. Nothing here keeps or logs the requests' headers.
 // Runtime-neutral (standard fetch/Request/Response): the Cloudflare Worker and the Node dev server both use it.
 
 const MAX_HEADER_LIST = 32 * 1024;
@@ -45,6 +45,9 @@ function error(origins, origin, status, kind, message) {
  * @property {(host: string) => boolean} host Whether a host (lower case) is one of its hosts.
  * @property {(method: string, url: URL) => boolean} allows Whether a request to one of its hosts is one of its requests.
  * @property {boolean} [credentials] Whether the client's Authorization goes to the target (git's, for a remote); cookies never do.
+ * @property {(url: URL) => number} [cacheTtl] How long the Worker's cache (Cloudflare's) may keep the target's
+ *   successful responses, in seconds, for files that do not change (none by default); a 404 is kept a minute (a
+ *   mirror that has not caught up yet), a server's error not at all. Node's fetch() ignores it.
  */
 
 /**
@@ -102,7 +105,8 @@ export async function handleCorsProxy(req, { mount = "/_proxy", kinds = [], orig
   let resp;
   try {
     // Redirects go back to the client (manual): it follows them through this proxy, which checks each one.
-    resp = await doFetch(target.href, { method: req.method, headers, body: post ? req.body : undefined, redirect: "manual", ...(post ? { duplex: "half" } : {}) });
+    const cf = kind.cacheTtl ? { cf: { cacheTtlByStatus: { "200-299": kind.cacheTtl(target), "404": 60, "500-599": 0 }, cacheEverything: true } } : {};
+    resp = await doFetch(target.href, { method: req.method, headers, body: post ? req.body : undefined, redirect: "manual", ...(post ? { duplex: "half" } : {}), ...cf });
   } catch (e) {
     return error(origins, origin, 502, "upstream", String(e?.message ?? e));
   }

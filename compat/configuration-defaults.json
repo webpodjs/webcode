@@ -1,1 +1,4 @@
-{}
+{
+  "basedpyright.importStrategy": "useBundled",
+  "python.defaultInterpreterPath": "python3.15"
+}

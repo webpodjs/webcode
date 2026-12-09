@@ -4,7 +4,7 @@ VS Code's built-in git extension (Source Control, the diff and merge editors, bl
 
 ## How git gets there
 
-- `compat/tools.json` lists the wpm tools of the pod: `@webpodjs/tool-git` with its version and integrity. The page registers them when it boots the pod (`web/src/tools.ts`, the SDK's `tools` boot option): wpm writes their launchers into `~/.webpod/bin`, and downloads a package (git: 1.7 MB) the first time one of its commands runs, checked against its integrity. Offline, that first run fails (exit 69) and the extension reports that git was not found until the network is back.
+- `compat/tools.json` lists the wpm tools of the pod, each with its version and integrity: `@webpodjs/tool-git`, and Python's ([python.md](python.md)). The page registers them when it boots the pod (`web/src/tools.ts`, the SDK's `tools` boot option): wpm writes their launchers into `~/.webpod/bin`, and downloads a package (git: 1.7 MB) the first time one of its commands runs, checked against its integrity. Offline, that first run fails (exit 69) and the extension reports that git was not found until the network is back.
 - `~/.webpod/bin` is on host processes' `PATH` before the image's programs, so the extension finds `git` there (its `git --version`); `git.path` is not needed. The same launcher serves the guest's terminals: `git` typed in a terminal runs the WebAssembly build on the host too.
 - The launcher runs the package's `bin/git.wasm` (abi `wasix-lite`: WASI with WASIX's processes, sockets and signals) as a host process of its own. git's own children (`stash`, `merge`, `rebase`, `worktree`, hooks, remote helpers) start the same way; a hook that is a shell script runs in the guest's shell.
 - `scripts/compat.mjs` checks that the `wpmTools` of `compat/extensions.json` (GitLens' git, ...) are commands of `compat/tools.json`.
@@ -53,7 +53,7 @@ Every git command the WebAssembly build runs costs about 650 ms to start in such
 
 The package's manifest sends some of git to the guest's own git (`docs/tools.md` in webpodjs/webpod, "git"): `submodule`, `maintenance`, `credential` typed as a command, `lfs`, `send-email`, `request-pull`, `difftool`, `mergetool`, `filter-branch`, `subtree`, `instaweb`, `help`, `--help`, signed commits, merges and tags (`-S`, `-s`, `-u`) and `rebase -i`. The extension uses `submodule update` (Update Submodules) and signing when `git.enableCommitSigning` is on. In a pod without the guest's git these exit 127 and say why. To have them:
 
-- `apk add git` in a terminal (the guest's git, emulated): the commands above run there, the rest stays on the WebAssembly build;
+- `apk add git` in a terminal (the guest's git, emulated; its packages come through the app's proxy, `deploy/app/src/proxy/alpine.js`, and are gone the next time the pod opens unless `webcode.pod.keepSystemChanges` is on: [architecture.md](architecture.md), "Reopening a pod"): the commands above run there, the rest stays on the WebAssembly build;
 - or `"git.path": "/usr/bin/git"` in the remote settings: all of the extension's git runs in the guest (slower: the table above).
 
 External clean and smudge filters (`filter.<driver>.clean`, Git LFS's) fail on the WebAssembly build. File modes: a file git creates is not executable (`chmod +x` it); the index's modes are kept.
