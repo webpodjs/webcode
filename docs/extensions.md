@@ -148,7 +148,7 @@ written by hand, from the report.
 | `GitLab.gitlab-workflow` | main | host | Node only | Bundled native binaries run in the guest (emulated): assets/language-server/rg/linux-x64/rg, assets/language-server/vendor/seccomp/x64/apply-seccomp |  |
 | `golang.Go` | main | host | Node only | gopls and the go toolchain are native: they run in the guest (emulated), when installed; Its webviews cannot load their files from the pod yet (/vscode-resource requests); Activation failed (to investigate with the go toolchain installed) |  |
 | `Google.gemini-cli-vscode-ide-companion` | main | host | Node only |  |  |
-| `Google.geminicodeassist` | main | host | Node only | Needs node-pty, a native module, in the Node extension host |  |
+| `Google.geminicodeassist` | main | host | Node only | Loads VS Code's node-pty, which WebPod 0.4.1 on runs on a terminal of the guest's (before: activation fails) |  |
 | `googlecloudtools.datacloud` | main | host | Node only |  |  |
 | `hashicorp.terraform` | browser, main | web | Browser entry point | The web build has syntax features only; the Node build needs terraform-ls (native) |  |
 | `highagency.pencildev` | main | host | Node only | Bundled native binaries run in the guest (emulated): out/mcp-server-linux-x64, out/mcp-server-linux-arm64 |  |

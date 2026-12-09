@@ -64,9 +64,10 @@ const ADD = [];
 const RG = ["node_modules/@vscode/ripgrep/bin/rg", "node_modules/@vscode/ripgrep-universal/bin/linux-x64/rg"].filter((p) => lstatSync(join(src, p), { throwIfNoEntry: false }));
 if (!RG.length) throw new Error("no ripgrep in the server");
 for (const p of RG) ADD.push([p, readFileSync(opt.rg), 0o100755]);
-// The native addons host mode has bindings of its own for, VS Code's builds of @parcel/watcher and @vscode/sqlite3:
-// it takes their paths, so the files must be there, but not their native code (an empty file at each).
-const PLACEHOLDERS = ["node_modules/@parcel/watcher/build/Release/watcher.node", "node_modules/@vscode/sqlite3/build/Release/vscode-sqlite3.node"];
+// The native addons host mode has bindings of its own for, VS Code's builds of @parcel/watcher, @vscode/sqlite3 and
+// node-pty (WebPod 0.4.1 on: a terminal of the guest's, for extensions that load VS Code's node-pty): it takes their
+// paths, so the files must be there, but not their native code (an empty file at each).
+const PLACEHOLDERS = ["node_modules/@parcel/watcher/build/Release/watcher.node", "node_modules/@vscode/sqlite3/build/Release/vscode-sqlite3.node", "node_modules/node-pty/build/Release/pty.node"];
 for (const p of PLACEHOLDERS) if (lstatSync(join(src, p), { throwIfNoEntry: false })) ADD.push([p, Buffer.alloc(0), 0o100644]);
 
 // Built-in extensions the web workbench has too, with a browser entry, run in the web worker extension host: the
