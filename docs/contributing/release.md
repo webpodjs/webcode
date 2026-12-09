@@ -19,7 +19,8 @@ by hand.
 3. The known limitations in `README.md` and on the start page (`webcodeWelcome.ts`, with its translations in
    `i18n/`) say what is true of this version.
 4. CI is green on `develop` (the smoke tests in Chromium and WebKit) and the release was tried on staging
-   (`sh deploy/deploy.sh --env staging app`, with the cdn of the same build: deploy/README.md, "Deploy").
+   (`sh deploy/deploy.sh --env staging app`, with the cdn of the same build: deploy/README.md, "Deploy"), the
+   embedding too: `node test/e2e/embed-example.mjs` (Chromium), and `--browser webkit --isolated`.
 
 ## Tag
 
