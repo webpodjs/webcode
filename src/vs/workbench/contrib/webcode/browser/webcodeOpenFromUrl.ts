@@ -12,6 +12,7 @@ import { ILogService } from '../../../../platform/log/common/log.js';
 import { INotificationService, Severity } from '../../../../platform/notification/common/notification.js';
 import { IProgress, IProgressService, IProgressStep, ProgressLocation } from '../../../../platform/progress/common/progress.js';
 import { Registry } from '../../../../platform/registry/common/platform.js';
+import { IUriIdentityService } from '../../../../platform/uriIdentity/common/uriIdentity.js';
 import { IWorkspaceTrustManagementService, IWorkspaceTrustRequestService } from '../../../../platform/workspace/common/workspaceTrust.js';
 import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
 import { IAuthenticationAccessService } from '../../../services/authentication/browser/authenticationAccessService.js';
@@ -170,13 +171,7 @@ class WebCodeOpenFromUrlContribution extends Disposable implements IWorkbenchCon
 	}
 
 	private async open(pod: IWebPod, project: IWebCodeOpenFromUrl, authority: string, git: { command: string; args?: readonly string[] }): Promise<void> {
-		// A project the link is about to make is not trusted, also under a trusted /workspace (patch
-		// workspace-trust-own-folder): it opens in Restricted Mode until the user trusts it. One already there keeps its trust.
-		const state = await this.existing(pod, project);
-		if (state === 'empty' || state === 'partial') {
-			await this.workspaceTrustManagementService.workspaceTrustInitialized;
-			await this.workspaceTrustManagementService.setUrisTrust([URI.from({ scheme: 'vscode-remote', authority, path: project.dir })], false);
-		}
+		// (Its trust: WebCodeOpenFromUrlTrustContribution.)
 		const made = project.kind === 'repo' ? await this.clone(pod, project, git) : await this.fromTemplate(pod, project);
 		if (made) {
 			await this.offerToStart(pod, project, authority);
@@ -406,3 +401,35 @@ class WebCodeOpenFromUrlContribution extends Disposable implements IWorkbenchCon
 }
 
 registerWorkbenchContribution2(WebCodeOpenFromUrlContribution.ID, WebCodeOpenFromUrlContribution, WorkbenchPhase.AfterRestored);
+
+/**
+ * The trust of a project the link opens: not trusted, also under a trusted /workspace (patch workspace-trust-own-folder),
+ * unless the user trusted that folder itself; it opens in Restricted Mode until the user trusts it. Set at startup,
+ * before the workspace's trust is first worked out (once the pod's remote authority is resolved): a change from trusted
+ * to untrusted afterwards reloads the window (a remote workspace's extensions restart so), and the reload, whose URL
+ * has the folder alone, would leave the clone undone.
+ */
+class WebCodeOpenFromUrlTrustContribution implements IWorkbenchContribution {
+
+	static readonly ID = 'workbench.contrib.webcodeOpenFromUrlTrust';
+
+	constructor(
+		@IBrowserWorkbenchEnvironmentService environmentService: IBrowserWorkbenchEnvironmentService,
+		@IWorkspaceTrustManagementService workspaceTrustManagementService: IWorkspaceTrustManagementService,
+		@IUriIdentityService uriIdentityService: IUriIdentityService,
+		@ILogService logService: ILogService,
+	) {
+		const options = getWebCodeOptions(environmentService.options);
+		const project = options?.openFromUrl;
+		if (!options || !project) {
+			return;
+		}
+		const dir = URI.from({ scheme: 'vscode-remote', authority: webPodAuthority(options.podId), path: project.dir });
+		if (workspaceTrustManagementService.getTrustedUris().some(uri => uriIdentityService.extUri.isEqual(uri, dir))) {
+			return;
+		}
+		workspaceTrustManagementService.setUrisTrust([dir], false).catch(e => logService.error('[webcode] the trust of ' + project.dir + ':', e));
+	}
+}
+
+registerWorkbenchContribution2(WebCodeOpenFromUrlTrustContribution.ID, WebCodeOpenFromUrlTrustContribution, WorkbenchPhase.BlockStartup);

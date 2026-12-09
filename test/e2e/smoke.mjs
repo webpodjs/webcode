@@ -19,7 +19,8 @@
 // host is not started before a Node extension needs it and starts when one does, a terminal runs a command,
 // search finds a file's text, a Node program stops on a debugger statement, still stops 30 s later (WebPod 0.4.0
 // closed idle connections between host processes and the guest after 10 s) and runs on to its end; on a phone's screen
-// (another browser, emulating one), the narrow layout: the side bar in the editor area's place, and back. Then a third load, with ?repo=: the repository's folder opens in Restricted Mode and
+// (another browser, emulating one), the narrow layout: the side bar in the editor area's place, and back; a pod's storage as WebPod can
+// report it (kept only in memory, not confirmed). Then a third load, with ?repo=: the repository's folder opens in Restricted Mode and
 // the clone's files come into the explorer (/workspace, its parent, is trusted by then); trusted, it stays so over a reload. Timings are milliseconds from the navigation's start, in the page.
 import { spawn } from "node:child_process";
 import { createHash, X509Certificate } from "node:crypto";
@@ -134,6 +135,9 @@ async function setUp(page) {
     await pod.fs.writeFile("/workspace/debug-me.js", "const answer = 41 + 1;\ndebugger;\nconsole.log('debugged-' + answer);\n");
     await pod.fs.writeFile("/workspace/.vscode/launch.json", JSON.stringify({ version: "0.2.0", configurations: [{ type: "node", request: "launch", name: "debug-me", program: "${workspaceFolder}/debug-me.js" }] }));
   }, { dir: PROBE_DIR, files: PROBE });
+  // A reload 10 ms after these writes once left extensions.json empty, without the probe (the server watches it and reads
+  // it again when it changes; a write just before a reload can come out empty in WebPod 0.4.2): some time first.
+  await sleep(2000);
 }
 
 async function openInExplorer(page, name) {
@@ -218,18 +222,74 @@ async function checkPhone(type) {
       return { window: innerWidth, sidebar: width("sidebar"), editor: width("editor") };
     });
     await waitFor(page, "the narrow layout, the editor area alone", () => !!document.querySelector(".monaco-workbench.webcode-narrow.nosidebar .part.editor"), TIMEOUT);
+    // The start page opens once the window is restored (a new pod): an editor that opens gives it the side bar's place, so
+    // the Explorer is opened after it.
+    await waitFor(page, "the start page", () => !!document.querySelector(".webcode-welcome"), 30000).catch(() => {});
     const start = await widths();
     await page.locator(".activitybar .codicon-explorer-view-icon").first().tap();
     await waitFor(page, "the side bar in the editor area's place", () => !!document.querySelector(".monaco-workbench.webcode-narrow.nomaineditorarea .part.sidebar"), 30000);
     const explorer = await widths();
     if (explorer.editor !== 0 || explorer.sidebar < explorer.window / 2) throw new Error("the side bar is not in the editor area's place: " + JSON.stringify(explorer));
-    await page.locator(".explorer-folders-view .monaco-list-row", { hasText: "phone.txt" }).first().tap({ timeout: 60000 });
+    // The explorer lays itself out again once the side bar has the editor area's place: the row is tapped once a finger
+    // on its middle would land on it, not on the section's header above it while the list is still moving.
+    const hit = () => {
+      const row = [...document.querySelectorAll(".explorer-folders-view .monaco-list-row")].find((r) => r.textContent.trim() === "phone.txt");
+      if (!row) return "no row";
+      const box = row.getBoundingClientRect();
+      const at = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return at && row.contains(at) ? "" : "covered by " + (at ? at.tagName.toLowerCase() + "." + [...at.classList].join(".") : "nothing");
+    };
+    let covered = "";
+    for (const deadline = Date.now() + 30000; (covered = await page.evaluate(hit)) && Date.now() < deadline; ) await sleep(200);
+    if (covered) throw new Error("phone.txt in the explorer cannot be tapped: " + covered);
+    await page.locator(".explorer-folders-view .monaco-list-row", { hasText: "phone.txt" }).first().tap({ timeout: 30000 });
     await waitFor(page, "the editor area back", () => !!document.querySelector(".monaco-workbench.webcode-narrow.nosidebar:not(.nomaineditorarea) .part.editor .monaco-editor"), 30000);
     return { start, explorer, file: await widths() };
   } finally {
     await phone.close();
   }
 }
+
+// The pod's storage as WebPod can report it (web/src/podStorage.ts), set by the page's init script (globalThis.webcodeTest,
+// which a link cannot set), in a page of its own: a tab whose /workspace is kept only in memory says so (a status bar
+// entry, a notification with Download as Zip); a pod whose storage WebPod could not confirm (EIO) is not opened, and the
+// page says that nothing was deleted, with Try again.
+// A pod of each check's own: a page just closed may still hold its pod's lock (one tab per pod), and the next page would
+// offer to take the pod over.
+async function checkStorage(context, pod, test, check) {
+  const page = await context.newPage();
+  try {
+    await page.addInitScript((t) => { globalThis.webcodeTest = t; }, test);
+    await page.goto(opt.url + "?pod=" + pod + "&e2e");
+    return await check(page);
+  } finally {
+    await page.close();
+  }
+}
+
+const storageNotice = (page) => waitFor(page, "the notice that /workspace is not saved", () => {
+  const status = document.querySelector(".monaco-workbench .part.statusbar")?.textContent ?? "";
+  const notification = [...document.querySelectorAll(".notification-list-item")].map((n) => n.textContent).join(" ");
+  return /\/workspace not saved/.test(status) && /This tab's \/workspace is not saved: the browser gives this page no file storage/.test(notification) && /Download \/workspace as Zip/.test(notification);
+}, TIMEOUT);
+
+const storageError = (page) => waitFor(page, "the page that the pod's storage could not be opened", () => {
+  const text = document.querySelector(".webcode-storage-error")?.textContent ?? "";
+  return /could not open this pod's storage/.test(text) && /Nothing was deleted/.test(text) && /Try again/.test(text) && !/Open a new pod/.test(text);
+}, TIMEOUT);
+
+// A pod whose metadata log cannot be read (EUCLEAN): no try opens it; a new pod does, and this one stays.
+const unreadablePod = async (page) => {
+  await waitFor(page, "the page that the pod cannot be opened", () => {
+    const text = document.querySelector(".webcode-storage-error")?.textContent ?? "";
+    return /This pod cannot be opened/.test(text) && /nothing in it was changed or deleted/.test(text) && /Do not clear the browser's data/.test(text) && /Open a new pod/.test(text);
+  }, TIMEOUT);
+  await page.locator(".webcode-storage-error button", { hasText: "Open a new pod" }).click();
+  await waitFor(page, "a new pod's page", (old) => {
+    const pod = new URL(location.href).searchParams.get("pod");
+    return !!pod && pod !== old && pod.startsWith(old + "-");
+  }, 30000, POD + "-unreadable");
+};
 
 // ?repo= of a small public repository (through the preview's /_proxy): the page opens its folder (?folder=), the
 // workbench clones it there, under Workspace Trust.
@@ -245,8 +305,9 @@ async function checkOpenFromUrl(page) {
   await trustFolder(page);
   await page.reload();
   await waitFor(page, "the folder after the reload", (file) => [...document.querySelectorAll(".explorer-folders-view .monaco-list-row")].some((r) => r.textContent.trim() === file), 120000, REPO.file);
-  await sleep(2000);
-  if (await restricted(page)) throw new Error(REPO.folder + " is in Restricted Mode again after the reload");
+  // The workbench works out the folder's trust once the pod's remote connection is up, after the explorer has its
+  // files: Restricted Mode until then.
+  await waitFor(page, REPO.folder + " out of Restricted Mode after the reload (still in it)", () => !/Restricted Mode/.test(document.querySelector(".monaco-workbench .part.statusbar")?.textContent ?? ""), 60000);
 }
 
 let result = { checks: {} };
@@ -358,6 +419,9 @@ async function main() {
   await step("search", () => checkSearch(page));
   await step("debug", () => checkDebug(page));
   await step("phone", () => checkPhone(type));
+  await step("storageNotice", () => checkStorage(context, POD + "-storage", { podStorage: { workspace: "no-opfs", data: "" } }, storageNotice));
+  await step("storageError", () => checkStorage(context, POD + "-storage-error", { podBootError: { code: "EIO", message: "the pod's storage could not be confirmed (a test)" } }, storageError));
+  await step("unreadablePod", () => checkStorage(context, POD + "-unreadable", { podBootError: { code: "EIO", message: "EUCLEAN: " + POD + "-unreadable: its metadata log cannot be read, but there is data in it: not opened, and nothing in it changed or deleted (a test)" } }, unreadablePod));
   await step("openFromUrl", () => checkOpenFromUrl(page), { network: true });
   await finish();
 

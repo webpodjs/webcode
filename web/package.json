@@ -9,12 +9,12 @@
     "build": "node scripts/fetch-webpod.mjs && node scripts/fetch-languages.mjs && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "node --test languages.test.ts openFromUrl.test.ts"
+    "test": "node --test languages.test.ts openFromUrl.test.ts podStorage.test.ts"
   },
   "devDependencies": {
     "@types/node": "^24.19.4",
-    "@webpodjs/sdk": "0.4.3-rc.3",
-    "@webpodjs/vite-plugin": "0.4.3-rc.3",
+    "@webpodjs/sdk": "0.4.3-rc.4",
+    "@webpodjs/vite-plugin": "0.4.3-rc.4",
     "typescript": "^5.9.3",
     "vite": "^8.4.2"
   }
