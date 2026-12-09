@@ -116,6 +116,13 @@ jobs:
         timeout-minutes: 5
         run: node app.mjs
 
+      # Not failing the job: the previews are on WebPod's preview origins, on the network.
+      - name: Preview test (ports, Simple Browser, new tab)
+        working-directory: test/e2e
+        continue-on-error: true
+        timeout-minutes: 8
+        run: node preview.mjs
+
       # The timings of the runs of develop, kept in the cache; a pull request compares with them and adds nothing.
       - name: Startup history
         if: always()

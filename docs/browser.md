@@ -30,6 +30,13 @@ VS Code's web keybindings avoid these by default. They work as on the desktop:
 
 The page also asks for the keyboard in the app's window; whether the browser grants it outside full screen depends on the browser.
 
+## Previews of the pod's servers
+
+A server in the pod (`npm run dev` in a terminal) is forwarded as its preview, a page on an origin of its own (WebPod's preview origins, `https://<id>.webpodsandbox.top/`, where the guest's pages cannot reach WebCode's storage). The Ports view lists each port with its preview's address and the process that listens; servers are found in terminal output, and the pod tells which ports listen (`docs/architecture.md`, Forwarded ports).
+
+- **Preview in Editor** (a port's context menu, or the preview icon next to its address): the Simple Browser, in an editor tab; the preview runs in a frame of its webview, which works under the page's cross-origin isolation.
+- **Open in Browser** (the globe icon): the preview in a new browser tab, with the browser's developer tools. The preview origins are trusted domains (`product/product.json`), so this opens without a prompt.
+
 ## Checks
 
-`test/e2e/app.mjs` checks, in Chromium, the web manifest, that the browser finds the page installable, the icons and the install command. What needs a person at the keyboard: that the shortcuts above reach the editor in full screen and in the app's window.
+`test/e2e/app.mjs` checks, in Chromium, the web manifest, that the browser finds the page installable, the icons and the install command. `test/e2e/preview.mjs` starts a web server in the pod, forwards it from the Command Palette and checks the Ports view, Preview in Editor and Open in Browser (it needs the network: the previews are on WebPod's origins). What needs a person at the keyboard: that the shortcuts above reach the editor in full screen and in the app's window.
