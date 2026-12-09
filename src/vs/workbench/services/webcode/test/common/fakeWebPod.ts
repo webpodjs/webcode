@@ -229,6 +229,8 @@ export class FakeWebPod implements IWebPod {
 	readonly spawns: IFakeSpawn[] = [];
 	readonly exposed: number[] = [];
 	readonly exposeOptions: ({ startRetry?: number | boolean } | undefined)[] = [];
+	/** What `net.listening()` answers. */
+	listeningPorts: IWebPodListen[] = [];
 	readonly unexposed: number[] = [];
 	readonly listeners = { listen: new Set<(e: IWebPodListen) => void>(), close: new Set<(e: IWebPodListen) => void>() };
 	onSpawn: (spawn: IFakeSpawn) => void = s => s.exit(0);
@@ -242,6 +244,7 @@ export class FakeWebPod implements IWebPod {
 		unexpose: (port: number) => {
 			this.unexposed.push(port);
 		},
+		listening: async () => this.listeningPorts,
 		on: (event: 'listen' | 'close', listener: (e: IWebPodListen) => void) => {
 			this.listeners[event].add(listener);
 			return () => { this.listeners[event].delete(listener); };
