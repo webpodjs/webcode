@@ -14,6 +14,7 @@ import { ILocalExtension, Metadata } from '../../../../platform/extensionManagem
 import { areSameExtensions, getExtensionId, getGalleryExtensionId } from '../../../../platform/extensionManagement/common/extensionManagementUtil.js';
 import { localizeManifest } from '../../../../platform/extensionManagement/common/extensionNls.js';
 import { AbstractExtensionsProfileScannerService } from '../../../../platform/extensionManagement/common/extensionsProfileScannerService.js';
+import { IScannedExtensionManifest, ManifestMetadata } from '../../../../platform/extensionManagement/common/extensionsScannerService.js';
 import { ExtensionIdentifier, ExtensionType, IExtensionDescription, IExtensionManifest, TargetPlatform } from '../../../../platform/extensions/common/extensions.js';
 import { IFileService } from '../../../../platform/files/common/files.js';
 import { ILogService } from '../../../../platform/log/common/log.js';
@@ -240,11 +241,15 @@ export class PodExtensions {
 				}
 				size = total;
 			}
+			metadata = { ...metadata, size, installedTimestamp: metadata.installedTimestamp ?? Date.now() };
+			// As upstream's installer, the metadata in package.json too, before the folder is in place: the server takes a
+			// new folder without it for an extension another program put there, and lists it in extensions.json itself,
+			// a second writer of that file next to this one (lost entries, a file read half rewritten).
+			await this.writeManifestMetadata(temp, { installedTimestamp: metadata.installedTimestamp, targetPlatform: metadata.targetPlatform, size });
 			if (await this.fileService.exists(location)) {
 				await this.fileService.del(location, { recursive: true });
 			}
 			await this.fileService.move(temp, location, true);
-			metadata = { ...metadata, size, installedTimestamp: metadata.installedTimestamp ?? Date.now() };
 		} catch (e) {
 			await this.fileService.del(temp, { recursive: true }).catch(() => undefined);
 			throw e;
@@ -316,10 +321,19 @@ export class PodExtensions {
 
 	private async readManifest(location: URI): Promise<IExtensionManifest | undefined> {
 		const [manifest, nls] = await Promise.all([
-			this.readJson<IExtensionManifest>(URI.joinPath(location, 'package.json')),
+			this.readJson<IScannedExtensionManifest>(URI.joinPath(location, 'package.json')),
 			this.readJson<Record<string, string>>(URI.joinPath(location, 'package.nls.json')),
 		]);
-		return manifest?.publisher && manifest.name ? this.localize(manifest, nls) : undefined;
+		delete manifest?.__metadata;
+		return manifest?.publisher && manifest.name ? this.localize(manifest as IExtensionManifest, nls) : undefined;
+	}
+
+	/** Adds the install's metadata to an extension's package.json (`__metadata`, upstream's updateManifestMetadata). */
+	private async writeManifestMetadata(location: URI, metadata: ManifestMetadata): Promise<void> {
+		const resource = URI.joinPath(location, 'package.json');
+		const manifest: IScannedExtensionManifest = JSON.parse((await this.fileService.readFile(resource)).value.toString());
+		manifest.__metadata = { ...manifest.__metadata, ...metadata };
+		await this.fileService.writeFile(resource, VSBuffer.fromString(JSON.stringify(manifest, null, '\t')));
 	}
 
 	private localize(manifest: IExtensionManifest, nls: Record<string, string> | undefined): IExtensionManifest {

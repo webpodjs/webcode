@@ -177,6 +177,10 @@ suite('WebCode pod extensions', () => {
 		assert.deepStrictEqual(stored.map((e: { identifier: { id: string }; version: string; relativeLocation: string }) => [e.identifier.id, e.version, e.relativeLocation]), [['pub.web', '1.1.0', 'pub.web-1.1.0-alpine-x64']]);
 		assert.strictEqual(stored[0].metadata.id, 'uuid-1');
 		assert.ok(stored[0].metadata.size > 0);
+		// The metadata in package.json too (the server leaves such a folder alone), not in the scanned manifest.
+		const packageJson = JSON.parse((await fileService.readFile(remote(ext + '/pub.web-1.1.0-alpine-x64/package.json'))).value.toString());
+		assert.strictEqual(((await pod.scanInstalled())[0].manifest as { __metadata?: unknown }).__metadata, undefined);
+		assert.deepStrictEqual(packageJson.__metadata, { installedTimestamp: stored[0].metadata.installedTimestamp, targetPlatform: 'alpine-x64', size: stored[0].metadata.size });
 		assert.deepStrictEqual((await scanner.scanExtensions()).map(e => [e.identifier.value, e.version, e.displayName]), [['Pub.web', '1.1.0', 'Web 1.1.0']]);
 
 		await pod.uninstall(first);
