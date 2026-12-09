@@ -1,0 +1,153 @@
+Taller rows to tap where the primary pointer is a finger (pointer: coarse, phones and tablets): rowHeight() in
+base/browser/browser.ts gives 10 px more than a row's height then, decided when the workbench loads. The rows of the
+explorer, open editors, search results, SCM, the tree views that extensions and the workbench contribute (TreeView) and
+quick input take it. Lists and trees are virtual with fixed row heights from their delegates, so CSS cannot change
+them; their rows' contents are centered (.monaco-tl-row is a centered flex box).
+
+diff --git a/src/vs/base/browser/browser.ts b/src/vs/base/browser/browser.ts
+index 643a599b89a0172b9734bb0c955eb50305d6baf7..e012bb93304ff77c33d01c67d17b2ecf2cdc6e93 100644
+--- a/src/vs/base/browser/browser.ts
++++ b/src/vs/base/browser/browser.ts
+@@ -140,6 +140,16 @@ export function isMobileStandalone(): boolean {
+ 	return isStandalone() && (isIOS || isAndroid);
+ }
+ 
++const coarsePointer = typeof mainWindow.matchMedia === 'function' && mainWindow.matchMedia('(pointer: coarse)').matches;
++
++/**
++ * The height of a list's or tree's row of the given height: taller where the primary pointer is a finger
++ * (pointer: coarse), to tap. Decided when the workbench loads.
++ */
++export function rowHeight(height: number): number {
++	return coarsePointer ? height + 10 : height;
++}
++
+ // Visible means that the feature is enabled, not necessarily being rendered
+ // e.g. visible is true even in fullscreen mode where the controls are hidden
+ // See docs at https://developer.mozilla.org/en-US/docs/Web/API/WindowControlsOverlay/visible
+diff --git a/src/vs/platform/quickinput/browser/quickInputList.ts b/src/vs/platform/quickinput/browser/quickInputList.ts
+index d1c22ea08495c0bf34988b528c8b81e6f91d3cab..51f9af5ac96e2db5077ba742a052e473125e293b 100644
+--- a/src/vs/platform/quickinput/browser/quickInputList.ts
++++ b/src/vs/platform/quickinput/browser/quickInputList.ts
+@@ -3,6 +3,7 @@
+  *  Licensed under the MIT License. See License.txt in the project root for license information.
+  *--------------------------------------------------------------------------------------------*/
+ 
++import { rowHeight } from '../../../base/browser/browser.js';
+ import * as cssJs from '../../../base/browser/cssValue.js';
+ import * as dom from '../../../base/browser/dom.js';
+ import { StandardKeyboardEvent } from '../../../base/browser/keyboardEvent.js';
+@@ -279,7 +280,7 @@ class QuickInputItemDelegate implements IListVirtualDelegate<IQuickPickElement>
+ 		if (element instanceof QuickPickSeparatorElement) {
+ 			return 30;
+ 		}
+-		return element.saneDetail ? 44 : 22;
++		return rowHeight(element.saneDetail ? 44 : 22);
+ 	}
+ 
+ 	getTemplateId(element: IQuickPickElement): string {
+diff --git a/src/vs/workbench/browser/parts/views/treeView.ts b/src/vs/workbench/browser/parts/views/treeView.ts
+index 647cfb246e4e11adef44d299f18d56a329e9d7f6..947c3e0c91eec3ae785f96582e2a33d7131943bc 100644
+--- a/src/vs/workbench/browser/parts/views/treeView.ts
++++ b/src/vs/workbench/browser/parts/views/treeView.ts
+@@ -3,6 +3,7 @@
+  *  Licensed under the MIT License. See License.txt in the project root for license information.
+  *--------------------------------------------------------------------------------------------*/
+ 
++import { rowHeight } from '../../../../base/browser/browser.js';
+ import { DataTransfers, IDragAndDropData } from '../../../../base/browser/dnd.js';
+ import * as DOM from '../../../../base/browser/dom.js';
+ import * as cssJs from '../../../../base/browser/cssValue.js';
+@@ -1242,7 +1243,7 @@ interface ITreeExplorerTemplateData {
+ }
+ 
+ class TreeRenderer extends Disposable implements ITreeRenderer<ITreeItem, FuzzyScore, ITreeExplorerTemplateData> {
+-	static readonly ITEM_HEIGHT = 22;
++	static readonly ITEM_HEIGHT = rowHeight(22);
+ 	static readonly TREE_TEMPLATE_ID = 'treeExplorer';
+ 
+ 	private readonly _onDidChangeCheckboxState: Emitter<readonly ITreeItem[]> = this._register(new Emitter<readonly ITreeItem[]>());
+diff --git a/src/vs/workbench/contrib/files/browser/views/explorerViewer.ts b/src/vs/workbench/contrib/files/browser/views/explorerViewer.ts
+index fd447fb1a1b594427e49754a248fc3a7f7065e39..67eab34108bf5b72e59f1593254555ef89d4e78b 100644
+--- a/src/vs/workbench/contrib/files/browser/views/explorerViewer.ts
++++ b/src/vs/workbench/contrib/files/browser/views/explorerViewer.ts
+@@ -3,6 +3,7 @@
+  *  Licensed under the MIT License. See License.txt in the project root for license information.
+  *--------------------------------------------------------------------------------------------*/
+ 
++import { rowHeight } from '../../../../../base/browser/browser.js';
+ import { IListAccessibilityProvider } from '../../../../../base/browser/ui/list/listWidget.js';
+ import * as DOM from '../../../../../base/browser/dom.js';
+ import * as glob from '../../../../../base/common/glob.js';
+@@ -74,7 +75,7 @@ import { asCssVariable } from '../../../../../platform/theme/common/colorUtils.j
+ 
+ export class ExplorerDelegate implements IListVirtualDelegate<ExplorerItem> {
+ 
+-	static readonly ITEM_HEIGHT = 22;
++	static readonly ITEM_HEIGHT = rowHeight(22);
+ 
+ 	getHeight(element: ExplorerItem): number {
+ 		return ExplorerDelegate.ITEM_HEIGHT;
+diff --git a/src/vs/workbench/contrib/files/browser/views/openEditorsView.ts b/src/vs/workbench/contrib/files/browser/views/openEditorsView.ts
+index 848334b51e85336a2276be417dd79dffeababd59..978b1a4aae15980ea90027de973498323bd91e09 100644
+--- a/src/vs/workbench/contrib/files/browser/views/openEditorsView.ts
++++ b/src/vs/workbench/contrib/files/browser/views/openEditorsView.ts
+@@ -3,6 +3,7 @@
+  *  Licensed under the MIT License. See License.txt in the project root for license information.
+  *--------------------------------------------------------------------------------------------*/
+ 
++import { rowHeight } from '../../../../../base/browser/browser.js';
+ import './media/openeditors.css';
+ import * as nls from '../../../../../nls.js';
+ import { RunOnceScheduler } from '../../../../../base/common/async.js';
+@@ -668,7 +669,7 @@ class OpenEditorActionRunner extends ActionRunner {
+ 
+ class OpenEditorsDelegate implements IListVirtualDelegate<OpenEditor | IEditorGroup> {
+ 
+-	public static readonly ITEM_HEIGHT = 22;
++	public static readonly ITEM_HEIGHT = rowHeight(22);
+ 
+ 	getHeight(_element: OpenEditor | IEditorGroup): number {
+ 		return OpenEditorsDelegate.ITEM_HEIGHT;
+diff --git a/src/vs/workbench/contrib/scm/browser/scmViewPane.ts b/src/vs/workbench/contrib/scm/browser/scmViewPane.ts
+index 7798d0078c0a633b5572b285bcadb146abea6b85..9caf052df54acc20047fd48d987baf01e407e9ca 100644
+--- a/src/vs/workbench/contrib/scm/browser/scmViewPane.ts
++++ b/src/vs/workbench/contrib/scm/browser/scmViewPane.ts
+@@ -3,6 +3,7 @@
+  *  Licensed under the MIT License. See License.txt in the project root for license information.
+  *--------------------------------------------------------------------------------------------*/
+ 
++import { rowHeight } from '../../../../base/browser/browser.js';
+ import './media/scm.css';
+ import { Event, Emitter } from '../../../../base/common/event.js';
+ import { basename, dirname } from '../../../../base/common/resources.js';
+@@ -822,7 +823,7 @@ class ListDelegate implements IListVirtualDelegate<TreeElement> {
+ 		} else if (isSCMRepositoryNotice(element)) {
+ 			return this.noticeRenderer.getHeight(element);
+ 		} else {
+-			return 22;
++			return rowHeight(22);
+ 		}
+ 	}
+ 
+diff --git a/src/vs/workbench/contrib/search/browser/searchResultsView.ts b/src/vs/workbench/contrib/search/browser/searchResultsView.ts
+index 89540f6e2b7353f39c8440df3a4536a0d67c6844..9978423531b5f16a47379b8711470f97e7eceea7 100644
+--- a/src/vs/workbench/contrib/search/browser/searchResultsView.ts
++++ b/src/vs/workbench/contrib/search/browser/searchResultsView.ts
+@@ -3,6 +3,7 @@
+  *  Licensed under the MIT License. See License.txt in the project root for license information.
+  *--------------------------------------------------------------------------------------------*/
+ 
++import { rowHeight } from '../../../../base/browser/browser.js';
+ import * as DOM from '../../../../base/browser/dom.js';
+ import { CountBadge } from '../../../../base/browser/ui/countBadge/countBadge.js';
+ import { IListVirtualDelegate } from '../../../../base/browser/ui/list/list.js';
+@@ -78,7 +79,7 @@ interface IMatchTemplate {
+ 
+ export class SearchDelegate implements IListVirtualDelegate<RenderableMatch> {
+ 
+-	public static ITEM_HEIGHT = 22;
++	public static ITEM_HEIGHT = rowHeight(22);
+ 
+ 	getHeight(element: RenderableMatch): number {
+ 		return SearchDelegate.ITEM_HEIGHT;
