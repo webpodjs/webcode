@@ -227,5 +227,5 @@ written by hand, from the report.
 | `vscjava.vscode-maven` | main | host | Node only |  |  |
 | `vscode-icons-team.vscode-icons` | browser, main | web | Browser entry point |  |  |
 | `vscodevim.vim` | browser, main | web | Browser entry point |  |  |
-| `Vue.volar` | browser, main | web | Browser entry point | The Vue TypeScript plugin runs in tsserver: needs the Node TypeScript server (to be checked); Did not activate on a .vue file in the batch test (to investigate) |  |
+| `Vue.volar` | browser, main | host | Its browser build only asks for another extension (TypeScript IntelliSense for Web) and waits for the answer; its Node build is the language server and the TypeScript plugin |  |  |
 <!-- compat:end -->
