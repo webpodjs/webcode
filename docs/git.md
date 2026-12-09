@@ -65,6 +65,10 @@ The extension answers git's prompts (a user name, a password, an SSH passphrase)
 - HTTPS remotes: see "Remotes" below.
 - SSH remotes: `ssh` is the guest's (`apk add openssh-client`); its prompts do not reach the extension (`SSH_ASKPASS` is a host path the guest does not have).
 - `git credential` helpers configured by the user run as git starts them (a node helper on the host, a shell one in the guest).
+- Sign-in sessions (GitHub's, from the device code flow) and extensions' secrets are kept in the app origin's IndexedDB
+  (`web/src/secrets.ts`, the workbench's `secretStorageProvider`), each value encrypted with a key of that origin's that
+  cannot be exported: they last over reloads and a restarted browser (VS Code for the Web without a provider keeps them
+  in memory only), until the site's data is cleared. The pods' code runs on the execution origin and cannot read them.
 
 ## Remotes
 
