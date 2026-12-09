@@ -16,7 +16,7 @@ Rules:
 | `webcode-pod-remote-services` | with a pod, registers the pod's file system for `vscode-remote` and the remote agent whose environment the page knows, in place of the server's |
 | `webcode-search-in-page` | the remote Node extension host does not register ripgrep search for `webpod+` authorities |
 | `webcode-terminal-backend` | the server's terminal backend is not registered when a backend for its authority exists |
-| `web-extension-host-first` | runs every extension that can run in the web worker extension host there, also when it is installed remotely; product.json's `extensionKind` may opt an extension out with `-web` ([extensions.md](extensions.md)) |
+| `web-extension-host-first` | runs every extension that can run in the web worker extension host there, also when it is installed remotely; product.json's `extensionKind` may opt an extension out with `-web`; the TypeScript extension and the extensions with TypeScript server plugins run in the remote one while one of those is enabled ([extensions.md](extensions.md)) |
 | `web-extension-host-remote-resources` | the web worker extension host gets the files of remotely installed extensions (and of the workspace) on its frame's own origin: a service worker of the frame asks the window, which reads them (fetch, XMLHttpRequest and `new Worker` of `vscode-remote` URIs work) |
 | `webview-image-proxy` | webviews load images of other sites through `/_img` on the frames' origin (COEP `require-corp` would block them; Safari has no `credentialless`) |
 | `lazy-remote-extension-host` | starts the pod's remote (Node) extension host only when one of its extensions is activated (`ExtensionHostStartup.LazyOnActivation`) |
