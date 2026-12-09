@@ -1,6 +1,7 @@
 // Extensions: the gallery (Open VSX through the app's own /_gallery proxy), the origin of the webview and web
 // worker extension host frames, and the default settings of the compatibility table (docs/extensions.md).
 import compatDefaults from "../../compat/configuration-defaults.json";
+import { nlsBaseUrl } from "./languages";
 
 /**
  * The frames' base URL, with {{uuid}} for the name of each frame and {{quality}}/{{commit}} for the workbench's:
@@ -27,7 +28,7 @@ export function extensionOptions(): ExtensionOptions {
 				resourceUrlTemplate: gallery + "/vscode/unpkg/{publisher}/{name}/{version}/{path}",
 				extensionUrlTemplate: gallery + "/vscode/gallery/{publisher}/{name}/latest",
 				controlUrl: "",
-				nlsBaseUrl: "",
+				nlsBaseUrl: nlsBaseUrl(new URL(__WEBCODE_VSCODE_PATH__, document.baseURI).href),
 			},
 			webEndpointUrlTemplate: FRAMES,
 		},

@@ -1,0 +1,33 @@
+{
+  "$comment": "The display languages of the web workbench (docs/languages.md): Microsoft's language packs on Open VSX, from which the build makes the workbench's messages. Update their version with VS Code's (docs/patches.md).",
+  "languagePacks": [
+    {
+      "locale": "zh-cn",
+      "label": "中文(简体)",
+      "extension": "MS-CEINTL.vscode-language-pack-zh-hans",
+      "version": "1.148.0",
+      "sha256": "0db7bb48db19a3f2925d09071d69be612f9f395b6e06b61b69015fbfe11fc679"
+    },
+    {
+      "locale": "zh-tw",
+      "label": "中文(繁體)",
+      "extension": "MS-CEINTL.vscode-language-pack-zh-hant",
+      "version": "1.148.0",
+      "sha256": "320a2700cc51c64309afe6830a58fd9deddd1b226712cc3fb21c69f1c77c2a9e"
+    },
+    {
+      "locale": "ja",
+      "label": "日本語",
+      "extension": "MS-CEINTL.vscode-language-pack-ja",
+      "version": "1.148.0",
+      "sha256": "3c97d526f05690d34be7cfeeff6b43195eb189147e639ea308fb7c82b1973596"
+    },
+    {
+      "locale": "ko",
+      "label": "한국어",
+      "extension": "MS-CEINTL.vscode-language-pack-ko",
+      "version": "1.148.0",
+      "sha256": "252e5ccbd93dd330058fa3c682e5aedb031ebef00daff7e47b9094c23c2a246d"
+    }
+  ]
+}

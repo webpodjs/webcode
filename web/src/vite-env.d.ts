@@ -3,6 +3,9 @@
 /** Where the workbench is, relative to the page: vscode/<commit>/ in a build (vite.config.ts), else vscode/. */
 declare const __WEBCODE_VSCODE_PATH__: string;
 
+/** The display languages of the build (vite.config.ts, languages.ts). */
+declare const __WEBCODE_LANGUAGES__: { locale: string; label: string; extensionId: string }[];
+
 interface ImportMetaEnv {
 	/** The webview and extension host frames' base URL (src/extensions.ts). */
 	readonly VITE_WEBCODE_FRAMES?: string;

@@ -122,4 +122,4 @@ node scripts/vscode.mjs rebase 1.150.0   # resolve conflicts, then: node scripts
 node scripts/vscode.mjs apply && node scripts/build.mjs
 ```
 
-`rebase` updates `upstream.json` and `patches/`. Check the overlay files against the new release's APIs, and the prerequisites (`.nvmrc`, `packageManager`).
+`rebase` updates `upstream.json` and `patches/`. Check the overlay files against the new release's APIs, and the prerequisites (`.nvmrc`, `packageManager`). Move the language packs of `compat/languages.json` to the release's version too, once Open VSX has it (their `version` and `sha256`; a pack a minor version behind works, its new messages in English: [languages.md](languages.md)).

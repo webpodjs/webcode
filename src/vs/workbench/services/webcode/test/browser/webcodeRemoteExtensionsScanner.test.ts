@@ -150,6 +150,22 @@ suite('WebCode pod extensions', () => {
 		assert.throws(() => readZip(new Uint8Array(30)), /Not a zip/);
 	});
 
+	test('a language pack: the server\'s languagepacks.json lists its translations, until it is uninstalled', async () => {
+		const { pod, fileService } = setup(undefined);
+		const pack = await pod.install(await zip({
+			'extension/package.json': JSON.stringify({ publisher: 'MS-CEINTL', name: 'vscode-language-pack-ja', version: '1.148.0', engines: { vscode: '*' }, contributes: { localizations: [{ languageId: 'ja', languageName: 'Japanese', localizedLanguageName: '日本語', translations: [{ id: 'vscode', path: './translations/main.i18n.json' }, { id: 'vscode.git', path: './translations/extensions/vscode.git.i18n.json' }] }] } }),
+			'extension/translations/main.i18n.json': '{}',
+		}), { id: 'uuid-ja', targetPlatform: 'universal' as never });
+		const packs = JSON.parse((await fileService.readFile(remote('/root/.webcode/data/languagepacks.json'))).value.toString());
+		assert.deepStrictEqual(Object.keys(packs), ['ja']);
+		assert.strictEqual(packs.ja.label, '日本語');
+		assert.deepStrictEqual(packs.ja.extensions, [{ extensionIdentifier: { id: 'ms-ceintl.vscode-language-pack-ja' }, version: '1.148.0' }]);
+		assert.deepStrictEqual(packs.ja.translations, { vscode: ext + '/ms-ceintl.vscode-language-pack-ja-1.148.0/translations/main.i18n.json', 'vscode.git': ext + '/ms-ceintl.vscode-language-pack-ja-1.148.0/translations/extensions/vscode.git.i18n.json' });
+		assert.match(packs.ja.hash, /^[0-9a-f]{32}$/);
+		await pod.uninstall(pack);
+		assert.deepStrictEqual(JSON.parse((await fileService.readFile(remote('/root/.webcode/data/languagepacks.json'))).value.toString()), {});
+	});
+
 	test('install writes the server\'s format, replaces another version, uninstall removes it', async () => {
 		const { pod, scanner, fileService, modes, spawns } = setup(undefined);
 		const vsix = (version: string) => zip({

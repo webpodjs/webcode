@@ -28,3 +28,4 @@ Rules:
 | `debuggers-before-extension-host` | the debuggers that extensions contribute are available (F5, Start Debugging) before their extension host has registered its debug adapters: the remote one starts on demand |
 | `side-bar-replaces-editor` | the side bar can take the editor area's place when it shows (`setSideBarReplacesEditor`), for WebCode's narrow layout on a phone ([phone.md](phone.md)) |
 | `touch-row-height` | taller rows in the explorer, open editors, search, SCM, tree views and quick input where the primary pointer is a finger |
+| `webcode-language-packs` | the web workbench does not register upstream's language packs service (the gallery's language packs): WebCode's, with the build's display languages, takes its place ([languages.md](languages.md)) |

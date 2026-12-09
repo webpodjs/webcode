@@ -11,6 +11,7 @@ import { SERVER_APP_ROOT, contributeBootOptions, createWebSocketFactory, termina
 import { authOptions } from "./auth";
 import { browserCommands, setUpBrowserIntegration } from "./browser";
 import { extensionOptions } from "./extensions";
+import { LANGUAGES, loadMessages } from "./languages";
 import { serverTreeFiles } from "./serverFiles";
 import { contributeToolsBootOptions } from "./tools";
 import { contributeNetworkBootOptions } from "./network";
@@ -78,7 +79,7 @@ async function main(): Promise<void> {
 	(globalThis as { _VSCODE_FILE_ROOT?: string })._VSCODE_FILE_ROOT = VSCODE + "out/";
 	if (!sources) {
 		loadCss(VSCODE + "out/vs/workbench/workbench.web.main.internal.css");
-		await import(/* @vite-ignore */ VSCODE + "out/nls.messages.js");
+		await loadMessages(VSCODE);
 	}
 	const workbench: WorkbenchModule = await import(/* @vite-ignore */ VSCODE + "out/vs/workbench/workbench.web.main.internal.js");
 
@@ -102,6 +103,8 @@ async function main(): Promise<void> {
 		...authOptions(workbench),
 		webviewEndpoint: extensions.webviewEndpoint,
 		webcodeExtensions: extensions.webcodeExtensions,
+		// Read by the workbench's language services (src/vs/workbench/services/webcode/browser/webcodeLanguages.ts).
+		webcodeLanguages: { languages: LANGUAGES },
 		remoteAuthority,
 		webSocketFactory,
 		remoteResourceProvider: remoteAuthority ? await remoteResourceProvider : undefined,

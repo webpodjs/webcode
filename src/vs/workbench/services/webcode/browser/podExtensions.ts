@@ -7,6 +7,7 @@ import { VSBuffer } from '../../../../base/common/buffer.js';
 import { parse } from '../../../../base/common/json.js';
 import { Schemas } from '../../../../base/common/network.js';
 import { posix } from '../../../../base/common/path.js';
+import { Language } from '../../../../base/common/platform.js';
 import { Mutable } from '../../../../base/common/types.js';
 import { URI } from '../../../../base/common/uri.js';
 import { generateUuid } from '../../../../base/common/uuid.js';
@@ -71,6 +72,8 @@ export class PodExtensions {
 	readonly folder: URI;
 	/** Its `extensions.json`: the server's default profile's extensions. */
 	readonly profile: URI;
+	/** The server's `languagepacks.json` (in its user data folder, `<server data folder>/data`). */
+	private readonly languagePacks: URI;
 
 	private readonly profileScanner: PodExtensionsProfileScanner;
 	private builtin: Promise<IPodExtension[]> | undefined;
@@ -84,6 +87,8 @@ export class PodExtensions {
 		userDataProfilesService: IUserDataProfilesService,
 		uriIdentityService: IUriIdentityService,
 		private readonly logService: ILogService,
+		/** The built-in extensions' translations of the display language (`<nlsBaseUrl>/<commit>/<version>/<language>`), when not English. */
+		private readonly nlsUrl?: URI,
 	) {
 		this.authority = webPodAuthority(options.podId);
 		this.pod = options.pod;
@@ -91,6 +96,7 @@ export class PodExtensions {
 		const userHome = settings.userHome ?? WEBCODE_REMOTE_ENVIRONMENT_DEFAULTS.userHome;
 		const dataDir = settings.serverDataDir ?? posix.join(userHome, WEBCODE_REMOTE_ENVIRONMENT_DEFAULTS.serverDataFolderName);
 		this.folder = this.remote(posix.join(dataDir, 'extensions'));
+		this.languagePacks = this.remote(posix.join(dataDir, 'data', 'languagepacks.json'));
 		this.profile = URI.joinPath(this.folder, 'extensions.json');
 		this.profileScanner = new PodExtensionsProfileScanner(this.folder, fileService, userDataProfilesService, uriIdentityService, logService);
 	}
@@ -125,13 +131,24 @@ export class PodExtensions {
 		if (this.commit && manifest.commit !== this.commit) {
 			throw new Error(`${url} is for commit ${manifest.commit}, the workbench is ${this.commit}`);
 		}
-		return manifest.extensions.map(({ path, packageJSON, packageNLS }) => {
-			const extensionManifest: Mutable<IExtensionManifest> = this.localize({ ...packageJSON }, packageNLS);
+		return Promise.all(manifest.extensions.map(async ({ path, packageJSON, packageNLS }) => {
+			const translated = this.nlsUrl && await this.fetchJson<Record<string, string>>(URI.joinPath(this.nlsUrl, getGalleryExtensionId(packageJSON.publisher, packageJSON.name), 'package'));
+			const extensionManifest: Mutable<IExtensionManifest> = this.localize({ ...packageJSON }, translated || packageNLS, translated ? packageNLS : undefined);
 			// The server's files are in its host processes' read-only tree, which the page cannot read: such an
 			// extension never runs in the web worker extension host (the web build brings its own web extensions).
 			delete extensionManifest.browser;
 			return { type: ExtensionType.System, manifest: extensionManifest, location: this.remote(posix.join(manifest.appRoot, path)), metadata: undefined };
-		});
+		}));
+	}
+
+	/** A JSON file of the app (a built-in extension's translations, languages.ts), or undefined. */
+	private async fetchJson<T>(url: URI): Promise<T | undefined> {
+		try {
+			const response = await fetch(url.toString(true));
+			return response.ok ? await response.json() : undefined;
+		} catch {
+			return undefined;
+		}
 	}
 
 	/** The installed extensions (the extensions folder's `extensions.json`, less the obsolete ones). */
@@ -225,13 +242,17 @@ export class PodExtensions {
 			throw e;
 		}
 
-		const localized = this.localize(manifest, await this.readJson<Record<string, string>>(URI.joinPath(location, 'package.nls.json')));
+		const [english, translated] = await Promise.all([this.readJson<Record<string, string>>(URI.joinPath(location, 'package.nls.json')), this.readTranslations(location)]);
+		const localized = this.localize(manifest, translated ?? english, translated ? english : undefined);
 		const extension: IPodExtension = { type: ExtensionType.User, manifest: localized, location, metadata };
 		const replaced = (await this.profileScanner.scanProfileExtensions(this.profile).catch(() => []))
 			.filter(e => areSameExtensions(e.identifier, { id }) && !this.isSameFolder(e.location, location));
 		await this.profileScanner.addExtensionsToProfile([[toExtension(extension), metadata]], this.profile);
 		for (const old of replaced) {
 			await this.deleteFolder(old.location);
+		}
+		if (manifest.contributes?.localizations?.length) {
+			await this.writeLanguagePacks();
 		}
 		return extension;
 	}
@@ -240,6 +261,34 @@ export class PodExtensions {
 	async uninstall(extension: IPodExtension): Promise<void> {
 		await this.profileScanner.removeExtensionsFromProfile([{ id: getGalleryExtensionId(extension.manifest.publisher, extension.manifest.name) }], this.profile);
 		await this.deleteFolder(extension.location);
+		if (extension.manifest.contributes?.localizations?.length) {
+			await this.writeLanguagePacks();
+		}
+	}
+
+	/**
+	 * The server's `languagepacks.json` from the installed language packs, as its own language pack service writes it
+	 * when it installs one (`LanguagePacksCache`): the server and its Node extension host translate with it (the
+	 * language of the remote extension host's start). The page installs the pod's extensions, so the server's
+	 * service never sees them.
+	 */
+	private async writeLanguagePacks(): Promise<void> {
+		const packs: Record<string, { hash: string; extensions: { extensionIdentifier: { id: string }; version: string }[]; translations: Record<string, string>; label?: string }> = {};
+		for (const e of await this.scanInstalled()) {
+			for (const l of e.manifest.contributes?.localizations ?? []) {
+				const pack = packs[l.languageId] ??= { hash: '', extensions: [], translations: {}, label: l.localizedLanguageName ?? l.languageName };
+				pack.extensions.push({ extensionIdentifier: { id: getGalleryExtensionId(e.manifest.publisher, e.manifest.name) }, version: e.manifest.version });
+				for (const t of l.translations) {
+					pack.translations[t.id] = posix.join(e.location.path, t.path);
+				}
+			}
+		}
+		for (const pack of Object.values(packs)) {
+			// Its translated messages' cache key (the server's clp/<hash>.<language>): what changes with the packs' versions.
+			const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(pack.extensions.map(e => e.extensionIdentifier.id + '@' + e.version).join(',')));
+			pack.hash = [...new Uint8Array(digest)].slice(0, 16).map(b => b.toString(16).padStart(2, '0')).join('');
+		}
+		await this.fileService.writeFile(this.languagePacks, VSBuffer.fromString(JSON.stringify(packs)));
 	}
 
 	async updateMetadata(extension: IPodExtension, metadata: Metadata): Promise<IPodExtension> {
@@ -260,12 +309,30 @@ export class PodExtensions {
 	}
 
 	private async readManifest(location: URI): Promise<IExtensionManifest | undefined> {
-		const [manifest, nls] = await Promise.all([
+		const [manifest, english, translated] = await Promise.all([
 			this.readJson<IScannedExtensionManifest>(URI.joinPath(location, 'package.json')),
 			this.readJson<Record<string, string>>(URI.joinPath(location, 'package.nls.json')),
+			this.readTranslations(location),
 		]);
 		delete manifest?.__metadata;
-		return manifest?.publisher && manifest.name ? this.localize(manifest as IExtensionManifest, nls) : undefined;
+		return manifest?.publisher && manifest.name ? this.localize(manifest as IExtensionManifest, translated ?? english, translated ? english : undefined) : undefined;
+	}
+
+	/**
+	 * An extension's own translations of its manifest to the display language, as upstream's scanner finds them:
+	 * `package.nls.<language>.json`, then without the language's last part (zh-cn, zh); none in English.
+	 */
+	private async readTranslations(location: URI): Promise<Record<string, string> | undefined> {
+		if (Language.isDefaultVariant()) {
+			return undefined;
+		}
+		for (let locale = Language.value(); locale; locale = locale.includes('-') ? locale.slice(0, locale.lastIndexOf('-')) : '') {
+			const translations = await this.readJson<Record<string, string>>(URI.joinPath(location, `package.nls.${locale}.json`));
+			if (translations) {
+				return translations;
+			}
+		}
+		return undefined;
 	}
 
 	/** Adds the install's metadata to an extension's package.json (`__metadata`, upstream's updateManifestMetadata). */
@@ -276,8 +343,8 @@ export class PodExtensions {
 		await this.fileService.writeFile(resource, VSBuffer.fromString(JSON.stringify(manifest, null, '\t')));
 	}
 
-	private localize(manifest: IExtensionManifest, nls: Record<string, string> | undefined): IExtensionManifest {
-		return nls ? localizeManifest(this.logService, manifest, nls) : manifest;
+	private localize(manifest: IExtensionManifest, nls: Record<string, string> | undefined, fallback?: Record<string, string>): IExtensionManifest {
+		return nls ? localizeManifest(this.logService, manifest, nls, fallback) : manifest;
 	}
 
 	private async readJson<T>(resource: URI): Promise<T | undefined> {
@@ -373,7 +440,10 @@ export class PodExtensionsService extends Disposable implements IPodExtensionsSe
 		const options = getWebCodeOptions(environmentService.options);
 		if (options) {
 			const extensionsOptions = (environmentService.options as { webcodeExtensions?: IWebCodeExtensionsOptions } | undefined)?.webcodeExtensions;
-			const extensions = this.extensions = new PodExtensions(options, extensionsOptions, productService.commit, fileService, userDataProfilesService, uriIdentityService, logService);
+			// As upstream's built-in extensions scanner: the translations of the display language, at nlsBaseUrl.
+			const nlsBaseUrl = productService.extensionsGallery?.nlsBaseUrl;
+			const nlsUrl = nlsBaseUrl && productService.commit && !Language.isDefaultVariant() ? URI.joinPath(URI.parse(nlsBaseUrl), productService.commit, productService.version, Language.value()) : undefined;
+			const extensions = this.extensions = new PodExtensions(options, extensionsOptions, productService.commit, fileService, userDataProfilesService, uriIdentityService, logService, nlsUrl);
 			this._register({ dispose: () => extensions.dispose() });
 		}
 	}

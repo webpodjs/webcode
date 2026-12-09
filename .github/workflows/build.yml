@@ -81,6 +81,9 @@ jobs:
       - name: Page typecheck
         run: npm run typecheck --prefix web
 
+      - name: Page tests
+        run: npm test --prefix web
+
       - name: Server package and page
         run: |
           set -o pipefail
