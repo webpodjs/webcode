@@ -81,6 +81,17 @@ vm.destroy();
 - **A project of files** (`project: { files, name }`, `files=1` in the URL): the SDK gives the files once connected, before the embed starts (Start waits for them). The page writes them into `/workspace/<name>` before the workbench reads the folder, unless the folder has files already (an earlier visit's, with the user's changes). Its pod is named after a hash of the name and the files: other files, another pod. Up to 10,000 files, 64 MB.
 - **`open(project)`** opens the project in WebCode in a tab of its own, the user's own WebCode, which the site has no hold on afterwards. A repository or a template goes by URL. Files go through the handoff page, `/embed/handoff.html`: WebCode's page cuts itself off from its opener (`Cross-Origin-Opener-Policy`), the handoff page does not; it tells its opener it is ready, takes the files it posts, keeps them in the app origin's IndexedDB and becomes WebCode's page with `?import=<id>` (`web/src/handoff.ts`, `handoffStore.ts`), which writes them into a new folder of the user's pod, `/workspace/<name>-<4 hex digits>`, recorded as not trusted as a project a link makes ([workspace-trust.md](workspace-trust.md)). Call `open()` on a click (browsers open tabs on a user's gesture), from a page without `Cross-Origin-Opener-Policy: same-origin`: that header cuts the page off from the tab it opens too. An embed of files does the same for its own Open in WebCode.
 
+## An example
+
+[examples/embed/index.html](examples/embed/index.html) is a site's page with WebCode in it: a project of files embedded with the SDK, and buttons that drive it (a command run in the pod, a file written and opened, the editor's problems, the project's server and its preview, Open in WebCode). Serve it from any origin, as a site would:
+
+```sh
+node docs/examples/embed/serve.mjs              # http://localhost:8090/, for Chromium
+node docs/examples/embed/serve.mjs --isolated   # with COOP and COEP: Firefox and Safari too, but not open()
+```
+
+It embeds `https://webpod.top`'s WebCode; `?webcode=<origin>` another one's, as `http://localhost:8090/?webcode=https://staging.webpod.top`. A local WebCode (`vite preview`) frames its execution origin in its own origins' pages only: there, put the page into `dist/web` and open it on the server's other name, as `test/e2e/embed-sdk.mjs` does.
+
 ## Security
 
 Any site can frame `/embed/` and drive it with the SDK. What keeps the user's own WebCode, and other sites' embeds, out of its reach:

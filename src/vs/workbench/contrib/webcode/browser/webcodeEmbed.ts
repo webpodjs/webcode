@@ -81,4 +81,5 @@ class WebCodeEmbedContribution extends Disposable implements IWorkbenchContribut
 	}
 }
 
-registerWorkbenchContribution2(WebCodeEmbedContribution.ID, WebCodeEmbedContribution, WorkbenchPhase.AfterRestored);
+// Before the workbench is restored (its editors, once the pod's server is up): the SDK's calls come once the pod is.
+registerWorkbenchContribution2(WebCodeEmbedContribution.ID, WebCodeEmbedContribution, WorkbenchPhase.BlockRestore);
