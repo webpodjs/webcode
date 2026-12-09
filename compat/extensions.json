@@ -44,6 +44,7 @@
       "checkedVersion": "2026.10.0",
       "status": "tested",
       "replacements": [
+        "detachhead.basedpyright for language features",
         "astral-sh.ty or a WebAssembly build of ty for type checking",
         "charliermarsh.ruff with a WebAssembly ruff"
       ],
