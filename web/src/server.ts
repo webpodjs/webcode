@@ -203,9 +203,12 @@ apk() {
 }
 `;
 
-/** The terminals' environment: ENV, when the pod does not keep its system's changes. */
-export function terminalEnv(): Record<string, string> | undefined {
-	return keepSystemChanges() ? undefined : { ENV: SHELL_ENV_FILE };
+/**
+ * The terminals' environment. Corepack downloads the package manager a project names (pnpm, yarn) without asking: its
+ * prompt would wait for a key in Install's terminal, which looks stuck. ENV: when the pod does not keep its system's changes.
+ */
+export function terminalEnv(): Record<string, string> {
+	return { COREPACK_ENABLE_DOWNLOAD_PROMPT: "0", ...(keepSystemChanges() ? {} : { ENV: SHELL_ENV_FILE }) };
 }
 
 /** Writes the terminals' shell startup file (in the pod's home: the guest's, once it is up). */
