@@ -82,12 +82,19 @@ suite('WebCode pod extensions', () => {
 		globalThis.fetch = (async () => builtin ? new Response(JSON.stringify(builtin)) : new Response('', { status: 404 })) as typeof fetch;
 		const uriIdentityService = disposables.add(new UriIdentityService(fileService));
 		const modes = new Map<string, number | undefined>();
-		const fakePod = { fs: { writeFile: async (path: string, data: Uint8Array, opts?: { mode?: number }) => { modes.set(path, opts?.mode); await fileService.writeFile(remote(path), VSBuffer.wrap(data)); }, rm: (path: string) => fileService.del(remote(path)) } };
+		// Its node runs in the guest (no host processes in this folder).
+		const spawns: { cwd?: string; killed: boolean }[] = [];
+		const spawn = (_command: string, _args: string[], options?: { cwd?: string }) => {
+			const s = { cwd: options?.cwd, killed: false };
+			spawns.push(s);
+			return { runner: 'guest', kill: async () => { s.killed = true; } };
+		};
+		const fakePod = { fs: { writeFile: async (path: string, data: Uint8Array, opts?: { mode?: number }) => { modes.set(path, opts?.mode); await fileService.writeFile(remote(path), VSBuffer.wrap(data)); }, rm: (path: string) => fileService.del(remote(path)) }, spawn };
 		const pod = new PodExtensions({ pod: Promise.resolve(fakePod as never), podId: 'p1', workspaceRoot: '/workspace' }, { builtinExtensionsUrl: 'https://app.example/webcode-server/builtin-extensions.json' }, commit, fileService, { defaultProfile: { extensionsResource: URI.parse('vscode-userdata:/User/extensions.json') } } as never, uriIdentityService, logService);
 		disposables.add({ dispose: () => pod.dispose() });
 		const scanner = new WebCodeRemoteExtensionsScannerService({ _serviceBrand: undefined, extensions: pod }, undefined as never, undefined as never, undefined as never, undefined as never, undefined as never, undefined as never, logService);
 		const write = (path: string, value: unknown) => fileService.writeFile(remote(path), VSBuffer.fromString(typeof value === 'string' ? value : JSON.stringify(value)));
-		return { pod, scanner, write, fileService, modes };
+		return { pod, scanner, write, fileService, modes, spawns };
 	}
 
 	test('lists the server\'s built-in extensions and the installed ones, localized; no browser entry for built-ins', async () => {
@@ -144,7 +151,7 @@ suite('WebCode pod extensions', () => {
 	});
 
 	test('install writes the server\'s format, replaces another version, uninstall removes it', async () => {
-		const { pod, scanner, fileService, modes } = setup(undefined);
+		const { pod, scanner, fileService, modes, spawns } = setup(undefined);
 		const vsix = (version: string) => zip({
 			'extension/package.json': JSON.stringify({ publisher: 'Pub', name: 'web', version, engines: { vscode: '*' }, browser: './web.js', displayName: '%n%' }),
 			'extension/package.nls.json': JSON.stringify({ n: 'Web ' + version }),
@@ -158,8 +165,9 @@ suite('WebCode pod extensions', () => {
 		assert.strictEqual(first.manifest.displayName, 'Web 1.1.0');
 		assert.ok(await fileService.exists(remote(ext + '/pub.web-1.1.0-alpine-x64/web.js')));
 		assert.ok(await fileService.exists(remote(ext + '/pub.web-1.1.0-alpine-x64/bin/server')));
-		// Without a host process to unpack (this fake pod), the page unpacks: executables keep their mode (written
-		// through the pod), other files go through the file service; the archive itself was written first.
+		// node would unpack in the guest (this fake pod): stopped, and the page unpacks: executables keep their mode
+		// (written through the pod), other files go through the file service; the archive itself was written first.
+		assert.deepStrictEqual(spawns, [{ cwd: ext, killed: true }, { cwd: ext, killed: true }]);
 		const written = [...modes].filter(([p]) => !p.endsWith('.vsix'));
 		assert.deepStrictEqual(written.map(([, mode]) => mode), [0o755, 0o755]);
 		assert.ok(written.every(([p]) => p.endsWith('/bin/server')));

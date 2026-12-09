@@ -270,7 +270,13 @@ export class PodExtensions {
 		const archive = dir + '.vsix';
 		await pod.fs.writeFile(archive, vsix);
 		try {
-			const p = pod.spawn('node', ['-e', UNPACK_SCRIPT, archive, dir], { cwd: '/' });
+			// In the extensions folder: node runs on the host in the folders host processes share (the workspace, the
+			// home folder), elsewhere in the guest, emulated, slower than the page.
+			const p = pod.spawn('node', ['-e', UNPACK_SCRIPT, archive, dir], { cwd: posix.dirname(dir) });
+			if (p.runner !== 'host') {
+				await p.kill().catch(() => undefined);
+				throw new Error(`node would run in the ${p.runner ?? 'guest'}, not on the host`);
+			}
 			const [out, err, status] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exit]);
 			if (status.code !== 0) {
 				throw new Error(`unpacking exited with ${status.code ?? status.signal}: ${err.trim().slice(0, 500)}`);
