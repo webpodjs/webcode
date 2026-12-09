@@ -219,12 +219,27 @@ async function checkPhone(type) {
       return { window: innerWidth, sidebar: width("sidebar"), editor: width("editor") };
     });
     await waitFor(page, "the narrow layout, the editor area alone", () => !!document.querySelector(".monaco-workbench.webcode-narrow.nosidebar .part.editor"), TIMEOUT);
+    // The start page opens once the window is restored (a new pod): an editor that opens gives it the side bar's place, so
+    // the Explorer is opened after it.
+    await waitFor(page, "the start page", () => !!document.querySelector(".webcode-welcome"), 30000).catch(() => {});
     const start = await widths();
     await page.locator(".activitybar .codicon-explorer-view-icon").first().tap();
     await waitFor(page, "the side bar in the editor area's place", () => !!document.querySelector(".monaco-workbench.webcode-narrow.nomaineditorarea .part.sidebar"), 30000);
     const explorer = await widths();
     if (explorer.editor !== 0 || explorer.sidebar < explorer.window / 2) throw new Error("the side bar is not in the editor area's place: " + JSON.stringify(explorer));
-    await page.locator(".explorer-folders-view .monaco-list-row", { hasText: "phone.txt" }).first().tap({ timeout: 60000 });
+    // The explorer lays itself out again once the side bar has the editor area's place: the row is tapped once a finger
+    // on its middle would land on it, not on the section's header above it while the list is still moving.
+    const hit = () => {
+      const row = [...document.querySelectorAll(".explorer-folders-view .monaco-list-row")].find((r) => r.textContent.trim() === "phone.txt");
+      if (!row) return "no row";
+      const box = row.getBoundingClientRect();
+      const at = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return at && row.contains(at) ? "" : "covered by " + (at ? at.tagName.toLowerCase() + "." + [...at.classList].join(".") : "nothing");
+    };
+    let covered = "";
+    for (const deadline = Date.now() + 30000; (covered = await page.evaluate(hit)) && Date.now() < deadline; ) await sleep(200);
+    if (covered) throw new Error("phone.txt in the explorer cannot be tapped: " + covered);
+    await page.locator(".explorer-folders-view .monaco-list-row", { hasText: "phone.txt" }).first().tap({ timeout: 30000 });
     await waitFor(page, "the editor area back", () => !!document.querySelector(".monaco-workbench.webcode-narrow.nosidebar:not(.nomaineditorarea) .part.editor .monaco-editor"), 30000);
     return { start, explorer, file: await widths() };
   } finally {
