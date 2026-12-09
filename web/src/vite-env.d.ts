@@ -4,6 +4,7 @@
 declare const __WEBCODE_VSCODE_PATH__: string;
 
 /** The display languages of the build (vite.config.ts, languages.ts). */
+declare const __WEBCODE_EXEC_SAME_SITE__: boolean;
 declare const __WEBCODE_LANGUAGES__: { locale: string; label: string; extensionId: string }[];
 
 interface ImportMetaEnv {
