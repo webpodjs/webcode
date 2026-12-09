@@ -53,7 +53,11 @@ class WebCodeWelcomeInput extends EditorInput {
 	override matches(other: EditorInput | IUntypedEditorInput): boolean { return super.matches(other) || other instanceof WebCodeWelcomeInput; }
 }
 
-/** The page loaded again with these parameters, the pod's kept: how WebCode opens a project from its URL. */
+/**
+ * The page loaded again with these parameters, the pod's kept: how WebCode opens a project from its URL. In place of this
+ * page (replace): iOS's Safari keeps a page it leaves in its back-forward cache, frozen with its pod open, and the next
+ * page of the same pod could not open it.
+ */
 function reloadWith(params: Record<string, string>): void {
 	const url = new URL(mainWindow.location.href);
 	for (const key of ['folder', 'workspace', 'ew', 'repo', 'ref', 'template', 'name']) {
@@ -62,7 +66,7 @@ function reloadWith(params: Record<string, string>): void {
 	for (const [key, value] of Object.entries(params)) {
 		url.searchParams.set(key, value);
 	}
-	mainWindow.location.assign(url.href);
+	mainWindow.location.replace(url.href);
 }
 
 /** Roughly a repository's address (host, owner, name), where the page does not say (its `webcode.parseRepository`). */
