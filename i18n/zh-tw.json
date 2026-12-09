@@ -29,6 +29,7 @@
 		"webcode.welcome.newFolderPrompt": "新資料夾的名稱（在 /workspace 中）",
 		"webcode.welcome.newFolderInvalid": "可以使用字母、數字、「.」、「_」和「-」。",
 		"webcode.welcome.showOnStartupSetting": "視窗開啟時沒有透過網址開啟專案（?folder=、?repo=、?template=）且沒有編輯器時，顯示 WebCode 的起始頁。",
-		"webcode.welcome.command": "WebCode: 起始頁"
+		"webcode.welcome.command": "WebCode: 起始頁",
+		"webcode.welcome.sameSite": "此 pod 執行在 WebCode 自己網站上的執行來源裡：其中執行的程式碼（npm 套件、延伸模組）與 WebCode 同站，儲存空間和 cookie 的隔離因此變弱；它可以為 {0} 設定 cookie。WebCode 本身不使用 cookie。"
 	}
 }

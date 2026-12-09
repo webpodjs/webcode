@@ -194,6 +194,10 @@ class WebCodeWelcomePage extends EditorPane {
 			append(p, $('strong', undefined, title));
 			append(p, $('span', undefined, ' ' + text));
 		}
+		// The page started the pod in WebCode's own site's execution origin (the page sets it, from its setting).
+		if ((mainWindow as { webcodeExecSameSite?: unknown }).webcodeExecSameSite === true) {
+			append(about, $('p.warning', undefined, localize('webcode.welcome.sameSite', "This pod runs in an execution origin on WebCode's own site: the code that runs in it (npm packages, extensions) is on the same site as WebCode, so storage and cookies are less isolated from it; it can set cookies for {0}. WebCode itself uses no cookies.", host)));
+		}
 
 		// Show on startup.
 		const show = append(page, $('label.startup'));
