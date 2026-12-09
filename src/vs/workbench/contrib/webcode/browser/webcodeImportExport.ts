@@ -4,7 +4,8 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { triggerDownload } from '../../../../base/browser/dom.js';
-import { CancellationError } from '../../../../base/common/errors.js';
+import { CancellationTokenSource } from '../../../../base/common/cancellation.js';
+import { CancellationError, isCancellationError } from '../../../../base/common/errors.js';
 import { Schemas } from '../../../../base/common/network.js';
 import { posix } from '../../../../base/common/path.js';
 import { URI } from '../../../../base/common/uri.js';
@@ -13,13 +14,15 @@ import { Action2, MenuId, registerAction2 } from '../../../../platform/actions/c
 import { ContextKeyExpr } from '../../../../platform/contextkey/common/contextkey.js';
 import { IFileService } from '../../../../platform/files/common/files.js';
 import { ServicesAccessor } from '../../../../platform/instantiation/common/instantiation.js';
+import { ILogService } from '../../../../platform/log/common/log.js';
 import { INotificationService } from '../../../../platform/notification/common/notification.js';
 import { IProgressService, ProgressLocation } from '../../../../platform/progress/common/progress.js';
 import { IWorkspaceContextService } from '../../../../platform/workspace/common/workspace.js';
 import { HasWebFileSystemAccess, RemoteNameContext, ResourceContextKey } from '../../../common/contextkeys.js';
 import { ExplorerFolderContext } from '../../files/common/files.js';
 import { IWebCodeService } from '../../../services/webcode/browser/webcodeService.js';
-import { IWebPodFs, WEBPOD_AUTHORITY_PREFIX } from '../../../services/webcode/common/webcodeOptions.js';
+import { unzipInPod } from '../../../services/webcode/common/podUnzip.js';
+import { IWebPod, IWebPodFs, WEBPOD_AUTHORITY_PREFIX } from '../../../services/webcode/common/webcodeOptions.js';
 import { IZipInput, readZip, safeRelativePath, writeZip } from '../../../services/webcode/common/zip.js';
 
 /** A folder of the pod in the Explorer: what the commands work on. */
@@ -31,12 +34,12 @@ function targetFolder(accessor: ServicesAccessor, resource: unknown): URI | unde
 	return uri?.scheme === Schemas.vscodeRemote && uri.authority.startsWith(WEBPOD_AUTHORITY_PREFIX) ? uri : undefined;
 }
 
-async function podFs(accessor: ServicesAccessor): Promise<IWebPodFs> {
+function podOf(accessor: ServicesAccessor): Promise<IWebPod> {
 	const pod = accessor.get(IWebCodeService).pod;
 	if (!pod) {
 		throw new Error(localize('webcode.noPod', "This window has no pod."));
 	}
-	return (await pod).fs;
+	return pod;
 }
 
 /** How often writeInto reports: an update of the notification for each small file would slow the import down. */
@@ -151,23 +154,38 @@ registerAction2(class ImportZip extends Action2 {
 		}
 		const progressService = accessor.get(IProgressService);
 		const notificationService = accessor.get(INotificationService);
-		const fs = await podFs(accessor);
+		const logService = accessor.get(ILogService);
+		const pod = await podOf(accessor);
 		// A File given (tests, other commands), else the browser's picker.
 		const zipFile = file instanceof Blob ? file : await pickFile('.zip,application/zip');
 		if (!zipFile) {
 			return;
 		}
-		let cancelled = false;
-		const count = await progressService.withProgress({ location: ProgressLocation.Notification, title: localize('webcode.importingZip', "Importing {0}", (zipFile as File).name ?? 'zip'), cancellable: true }, async progress => {
-			const entries = readZip(new Uint8Array(await zipFile.arrayBuffer()));
-			async function* files() {
-				for (const e of entries) {
-					yield { path: e.path, data: () => e.read(), mode: e.mode };
+		const cts = new CancellationTokenSource();
+		try {
+			const count = await progressService.withProgress({ location: ProgressLocation.Notification, title: localize('webcode.importingZip', "Importing {0}", (zipFile as File).name ?? 'zip'), cancellable: true }, async progress => {
+				const data = new Uint8Array(await zipFile.arrayBuffer());
+				// The pod's node unpacks it: one write and one process, instead of a request to the pod a file.
+				try {
+					return (await unzipInPod(pod, data, folder.path, { token: cts.token })).files;
+				} catch (e) {
+					if (isCancellationError(e)) {
+						throw e;
+					}
+					logService.warn('[webcode] unzipping in the pod failed, writing the files from the page', e);
 				}
-			}
-			return writeInto(fs, folder.path, files(), done => progress.report({ message: localize('webcode.importedOf', "{0} of {1} files", done, entries.length), increment: REPORT_EVERY * 100 / entries.length }), () => cancelled);
-		}, () => { cancelled = true; });
-		notificationService.info(localize('webcode.imported', "Imported {0} files into {1}.", count, folder.path));
+				const entries = readZip(data);
+				async function* files() {
+					for (const e of entries) {
+						yield { path: e.path, data: () => e.read(), mode: e.mode };
+					}
+				}
+				return writeInto(pod.fs, folder.path, files(), done => progress.report({ message: localize('webcode.importedOf', "{0} of {1} files", done, entries.length), increment: REPORT_EVERY * 100 / entries.length }), () => cts.token.isCancellationRequested);
+			}, () => cts.cancel());
+			notificationService.info(localize('webcode.imported', "Imported {0} files into {1}.", count, folder.path));
+		} finally {
+			cts.dispose();
+		}
 	}
 });
 
@@ -201,7 +219,7 @@ registerAction2(class ImportLocalFolder extends Action2 {
 		}
 		const progressService = accessor.get(IProgressService);
 		const notificationService = accessor.get(INotificationService);
-		const fs = await podFs(accessor);
+		const fs = (await podOf(accessor)).fs;
 		let dir: IDirectoryHandle;
 		try {
 			dir = await picker();

@@ -4,7 +4,8 @@
  *  Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 // A pod's folders in and out of the browser: Download as Zip of a folder (the archive the browser downloads, its
-// files and modes), and Import Zip of it into another folder (the files in the pod, an executable kept executable).
+// files and modes), and Import Zip of it into another folder (the files in the pod, an executable kept executable,
+// unpacked by the pod's node).
 // Serves dist/web with vite preview (serve.mjs) unless --no-serve.
 //
 //   node test/e2e/files.mjs [--no-serve --url <page>] [--executable <chromium>]
@@ -88,10 +89,14 @@ try {
     const pod = await globalThis.webcodePod;
     const text = new TextDecoder().decode(await pod.fs.readFile("/workspace/copy/src/index.js"));
     const run = await pod.fs.stat("/workspace/copy/run.sh");
-    return { lines: text.split("\n").length - 1, mode: run.mode & 0o777 };
+    const empty = await pod.fs.stat("/workspace/copy/empty").then((s) => s.type, () => "none");
+    const names = (await pod.fs.readdir("/workspace/copy")).map((e) => e.name).sort();
+    return { lines: text.split("\n").length - 1, mode: run.mode & 0o777, empty, names };
   }, [...zip]);
   check("Import Zip writes the files into the folder", imported.lines === 50, JSON.stringify(imported));
   check("an executable stays executable", imported.mode === 0o755, imported.mode.toString(8));
+  // The pod's node unpacked it (the page leaves empty folders out), and the archive it was given is gone.
+  check("Import Zip unpacks in the pod", imported.empty === "dir" && JSON.stringify(imported.names) === JSON.stringify(["empty", "run.sh", "src"]), JSON.stringify(imported));
 } finally {
   await browser.close();
   await server?.stop();
