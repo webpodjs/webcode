@@ -1,0 +1,91 @@
+# Releasing WebCode
+
+WebCode's version is its own (`0.1.0`), not VS Code's (the upstream release it is built on, `upstream.json`). It is
+`webcodeVersion` in `product/product.json`, the one place it is written: the build puts it into `dist/manifest.json`
+(`version`, with VS Code's as `vscodeVersion`), the About dialog (patch `webcode-version`) and the start page's
+footer show it. `productService.version` stays VS Code's: extensions' `engines.vscode`, the gallery and the language
+packs compare with it.
+
+Branches: work goes to `develop` (pull requests); `main` is what was released; a release is a tag `v<version>` on
+`main`. Production (webpod.top and *.webpodjs.com, [deploy/README.md](../../deploy/README.md)) is deployed from a tag,
+by hand.
+
+## Prepare (on develop)
+
+1. `webcodeVersion` in `product/product.json` is the new version ([semver](https://semver.org): `0.2.0`, or
+   `0.2.0-rc.1` for a pre-release, which the GitHub Release marks as one).
+2. The release notes: `docs/release-notes/<version>.md` (English) and `docs/release-notes/<version>.zh-CN.md`: what
+   is new, what was fixed, the known issues, and the versions (WebCode, VS Code, WebPod: `web/webpod.json`).
+3. The known limitations in `README.md` and on the start page (`webcodeWelcome.ts`, with its translations in
+   `i18n/`) say what is true of this version.
+4. CI is green on `develop` (the smoke tests in Chromium and WebKit) and the release was tried on staging
+   (`sh deploy/deploy.sh --env staging app`, with the cdn of the same build: deploy/README.md, "Deploy").
+
+## Tag
+
+Merge `develop` into `main` (a pull request from `develop` to `main`, merged with a merge commit), then tag the merge
+on `main`:
+
+```sh
+git fetch origin
+git checkout main && git pull --ff-only origin main
+git tag -a v0.1.0 -m "WebCode 0.1.0"
+git push origin v0.1.0
+```
+
+The tag's push runs the build workflow (`.github/workflows/build.yml`) on the tag: the build and its tests, as on
+`develop`; it fails at its start when the tag is not `v` + `webcodeVersion` or the release notes are missing. Once
+the build passed, its `release` job makes the GitHub Release of the tag, titled "WebCode <version>", with the
+English release notes (and a link to the Chinese ones) and two files:
+
+- `webcode-<version>-dist.tar.gz`: the build's `dist/` (`web`, `exec`, `server`, `server-pack`,
+  `manifest.json`), as CI's `webcode-dist` artifact;
+- `SHA256SUMS`.
+
+Run again (Re-run jobs), it uploads the files again to the Release it made. It deploys nothing.
+
+A tag is not moved: a release that needs a fix is a new version (`0.1.1`), through `develop` and `main` again.
+`main` is merged back into `develop` if anything was committed to it alone.
+
+## Deploy
+
+From the tag, with the Release's build, logged in with `npx wrangler login` or `CLOUDFLARE_API_TOKEN` (and
+`CLOUDFLARE_ACCOUNT_ID`):
+
+```sh
+git checkout v0.1.0
+gh release download v0.1.0 -p 'webcode-0.1.0-dist.tar.gz' -p SHA256SUMS
+sha256sum -c SHA256SUMS
+mkdir -p dist && tar -xzf webcode-0.1.0-dist.tar.gz -C dist
+sh deploy/deploy.sh --env production        # the cdn (*.webpodjs.com), then the app (webpod.top)
+```
+
+`deploy.sh` builds the page again with production's addresses (it needs Node and `npm ci` in `web/`; the workbench
+and the server are the Release's), stages the two sites, runs their tests and deploys the cdn first. Or, without a
+checkout: Actions, the build workflow, Run workflow from the tag (Use workflow from: Tags, `v0.1.0`) with
+`deploy: production`, which builds the tag again and deploys that build (the repository's `CLOUDFLARE_API_TOKEN` and
+`CLOUDFLARE_ACCOUNT_ID` secrets).
+
+Then check production: the start page's footer and Help > About show the version; open a template, run
+`npm install` and `npm run dev`, open the preview; clone a repository. The execution origin
+(`webpodexec.top/webpod/v<WebPod version>/`) and the previews' (`*.webpodsandbox.top`) are WebPod's, versioned:
+a release that moves to another WebPod version needs that version deployed there first.
+
+## Roll back
+
+A deploy replaces each site's files, and the app's page asks the cdn for the frames of its own commit: the app and the
+cdn go back together, the cdn first.
+
+- **To the previous release**: deploy its tag as above (`git checkout v<previous>`, its Release's build,
+  `sh deploy/deploy.sh --env production`).
+- **Faster, to the Workers' previous versions** (Cloudflare keeps them, their static assets with them):
+
+  ```sh
+  (cd deploy/cdn && npx wrangler deployments list --env production)   # the versions, to pick one
+  (cd deploy/cdn && npx wrangler rollback --env production)            # the cdn's previous version, or <version-id>
+  (cd deploy/app && npx wrangler rollback --env production)            # then the app's
+  ```
+
+A rollback does not touch the users' data: projects, settings and installed extensions are in their browsers' storage
+and their pods. Tabs open on the rolled-back version lose their frames (webviews, the web extension host) until they
+are reloaded. The GitHub Release stays; mark it as such in its notes if it should not be used.

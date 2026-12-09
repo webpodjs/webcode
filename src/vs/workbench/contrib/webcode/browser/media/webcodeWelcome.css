@@ -37,6 +37,11 @@
 .webcode-welcome details.about p.warning { color: var(--vscode-editorWarning-foreground, var(--vscode-foreground)); }
 .webcode-welcome details.about strong { color: var(--vscode-foreground); margin-right: 6px; }
 .webcode-welcome label.startup { margin-top: 18px; }
+.webcode-welcome h1 .badge { display: inline-block; vertical-align: middle; margin-left: 10px; padding: 1px 8px; font-size: 12px; font-weight: 600; line-height: 18px; border-radius: 9px; color: var(--vscode-badge-foreground); background: var(--vscode-badge-background); }
+.webcode-welcome details.preview { margin: -12px 0 24px; padding: 8px 12px; border-radius: 4px; border: 1px solid var(--vscode-widget-border, transparent); background: var(--vscode-editorWidget-background); font-size: 13px; }
+.webcode-welcome details.preview summary { cursor: pointer; }
+.webcode-welcome details.preview ul { margin: 8px 0 2px; padding-left: 20px; line-height: 1.5; color: var(--vscode-descriptionForeground); }
+.webcode-welcome .footer { margin-top: 18px; font-size: 12px; color: var(--vscode-descriptionForeground); }
 @container (max-width: 700px) {
 	.webcode-welcome .page { padding: 20px 16px; }
 	.webcode-welcome h1 { font-size: 24px; }

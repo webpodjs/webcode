@@ -1,0 +1,31 @@
+The About dialog (Help > About, on the web) shows WebCode's own version, product.json's
+webcodeVersion (product/product.json), with VS Code's: "Version: 0.1.0 (VS Code 1.149.0)".
+productService.version stays VS Code's: extensions' engines, the gallery and the language packs
+compare with it. The field is added to IProductConfiguration.
+
+diff --git a/src/vs/base/common/product.ts b/src/vs/base/common/product.ts
+index 2af2276537290b2a6062e34ed9e43e94219665f4..e53bae8775efc145b9970f9eaa1586165b7588c3 100644
+--- a/src/vs/base/common/product.ts
++++ b/src/vs/base/common/product.ts
+@@ -118,6 +118,8 @@ export interface IDictationRuntimeProductConfig {
+ 
+ export interface IProductConfiguration {
+ 	readonly version: string;
++	/** WebCode's own version (its releases), beside VS Code's `version`. */
++	readonly webcodeVersion?: string;
+ 	readonly date?: string;
+ 	readonly quality?: string;
+ 	readonly commit?: string;
+diff --git a/src/vs/workbench/browser/parts/dialogs/dialog.ts b/src/vs/workbench/browser/parts/dialogs/dialog.ts
+index d45f6d770d063fce0262de11f726b36ba9163ff8..6a7bd5e26caa9c7e87b375364a9797d4f14a7e7f 100644
+--- a/src/vs/workbench/browser/parts/dialogs/dialog.ts
++++ b/src/vs/workbench/browser/parts/dialogs/dialog.ts
+@@ -56,7 +56,7 @@ export function createBrowserAboutDialogDetails(productService: IProductService)
+ 	const detailString = (useAgo: boolean): string => {
+ 		return localize('aboutDetail',
+ 			"Version: {0}\nCommit: {1}\nDate: {2}\nBrowser: {3}",
+-			productService.version || 'Unknown',
++			productService.webcodeVersion ? `${productService.webcodeVersion} (VS Code ${productService.version})` : productService.version || 'Unknown',
+ 			productService.commit || 'Unknown',
+ 			productService.date ? `${productService.date}${useAgo ? ' (' + fromNow(new Date(productService.date), true) + ')' : ''}` : 'Unknown',
+ 			navigator.userAgent
