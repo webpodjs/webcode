@@ -26,8 +26,10 @@ function fixture() {
   ] }] } });
   write("web/.languages/zh-cn/translations/main.i18n.json", { contents: { "vs/a": { hello: "你好" }, "vs/b": { yes: "是" } } });
   write("web/.languages/zh-cn/translations/extensions/vscode.git.i18n.json", { contents: { package: { displayName: "Git" }, bundle: { "Commit": "提交" } } });
-  write("vscode-web/out/nls.keys.json", [["vs/a", ["hello", "bye"]], ["vs/b", ["yes"]]]);
-  write("vscode-web/out/nls.messages.json", ["Hello", "Bye", "Yes"]);
+  write("vscode-web/out/nls.keys.json", [["vs/a", ["hello", "bye"]], ["vs/b", ["yes"]], ["vs/webcode", ["start", "end"]]]);
+  write("vscode-web/out/nls.messages.json", ["Hello", "Bye", "Yes", "Start", "End"]);
+  // WebCode's own translations: of its messages, and one over the pack's.
+  write("i18n/zh-cn.json", { "vs/webcode": { start: "开始" }, "vs/b": { yes: "好" } });
   write("vscode-web/extensions/git-base/package.json", { publisher: "vscode", name: "git-base" });
   write("vscode-web/extensions/git/package.json", { publisher: "vscode", name: "git" });
   return { root, web: join(root, "vscode-web") };
@@ -39,12 +41,12 @@ test("the languages whose pack was fetched; none without the workbench's keys", 
   assert.deepEqual(displayLanguages(root, join(root, "nowhere")), []);
 });
 
-test("the messages in the build's order, English where the pack has none; the built-in extensions' translations", () => {
+test("the messages in the build's order: WebCode's own translation, else the pack's, else English; the built-in extensions' translations", () => {
   const { root, web } = fixture();
   const files = languageFiles(root, web, displayLanguages(root, web), { commit: "c1", version: "1.149.0" });
   const globals: { _VSCODE_NLS_MESSAGES?: string[]; _VSCODE_NLS_LANGUAGE?: string } = {};
   new Function("globalThis", files.get("zh-cn/nls.messages.js")!)(globals);
-  assert.deepEqual(globals._VSCODE_NLS_MESSAGES, ["你好", "Bye", "是"]);
+  assert.deepEqual(globals._VSCODE_NLS_MESSAGES, ["你好", "Bye", "好", "开始", "End"]);
   assert.equal(globals._VSCODE_NLS_LANGUAGE, "zh-cn");
   assert.deepEqual(JSON.parse(files.get("c1/1.149.0/zh-cn/vscode.git/package")!), { displayName: "Git" });
   assert.deepEqual(JSON.parse(files.get("c1/1.149.0/zh-cn/vscode.git/i18n.json")!).contents.bundle, { Commit: "提交" });

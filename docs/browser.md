@@ -48,6 +48,17 @@ The pod's files are in the browser's storage (`docs/architecture.md`). Between t
 
 Import Zip unpacks the archive with the pod's node, a host process: one write of the archive and one process (1,000 small files in 50 folders into `/workspace`: about 2 s, headless Chromium on Linux). The others write file by file from the page, each file a request to the pod: about 2–6 ms a file into `/workspace`, 12–15 ms outside it (`/root`, `/tmp`), where the files go through the pod's Linux guest. So does Import Zip in a pod without host processes. A `node_modules` folder of 30,000 files is better left out, and installed in the pod's terminal.
 
+## The start page
+
+A load without a project in its address (`?folder=`, `?workspace=`, `?repo=`, `?template=`) and without editors to restore opens WebCode's start page (`src/vs/workbench/contrib/webcode/browser/webcodeWelcome.ts`) in place of VS Code's Welcome (`workbench.startupEditor` is `none` by default; Help > Welcome still opens VS Code's):
+
+- **Open a repository**: an address as `?repo=` takes it ([open-from-url.md](open-from-url.md)); the page's own parser checks it (the command `webcode.parseRepository`), and the page loads again with it, in the same pod.
+- **Start from a template**: Vite's templates (`?template=vite-<name>[-ts]`).
+- **Recent projects**, with their pods; **Import** (Import Zip, Import Local Folder, Clone with Git, New Empty Folder);
+- what WebCode is, where the code runs, where the data is and how to clear it.
+
+`webcode.welcome.showOnStartup` (its checkbox) turns it off; **WebCode: Start Page** (Help menu, Command Palette) opens it. It is plain DOM in an editor, opened once the window is restored: the first screen does not wait for it.
+
 ## Checks
 
-`test/e2e/app.mjs` checks, in Chromium, the web manifest, that the browser finds the page installable, the icons and the install command. `test/e2e/preview.mjs` starts a web server in the pod, forwards it from the Command Palette and checks the Ports view, Preview in Editor and Open in Browser (it needs the network: the previews are on WebPod's origins). `test/e2e/files.mjs` checks the Explorer's context menu of a folder, Download as Zip (the archive's entries) and Import Zip of the archive into another folder (its files, an executable's mode, unpacked by the pod's node). What needs a person at the keyboard: that the shortcuts above reach the editor in full screen and in the app's window, Safari's Add to Dock, files dropped from the computer on the Explorer, and the folder picker of Import Local Folder.
+`test/e2e/app.mjs` checks, in Chromium, the web manifest, that the browser finds the page installable, the icons, the install command and the start page. `test/e2e/preview.mjs` starts a web server in the pod, forwards it from the Command Palette and checks the Ports view, Preview in Editor and Open in Browser (it needs the network: the previews are on WebPod's origins). `test/e2e/files.mjs` checks the Explorer's context menu of a folder, Download as Zip (the archive's entries) and Import Zip of the archive into another folder (its files, an executable's mode, unpacked by the pod's node). What needs a person at the keyboard: that the shortcuts above reach the editor in full screen and in the app's window, Safari's Add to Dock, files dropped from the computer on the Explorer, and the folder picker of Import Local Folder.

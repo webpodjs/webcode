@@ -4,7 +4,7 @@
  *  Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 // The page as an installable app (Chromium): its web manifest, that the browser finds it installable, its icons and
-// the install command. Serves dist/web with vite preview (serve.mjs) unless --no-serve.
+// the install command, and WebCode's start page. Serves dist/web with vite preview (serve.mjs) unless --no-serve.
 //
 //   node test/e2e/app.mjs [--no-serve --url <page>] [--executable <chromium>]
 import { mkdtempSync, rmSync } from "node:fs";
@@ -64,6 +64,17 @@ try {
   for (const icon of data.icons ?? []) {
     const r = await page.request.get(new URL(icon.src, manifest.url).href);
     check("icon " + icon.src, r.ok() && r.headers()["content-type"] === "image/png", r.status() + " " + r.headers()["content-type"]);
+  }
+
+  // WebCode's start page opens on a load without a project in the address, and checks a repository's address. Before
+  // the install command: the browser's install dialog takes the keyboard and the clicks.
+  const start = await page.waitForSelector(".webcode-welcome form.repository input", { timeout: 30000 }).then(() => true, () => false);
+  check("start page", start);
+  if (start) {
+    await page.fill(".webcode-welcome form.repository input", "not a repository");
+    await page.press(".webcode-welcome form.repository input", "Enter");
+    const hint = await page.waitForSelector(".webcode-welcome .hint.error", { timeout: 10000 }).then((e) => e.textContent(), () => null);
+    check("start page refuses what is not a repository", !!hint, hint ?? "no error");
   }
 
   const ran = await page.evaluate(async () => {

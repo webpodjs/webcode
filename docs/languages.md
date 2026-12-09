@@ -19,6 +19,10 @@ A pack of 1.148 on VS Code 1.149 translates 97 % of the workbench's messages (Si
 - Installed extensions: their `package.nls.<language>.json` (then `package.nls.<language without its last part>.json`), as upstream's scanner, for the pod's extensions too (`podExtensions.ts`); their `vscode.l10n` bundles (`l10n/bundle.l10n.<language>.json`) as upstream.
 - The server and the Node extension host (git's messages, the server's built-in extensions...) translate with the language's pack installed in the pod: picking a language installs its pack there (as the desktop does), then the page reloads. The server finds packs in its `languagepacks.json` (`<server data folder>/data/`), which its own extension management writes when it installs one; the page installs the pod's extensions, so it writes that file itself (`podExtensions.ts`), and the server makes its translated messages (`data/clp/`) when its Node extension host starts. Without a pick (the browser's language) the pack is not installed and those stay in English.
 
+## WebCode's own messages
+
+The messages of WebCode's own code (`localize()` in the overlay, `src/`) are in no language pack. Their translations are in `i18n/<locale>.json`, by module and key as a pack's (`{ "vs/workbench/contrib/webcode/browser/webcodeWelcome": { "webcode.welcome.open": "打开" } }`); `web/languages.ts` takes them first, then the pack's, then English. Simplified and Traditional Chinese have the start page's (`webcodeWelcome.ts`); a message without a translation shows in English. A new message: add its key to each `i18n/<locale>.json` that WebCode translates.
+
 ## Adding a language
 
 Add the pack to `compat/languages.json` (`locale` as the pack's `localizations[].languageId`, its native `label`, its Open VSX version and the VSIX's SHA-256), and an alias to `web/src/languages.ts` if browsers name it otherwise. Each language adds about 190 files and 2 to 3 MB to the build (the workbench's messages and the built-in extensions' translations).
