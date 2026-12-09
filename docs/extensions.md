@@ -8,6 +8,18 @@ Open VSX (`deploy/app/src/gallery.js`, also served by the dev server): the workb
 Open VSX's files have no `Cross-Origin-Resource-Policy`, so its icons and README images would otherwise be blocked
 (see `deploy/README.md`). Signature verification is off: it needs a native module.
 
+The proxy keeps answers in a cache: the Worker's (`caches.default`, the zone's cache: on a custom domain; on
+workers.dev it keeps nothing), a memory one in the dev server (`WEBCODE_GALLERY_CACHE=off`: none). A version's files
+(the VSIX, its manifest, icon, README) for 30 days, and browsers keep them for good (`immutable`); the queries
+(`extensionquery`, by their body), the latest versions and the search for 5 minutes. Only whole 200 answers: a range
+or a conditional request goes to Open VSX. An answer from the cache has `X-WebCode-Cache: hit`.
+
+Measured with the dev server (Linux VM, Chromium), installing ms-python.python and its two dependencies a second
+time: the three queries 4–6 ms instead of 129–259 ms, the three VSIXs (17.6 MB) 99–128 ms instead of 328–458 ms, about
+0.9 s less of gallery time; the whole install took 8.0 s against 8.1 s, as unpacking in the pod and the server's
+part dominate there, with Open VSX close to the VM. The gain is larger the farther a user is from Open VSX; in the Worker
+every user after the first one of a data center gets the cache's answers.
+
 ## Frames
 
 Webviews and the web worker extension host run in frames on another site than the app's (`deploy/README.md`):

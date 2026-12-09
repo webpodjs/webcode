@@ -6,7 +6,7 @@ import webpod from "@webpodjs/vite-plugin";
 import { vscodeSources } from "./vscode-sources.ts";
 import { displayLanguages, languages } from "./languages.ts";
 import { WEBCODE_GITHUB_CLIENT_ID, handleGitHubAuth } from "../deploy/app/src/auth.js";
-import { handleGallery } from "../deploy/app/src/gallery.js";
+import { handleGallery, memoryCache } from "../deploy/app/src/gallery.js";
 import { handleCorsProxy, listOf } from "../deploy/app/src/proxy/cors-proxy.js";
 import { gitRequests, hostsOf } from "../deploy/app/src/proxy/git.js";
 import { releaseDownloads } from "../deploy/app/src/proxy/github-releases.js";
@@ -182,6 +182,8 @@ function webcodeServer(): Plugin {
  * WebCode's OAuth app (WEBCODE_GITHUB_CLIENT_ID overrides its client id).
  */
 function proxies(): Plugin {
+  // The gallery's answers, as the Worker keeps them in its cache (WEBCODE_GALLERY_CACHE=off: none).
+  const galleryCache = process.env.WEBCODE_GALLERY_CACHE === "off" ? undefined : memoryCache();
   let proxyOrigins: string[] = [];
   const origins = (port: number | undefined) => listOf(process.env.WEBCODE_PROXY_ORIGINS).length ? listOf(process.env.WEBCODE_PROXY_ORIGINS) : ["localhost", "127.0.0.1"].map((h) => "http://" + h + ":" + ((port ?? 8080) + 2));
   const middleware: Connect.NextHandleFunction = (req, res, next) => {
@@ -201,7 +203,7 @@ function proxies(): Plugin {
           body: method === "POST" ? Buffer.concat(chunks) : undefined,
         });
         const response = (isGallery
-          ? await handleGallery(request, { upstream: process.env.WEBCODE_GALLERY_UPSTREAM })
+          ? await handleGallery(request, { upstream: process.env.WEBCODE_GALLERY_UPSTREAM, cache: galleryCache })
           : isProxy
             ? await handleCorsProxy(request, { kinds: [gitRequests(hostsOf(process.env.WEBCODE_PROXY_GIT_HOSTS)), releaseDownloads, alpinePackages], origins: proxyOrigins })
             : isAuth

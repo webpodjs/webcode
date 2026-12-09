@@ -16,8 +16,9 @@ const ISOLATION = {
 };
 
 export default {
-  async fetch(req, env) {
-    const gallery = await handleGallery(req, { upstream: env.GALLERY_UPSTREAM || undefined });
+  async fetch(req, env, ctx) {
+    // The zone's cache (caches.default): on a custom domain; on workers.dev it keeps nothing.
+    const gallery = await handleGallery(req, { upstream: env.GALLERY_UPSTREAM || undefined, cache: globalThis.caches?.default, waitUntil: ctx && ((p) => ctx.waitUntil(p)) });
     if (gallery) return gallery;
     const proxy = await handleCorsProxy(req, { kinds: [gitRequests(hostsOf(env.PROXY_GIT_HOSTS)), releaseDownloads, alpinePackages], origins: listOf(env.PROXY_ORIGINS) });
     if (proxy) return proxy;
