@@ -11,7 +11,8 @@ git, which is built into both the web workbench and the server).
 TypeScript server plugins (contributes.typescriptServerPlugins: Vue, Svelte, Angular, styled-components, ...) run in
 the built-in TypeScript extension's tsserver, which loads those of the extensions in its own extension host, and
 need Node: when an enabled extension contributes one, the TypeScript extension and the extensions that contribute
-them run in the remote extension host; otherwise TypeScript stays in the web worker one. One installed while
+them run in the remote extension host; otherwise TypeScript stays in the web worker one. Vue (Official) 3 counts as
+one: it sets its plugins in its package.json when it activates. One installed while
 TypeScript runs in the web worker extension host waits for a reload of the window (canAddExtension).
 
 diff --git a/src/vs/base/common/product.ts b/src/vs/base/common/product.ts
@@ -72,10 +73,10 @@ index 30f356d7967f81b24e37abb58dc91d7d39b8cdf5..f07ccef286eb5927f80cc24e4c466d7e
  	}
  
 diff --git a/src/vs/workbench/services/extensions/common/extensionHostKind.ts b/src/vs/workbench/services/extensions/common/extensionHostKind.ts
-index 9557a9d8ad7be93f8b85432d7c7e1f82aee21a22..d1296251786c014c1f67f880ed06c7e008116798 100644
+index 9557a9d8ad7be93f8b85432d7c7e1f82aee21a22..5a5e5889751ff1969476073ba2da1014353fe8b9 100644
 --- a/src/vs/workbench/services/extensions/common/extensionHostKind.ts
 +++ b/src/vs/workbench/services/extensions/common/extensionHostKind.ts
-@@ -40,6 +40,18 @@ export function extensionRunningPreferenceToString(preference: ExtensionRunningP
+@@ -40,6 +40,21 @@ export function extensionRunningPreferenceToString(preference: ExtensionRunningP
  	}
  }
  
@@ -86,15 +87,18 @@ index 9557a9d8ad7be93f8b85432d7c7e1f82aee21a22..d1296251786c014c1f67f880ed06c7e0
 + */
 +export const TYPESCRIPT_EXTENSION_ID = 'vscode.typescript-language-features';
 +
++/** Extensions that set their TypeScript server plugins when they activate (Vue (Official) 3: in its package.json, read by the TypeScript extension's code it patches). */
++const TYPESCRIPT_SERVER_PLUGINS_AT_RUN_TIME = ['vue.volar'];
++
 +export function contributesTypeScriptServerPlugins(extension: IExtensionDescription): boolean {
 +	const plugins = (extension.contributes as { typescriptServerPlugins?: unknown } | undefined)?.typescriptServerPlugins;
-+	return Array.isArray(plugins) && plugins.length > 0;
++	return (Array.isArray(plugins) && plugins.length > 0) || TYPESCRIPT_SERVER_PLUGINS_AT_RUN_TIME.includes(ExtensionIdentifier.toKey(extension.identifier));
 +}
 +
  export interface IExtensionHostKindPicker {
  	pickExtensionHostKind(extensionId: ExtensionIdentifier, extensionKinds: ExtensionKind[], isInstalledLocally: boolean, isInstalledRemotely: boolean, preference: ExtensionRunningPreference): ExtensionHostKind | null;
  }
-@@ -84,6 +96,38 @@ export function determineExtensionHostKinds(
+@@ -84,6 +99,38 @@ export function determineExtensionHostKinds(
  		extensionHostKinds.set(ext.key, pickExtensionHostKind(ext.identifier, ext.kind, isInstalledLocally, isInstalledRemotely, preference));
  	});
  

@@ -49,14 +49,16 @@ suite('determineExtensionHostKinds: dependencies of remote extensions', () => {
 
 	test('an extension with TypeScript server plugins takes the TypeScript extension to the remote extension host', () => {
 		const typescript = ['vscode.typescript-language-features', ['workspace', 'web']] as const;
-		const vue = ext('vue.volar', ['workspace', 'web'], undefined, [{ name: 'vue-typescript-plugin-pack' }]);
+		const vue = ext('svelte.svelte-vscode', ['workspace', 'web'], undefined, [{ name: 'typescript-svelte-plugin' }]);
 		assert.deepStrictEqual(determine([ext(typescript[0], [...typescript[1]])], [ext(typescript[0], [...typescript[1]]), vue, ext('pub.other', ['workspace', 'web'])]), {
 			'vscode.typescript-language-features': ExtensionHostKind.Remote,
-			'vue.volar': ExtensionHostKind.Remote,
+			'svelte.svelte-vscode': ExtensionHostKind.Remote,
 			'pub.other': ExtensionHostKind.LocalWebWorker,
 		});
 		// without one, or without the TypeScript extension in the remote extension host, it stays
 		assert.deepStrictEqual(determine([ext(typescript[0], [...typescript[1]])], [ext(typescript[0], [...typescript[1]])]), { 'vscode.typescript-language-features': ExtensionHostKind.LocalWebWorker });
-		assert.deepStrictEqual(determine([ext(typescript[0], [...typescript[1]])], [vue]), { 'vscode.typescript-language-features': ExtensionHostKind.LocalWebWorker, 'vue.volar': ExtensionHostKind.LocalWebWorker });
+		assert.deepStrictEqual(determine([ext(typescript[0], [...typescript[1]])], [vue]), { 'vscode.typescript-language-features': ExtensionHostKind.LocalWebWorker, 'svelte.svelte-vscode': ExtensionHostKind.LocalWebWorker });
+		// Vue (Official) sets its plugins when it activates
+		assert.deepStrictEqual(determine([ext(typescript[0], [...typescript[1]])], [ext(typescript[0], [...typescript[1]]), ext('Vue.volar', ['workspace'])]), { 'vscode.typescript-language-features': ExtensionHostKind.Remote, 'vue.volar': ExtensionHostKind.Remote });
 	});
 });
