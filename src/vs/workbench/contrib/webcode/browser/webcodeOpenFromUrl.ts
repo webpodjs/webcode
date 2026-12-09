@@ -14,6 +14,7 @@ import { IProgress, IProgressService, IProgressStep, ProgressLocation } from '..
 import { Registry } from '../../../../platform/registry/common/platform.js';
 import { IWorkspaceTrustManagementService, IWorkspaceTrustRequestService } from '../../../../platform/workspace/common/workspaceTrust.js';
 import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
+import { IAuthenticationAccessService } from '../../../services/authentication/browser/authenticationAccessService.js';
 import { IAuthenticationService } from '../../../services/authentication/common/authentication.js';
 import { IBrowserWorkbenchEnvironmentService } from '../../../services/environment/browser/environmentService.js';
 import { DEFAULT_GIT_COMMAND, getWebCodeOptions, IWebCodeOpenFromUrl, IWebPod, webPodAuthority } from '../../../services/webcode/common/webcodeOptions.js';
@@ -51,6 +52,14 @@ const TEMPLATES: Record<string, (name: string) => { command: string; args: strin
 	'vite-' + t,
 	(name: string) => ({ command: 'npx', args: ['--yes', CREATE_VITE, name, '--template', t, '--no-interactive', '--no-immediate'] }),
 ]));
+
+/**
+ * The GitHub sign-in's scopes: the GitHub extension's (vscode.github, extensions/github/src/auth.ts), which gives git
+ * its credentials for github.com afterwards. The provider matches sessions by their scopes exactly: a session of fewer
+ * scopes would leave git's first fetch or push to ask for a second sign-in.
+ */
+const GITHUB_SCOPES = ['repo', 'workflow', 'user:email', 'read:user'];
+const GITHUB_EXTENSION = { id: 'vscode.github', name: 'GitHub' };
 
 /** git's answers that mean the repository needs credentials (GitHub answers an anonymous clone of a private repository as of one that is not there). */
 const AUTH_FAILURE = /Authentication failed|could not read Username|terminal prompts disabled|Repository not found|returned error: 40[134]|HTTP 40[134]/i;
@@ -134,6 +143,7 @@ class WebCodeOpenFromUrlContribution extends Disposable implements IWorkbenchCon
 		@IProgressService private readonly progressService: IProgressService,
 		@INotificationService private readonly notificationService: INotificationService,
 		@IAuthenticationService private readonly authenticationService: IAuthenticationService,
+		@IAuthenticationAccessService private readonly authenticationAccessService: IAuthenticationAccessService,
 		@ITerminalService private readonly terminalService: ITerminalService,
 		@IConfigurationService private readonly configurationService: IConfigurationService,
 		@ILogService private readonly logService: ILogService,
@@ -154,6 +164,13 @@ class WebCodeOpenFromUrlContribution extends Disposable implements IWorkbenchCon
 	}
 
 	private async open(pod: IWebPod, project: IWebCodeOpenFromUrl, authority: string, git: { command: string; args?: readonly string[] }): Promise<void> {
+		// A project the link is about to make is not trusted, also under a trusted /workspace (patch
+		// workspace-trust-own-folder): it opens in Restricted Mode until the user trusts it. One already there keeps its trust.
+		const state = await this.existing(pod, project);
+		if (state === 'empty' || state === 'partial') {
+			await this.workspaceTrustManagementService.workspaceTrustInitialized;
+			await this.workspaceTrustManagementService.setUrisTrust([URI.from({ scheme: 'vscode-remote', authority, path: project.dir })], false);
+		}
 		const made = project.kind === 'repo' ? await this.clone(pod, project, git) : await this.fromTemplate(pod, project);
 		if (made) {
 			await this.offerToStart(pod, project, authority);
@@ -286,8 +303,11 @@ class WebCodeOpenFromUrlContribution extends Disposable implements IWorkbenchCon
 			return undefined;
 		}
 		try {
-			const sessions = await this.authenticationService.getSessions('github', ['repo']);
-			const session = sessions[0] ?? await this.authenticationService.createSession('github', ['repo']);
+			const sessions = await this.authenticationService.getSessions('github', GITHUB_SCOPES);
+			const session = sessions[0] ?? await this.authenticationService.createSession('github', GITHUB_SCOPES);
+			// The sign-in is the workbench's, no extension's: the GitHub extension may use the account too, without asking
+			// (as if its own prompt had been answered: the access is kept with the account's, Manage Trusted Extensions).
+			this.authenticationAccessService.updateAllowedExtensions('github', session.account.label, [{ ...GITHUB_EXTENSION, allowed: true }]);
 			return session.accessToken;
 		} catch (e) {
 			this.notificationService.error(localize('webcode.clone.signInFailed', "Signing in with GitHub failed: {0}", String((e as Error)?.message ?? e)));

@@ -30,6 +30,11 @@
 	"builtInExtensionsEnabledWithAutoUpdates": [],
 	"trustedExtensionAuthAccess": {},
 	"voiceWsUrl": null,
+	"extensionUntrustedWorkspaceSupport": {
+		"vscode.typescript-language-features": {
+			"override": "limited"
+		}
+	},
 	"extensionKind": {
 		"amazonwebservices.amazon-q-vscode": [
 			"workspace",

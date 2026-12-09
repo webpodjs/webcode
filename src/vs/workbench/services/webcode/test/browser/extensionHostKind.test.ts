@@ -24,8 +24,8 @@ suite('determineExtensionHostKinds: dependencies of remote extensions', () => {
 		};
 	}
 
-	function determine(local: ReturnType<typeof ext>[], remote: ReturnType<typeof ext>[]) {
-		const kinds = determineExtensionHostKinds(local, remote, e => (e as ReturnType<typeof ext>).kinds, (_id, k, l, r, p) => BrowserExtensionHostKindPicker.pickRunningLocation(k, l, r, p));
+	function determine(local: ReturnType<typeof ext>[], remote: ReturnType<typeof ext>[], typeScriptServerPlugins = true) {
+		const kinds = determineExtensionHostKinds(local, remote, e => (e as ReturnType<typeof ext>).kinds, (_id, k, l, r, p) => BrowserExtensionHostKindPicker.pickRunningLocation(k, l, r, p), typeScriptServerPlugins);
 		return Object.fromEntries([...kinds].map(([key, kind]) => [key, kind]));
 	}
 
@@ -58,6 +58,8 @@ suite('determineExtensionHostKinds: dependencies of remote extensions', () => {
 		// without one, or without the TypeScript extension in the remote extension host, it stays
 		assert.deepStrictEqual(determine([ext(typescript[0], [...typescript[1]])], [ext(typescript[0], [...typescript[1]])]), { 'vscode.typescript-language-features': ExtensionHostKind.LocalWebWorker });
 		assert.deepStrictEqual(determine([ext(typescript[0], [...typescript[1]])], [vue]), { 'vscode.typescript-language-features': ExtensionHostKind.LocalWebWorker, 'svelte.svelte-vscode': ExtensionHostKind.LocalWebWorker });
+		// in Restricted Mode (an untrusted folder) they stay where they are
+		assert.deepStrictEqual(determine([ext(typescript[0], [...typescript[1]])], [ext(typescript[0], [...typescript[1]]), vue], false), { 'vscode.typescript-language-features': ExtensionHostKind.LocalWebWorker, 'svelte.svelte-vscode': ExtensionHostKind.LocalWebWorker });
 		// Vue (Official) sets its plugins when it activates
 		assert.deepStrictEqual(determine([ext(typescript[0], [...typescript[1]])], [ext(typescript[0], [...typescript[1]]), ext('Vue.volar', ['workspace'])]), { 'vscode.typescript-language-features': ExtensionHostKind.Remote, 'vue.volar': ExtensionHostKind.Remote });
 	});

@@ -105,6 +105,15 @@ jobs:
           set -o pipefail
           node scripts/build.mjs dist server-pack embedder 2>&1 | tee build.log || { echo "::error title=Server package and page::$(tail -c 2000 build.log | tr '\n' ' ')"; df -h /; exit 1; }
 
+      # The two sites as deploy/deploy.sh uploads them (deploy/build.sh), which fails on a file over 22 MiB, under the
+      # 25 MiB Workers static assets take (the workbench's main bundle goes as its precompressed copies:
+      # deploy/README.md, "Compression"); and the tests of the sites' Workers.
+      - name: Deploy check (the sites' files, their Workers' tests)
+        run: |
+          sh deploy/build.sh dist
+          node --test deploy/app/test/*.test.js deploy/cdn/test/*.test.js
+          rm -rf deploy/app/dist deploy/cdn/dist
+
       - name: Smoke test dependencies
         run: |
           npm ci --prefix test/e2e

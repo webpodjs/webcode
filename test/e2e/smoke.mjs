@@ -12,14 +12,15 @@
 // intercepting proxy's: unlike ignoreHTTPSErrors, the responses then go into the HTTP cache, and the timings are
 // not those of a page that downloads its scripts again.
 //
-// Two loads of the page: cold (empty browser profile) and warm (the same profile, a reload). Between them
+// Two loads of the page: cold (empty browser profile) and warm (the same profile, a reload). On the cold one /workspace
+// opens in Restricted Mode, and the test trusts it in the Workspace Trust editor; the warm one keeps that. Between them
 // the test installs a probe extension with a Node entry only into the pod and adds files to the workspace.
 // Checks, on the warm load: the explorer lists /workspace, the remote connection is up, the Node extension
 // host is not started before a Node extension needs it and starts when one does, a terminal runs a command,
 // search finds a file's text, a Node program stops on a debugger statement, still stops 30 s later (WebPod 0.4.0
 // closed idle connections between host processes and the guest after 10 s) and runs on to its end; on a phone's screen
 // (another browser, emulating one), the narrow layout: the side bar in the editor area's place, and back. Then a third load, with ?repo=: the repository's folder opens in Restricted Mode and
-// the clone's files come into the explorer. Timings are milliseconds from the navigation's start, in the page.
+// the clone's files come into the explorer (/workspace, its parent, is trusted by then); trusted, it stays so over a reload. Timings are milliseconds from the navigation's start, in the page.
 import { spawn } from "node:child_process";
 import { createHash, X509Certificate } from "node:crypto";
 import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -28,6 +29,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { chromium, devices, webkit } from "playwright";
+import { restricted, trustFolder } from "./trust.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const { values: opt } = parseArgs({
@@ -238,6 +240,13 @@ async function checkOpenFromUrl(page) {
   await waitFor(page, "the folder's URL", (folder) => new URL(location.href).searchParams.get("folder") === folder, 60000, REPO.folder);
   await waitFor(page, "Restricted Mode", () => /Restricted Mode/.test(document.querySelector(".monaco-workbench .part.statusbar")?.textContent ?? ""), 60000);
   await waitFor(page, "the clone in the explorer", (file) => [...document.querySelectorAll(".explorer-folders-view .monaco-list-row")].some((r) => r.textContent.trim() === file), 120000, REPO.file);
+  // Restricted Mode although /workspace, its parent, is trusted (the cold load trusted it); trusted on its own, it stays
+  // so over a reload.
+  await trustFolder(page);
+  await page.reload();
+  await waitFor(page, "the folder after the reload", (file) => [...document.querySelectorAll(".explorer-folders-view .monaco-list-row")].some((r) => r.textContent.trim() === file), 120000, REPO.file);
+  await sleep(2000);
+  if (await restricted(page)) throw new Error(REPO.folder + " is in Restricted Mode again after the reload");
 }
 
 let result = { checks: {} };
@@ -322,8 +331,11 @@ async function main() {
     console.error((result.checks[name].ok ? "ok   " : "FAIL ") + name + " (" + result.checks[name].ms + " ms)" + (result.checks[name].error ? ": " + result.checks[name].error : ""));
   };
   await step("coldLoad", async () => { result.cold = await load(page, url, ["workbench", "podReady", "serverListening", "explorer"]); });
+  await step("restrictedMode", async () => { await waitFor(page, "Restricted Mode in the status bar", () => /Restricted Mode/.test(document.querySelector(".monaco-workbench .part.statusbar")?.textContent ?? ""), 60000); });
+  await step("trust", () => trustFolder(page));
   await step("setUp", async () => { await waitFor(page, "the pod", () => !!globalThis.webcodePod, 30000); await setUp(page); });
   await step("warmLoad", async () => { result.warm = await load(page, url, ["workbench", "podReady", "serverListening", "remoteConnected", "explorer"]); });
+  await step("trustKept", async () => { if (await restricted(page)) throw new Error("/workspace is in Restricted Mode again after the reload"); });
   await step("lazyNodeExtensionHost", async () => {
     await sleep(5000);
     const early = await page.evaluate(() => globalThis.__smoke.marks.nodeExtensionHost);

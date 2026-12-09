@@ -21,6 +21,8 @@
 		"webcode.welcome.what": "VS Code 的 Web 版，搭配一個在瀏覽器裡執行的 Linux 環境（WebPod 的 pod）：終端機、Node、git 和延伸模組都在其中執行。",
 		"webcode.welcome.whereTitle": "程式碼在哪裡執行",
 		"webcode.welcome.where": "都在這個瀏覽器分頁裡。你啟動的伺服器在獨立的預覽來源上開啟，存取不到 WebCode 的儲存空間。",
+		"webcode.welcome.trustTitle": "限制模式",
+		"webcode.welcome.trust": "資料夾開啟時處於限制模式：在你信任它之前，WebCode 不會執行其中的程式碼（工作、偵錯、git、需要信任的擴充功能）。在狀態列的「限制模式」或橫幅的「管理」裡信任它。開啟終端機前也會先詢問。",
 		"webcode.welcome.dataTitle": "資料存在哪裡",
 		"webcode.welcome.data": "在這個網站的瀏覽器儲存空間裡，每個 pod 一份。WebCode 沒有保存你專案的伺服器；git 和延伸模組市集的要求經 WebCode 的代理轉送，代理不保存任何內容。",
 		"webcode.welcome.clearTitle": "如何清除",
@@ -43,5 +45,9 @@
 		"webcode.welcome.version": "WebCode {0}（預覽版）· VS Code {1}",
 		"webcode.welcome.releaseNotes": "版本資訊",
 		"webcode.welcome.reportIssue": "回報問題"
+	},
+	"vs/workbench/services/extensions/browser/extensionService": {
+		"webcode.typeScriptServerPlugins.reload": "{0} 提供 TypeScript 伺服器外掛程式，它們隨 TypeScript 在 Node 擴充功能主機中啟動：重新載入視窗即可啟用。",
+		"webcode.typeScriptServerPlugins.reloadWindow": "重新載入視窗"
 	}
 }
