@@ -42,8 +42,8 @@ PROXY_ORIGINS = "https://webpodexec.top"
 GITHUB_CLIENT_ID = "Ov23limKQr0p5Njf9He6"
 
 # Staging: a Worker of its own, production's variables, on staging.webpod.top (webpod.top's site, as the same-site
-# execution origin exec.webpod.top requires) and on workers.dev (webcode-app-staging.<account>.workers.dev). It shares
-# the cdn with production: its frames are those of the commit the cdn was last deployed with.
+# execution origin exec.webpod.top requires) and on workers.dev (webcode-app-staging.<account>.workers.dev). Its frames
+# are on a cdn of its own, *.webpodjs.com/stg/ (cdn/wrangler.toml, deploy.sh).
 [env.staging]
 name = "webcode-app-staging"
 workers_dev = true

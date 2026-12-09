@@ -102,17 +102,21 @@ artifact unpacked into `dist/` of a checkout of its commit (`tar -xzf webcode-di
 
 ```sh
 sh deploy/deploy.sh --env production cdn # the frames on *.webpodjs.com (touches no app)
-sh deploy/deploy.sh --env staging app    # webcode-app-staging (staging.webpod.top), to try a build first
+sh deploy/deploy.sh --env staging        # staging.webpod.top and its frames (*.webpodjs.com/stg/), to try a build first
 sh deploy/deploy.sh --env production     # both: webpod.top and *.webpodjs.com
 ```
 
-Staging is the app alone, a Worker of its own (`webcode-app-staging`, production's variables) on `staging.webpod.top`, a
+Staging is a Worker of its own for the app (`webcode-app-staging`, production's variables) on `staging.webpod.top`, a
 Custom Domain on webpod.top's site (as the same-site execution origin `exec.webpod.top` requires; workers.dev is another
-site), and on workers.dev; it uses production's
-cdn, whose files are those of the build the cdn was last deployed with: deploy the cdn from the same build first. The
-top levels of the two `wrangler.toml` (any account's, the Deploy to Cloudflare button's) have names of their own,
-`webcode-app-dev` and `webcode-cdn-dev`, so that deploying one in WebCode's account touches neither production nor
-staging.
+site), and on workers.dev; and one for its frames (`webcode-cdn-staging`): the frames' names, below `/stg/`
+(`https://{{uuid}}.webpodjs.com/stg/{{quality}}/{{commit}}`, the page's frames with `--env staging`; `build.sh` stages
+the cdn's files there, `WEBCODE_CDN_PATH=stg`). Its route `*.webpodjs.com/stg/*` takes those paths before production's
+`*.webpodjs.com/*` (the more specific pattern wins). The name stays the frames' own, one label: the webview and the
+extension host frames check that it is derived from the app's origin (`<hash>.`; `{{uuid}}-stg` failed that check). So
+staging has its commits' frames, whatever production was last deployed with, and a staging deploy touches nothing of
+production's; no DNS record or certificate of its own. The top levels of the two `wrangler.toml`
+(any account's, the Deploy to Cloudflare button's) have names of their own, `webcode-app-dev` and `webcode-cdn-dev`, so
+that deploying one in WebCode's account touches neither production nor staging.
 
 It builds the page again with the deployment's addresses (`VITE_WEBCODE_FRAMES`, by default
 `https://{{uuid}}.webpodjs.com/{{quality}}/{{commit}}`; `WEBCODE_EXEC_URL`, by default webpodexec.top's files of
