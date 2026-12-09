@@ -1,0 +1,35 @@
+A Simple Browser restored with the window asks the embedder for the address now of the page it had
+(the command webcode.currentPreviewUrl, when there is one): a forwarded port's preview has another
+address in WebCode's next load, and the old one answers "pod not running". Without the command, or
+for another URL, the address it had.
+
+diff --git a/extensions/simple-browser/src/extension.ts b/extensions/simple-browser/src/extension.ts
+index d04924476a3a6c9a7db5ebd84659a264d39f97cd..eb29093a526453693a807c667f985f9865e2567e 100644
+--- a/extensions/simple-browser/src/extension.ts
++++ b/extensions/simple-browser/src/extension.ts
+@@ -54,7 +54,7 @@ export function activate(context: vscode.ExtensionContext) {
+ 
+ 	context.subscriptions.push(vscode.window.registerWebviewPanelSerializer(SimpleBrowserView.viewType, {
+ 		deserializeWebviewPanel: async (panel, state) => {
+-			manager.restore(panel, state);
++			await manager.restore(panel, state);
+ 		}
+ 	}));
+ 
+diff --git a/extensions/simple-browser/src/simpleBrowserManager.ts b/extensions/simple-browser/src/simpleBrowserManager.ts
+index ef485916411cd744380c5a697454f1220ff91ecf..2041fe663d7218d1e212f842f385ddd77ff96ffc 100644
+--- a/extensions/simple-browser/src/simpleBrowserManager.ts
++++ b/extensions/simple-browser/src/simpleBrowserManager.ts
+@@ -31,8 +31,10 @@ export class SimpleBrowserManager {
+ 		}
+ 	}
+ 
+-	public restore(panel: vscode.WebviewPanel, state: any): void {
+-		const url = state?.url ?? '';
++	public async restore(panel: vscode.WebviewPanel, state: any): Promise<void> {
++		let url = state?.url ?? '';
++		// The embedder's address now of a forwarded port's address in the earlier window (a URL that changed), if it has one.
++		url = await vscode.commands.executeCommand<string | undefined>('webcode.currentPreviewUrl', url).then(current => current || url, () => url);
+ 		const view = SimpleBrowserView.restore(this.extensionUri, url, panel);
+ 		this.registerWebviewListeners(view);
+ 		this._activeView ??= view;

@@ -91,8 +91,12 @@ export interface IWebPodListen {
 
 /** `pod.net`. */
 export interface IWebPodNet {
-	/** A URL that serves the guest's port `port` (a preview, on an origin of its own). */
-	expose(port: number): Promise<string>;
+	/**
+	 * A URL that serves the guest's port `port` (a preview, on an origin of its own; the same for a pod and port from
+	 * load to load). `startRetry`: for how many seconds a navigation answered 502, 503 or 504 shows that the server
+	 * is starting and is tried again (WebPod's default 20).
+	 */
+	expose(port: number, options?: { startRetry?: number | boolean }): Promise<string>;
 	/** Withdraws the preview of `port` (WebPod 0.3.4 and later). */
 	unexpose?(port: number): void;
 	/**

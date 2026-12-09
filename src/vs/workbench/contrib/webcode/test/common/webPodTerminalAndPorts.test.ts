@@ -10,7 +10,7 @@ import { TunnelPrivacyId } from '../../../../../platform/tunnel/common/tunnel.js
 import { FakeWebPod } from '../../../../services/webcode/test/common/fakeWebPod.js';
 import { IWebCodeOptions } from '../../../../services/webcode/common/webcodeOptions.js';
 import { WebPodTerminalBackend } from '../../common/webPodTerminalBackend.js';
-import { WebPodTunnelProvider } from '../../common/webPodTunnel.js';
+import { RESTORED_START_RETRY, WebPodTunnelProvider } from '../../common/webPodTunnel.js';
 import { watchPodPorts } from '../../common/webPodPorts.js';
 import { CandidatePort } from '../../../../services/remote/common/tunnelModel.js';
 
@@ -172,6 +172,35 @@ suite('WebPod ports', () => {
 		assert.deepStrictEqual(pod.exposed, [5173]);
 		await tunnel.dispose();
 		assert.deepStrictEqual(pod.unexposed, [5173]);
+	});
+
+	test('the previews of the ports forwarded in a load are served again on the next one, at their address now', async () => {
+		let kept: { port: number; url: string }[] = [];
+		const previews = { get: () => kept, set: (port: number, url: string) => { kept = [...kept.filter(p => p.port !== port), { port, url }]; }, delete: (port: number) => { kept = kept.filter(p => p.port !== port); } };
+		const pod = new FakeWebPod();
+		const first = new WebPodTunnelProvider(Promise.resolve(pod), previews);
+		const a = await first.forwardPort({ remoteAddress: { host: 'localhost', port: 5173 } });
+		const b = await first.forwardPort({ remoteAddress: { host: 'localhost', port: 3000 } });
+		assert.deepStrictEqual(kept.map(p => p.port), [5173, 3000]);
+		// Stopped by the user: not served again. Closed with the page: kept.
+		await (b as { dispose(): Promise<void> }).dispose();
+		first.willUnload();
+		await (a as { dispose(): Promise<void> }).dispose();
+		assert.deepStrictEqual(kept, [{ port: 5173, url: 'https://preview-5173.example/' }]);
+
+		// The next load: a pod whose previews have other addresses.
+		const next = new FakeWebPod();
+		next.net.expose = async (port: number, options?: { startRetry?: number | boolean }) => { next.exposed.push(port); next.exposeOptions.push(options); return 'https://new-' + port + '.example/'; };
+		const second = new WebPodTunnelProvider(Promise.resolve(next), previews);
+		await second.restorePreviews();
+		assert.deepStrictEqual(next.exposeOptions, [{ startRetry: RESTORED_START_RETRY }]);
+		assert.strictEqual(await second.currentPreviewUrl('https://preview-5173.example/app/?q=1#top'), 'https://new-5173.example/app/?q=1#top');
+		assert.strictEqual(await second.currentPreviewUrl('https://example.com/'), undefined);
+		assert.deepStrictEqual(kept, [{ port: 5173, url: 'https://new-5173.example/' }]);
+		// The workbench forwards it again (its restored forwarded ports): still waiting for its server; a new port not.
+		await second.forwardPort({ remoteAddress: { host: 'localhost', port: 5173 } });
+		await second.forwardPort({ remoteAddress: { host: 'localhost', port: 8080 } });
+		assert.deepStrictEqual(next.exposeOptions, [{ startRetry: RESTORED_START_RETRY }, { startRetry: RESTORED_START_RETRY }, undefined]);
 	});
 
 	test('listening ports are the candidates', () => {
