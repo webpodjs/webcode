@@ -311,10 +311,7 @@
       "location": "web",
       "reason": "Declarative (no code)",
       "checkedVersion": "1.1.1",
-      "status": "tested",
-      "knownIssues": [
-        "Installing fails: Cannot read properties of null (reading 'replace') (to investigate)"
-      ]
+      "status": "tested"
     },
     {
       "id": "EricSia.pythonsnippets3",

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { handleGallery, rewriteUrls } from "../src/gallery.js";
+import { fillDisplayNames, handleGallery, rewriteUrls } from "../src/gallery.js";
 import worker from "../src/worker.js";
 
 const APP = "https://app.example";
@@ -88,6 +88,20 @@ test("HEAD has no body; a custom upstream is used as is", async () => {
   assert.equal(r.status, 200);
   assert.equal(r.body, null);
   assert.equal(u.calls[0].url, "https://mirror.example/vscode/unpkg/a/b/1.0.0/extension/package.json");
+});
+
+test("extensions without a display name get their name, publishers theirs; other JSON is left alone", async () => {
+  const body = JSON.stringify({ results: [{ extensions: [
+    { extensionName: "MagicPython", displayName: null, publisher: { publisherName: "magicstack", displayName: null } },
+    { extensionName: "yaml", displayName: "YAML", publisher: { publisherName: "redhat", displayName: "Red Hat" } },
+  ] }] });
+  const u = upstream({ "/vscode/gallery/extensionquery": { body }, "/vscode/gallery/magicstack/MagicPython/latest": { body: '{"extensionName":"MagicPython","displayName":null}' } });
+  const q = await (await handleGallery(req("/_gallery/vscode/gallery/extensionquery", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }), u)).json();
+  assert.deepEqual(q.results[0].extensions.map((e) => [e.displayName, e.publisher.displayName]), [["MagicPython", "magicstack"], ["YAML", "Red Hat"]]);
+  const latest = await (await handleGallery(req("/_gallery/vscode/gallery/magicstack/MagicPython/latest"), u)).json();
+  assert.equal(latest.displayName, "MagicPython");
+  assert.equal(fillDisplayNames("not json"), "not json");
+  assert.equal(fillDisplayNames('{"a":null}'), '{"a":null}');
 });
 
 test("rewriteUrls: plain and escaped forms", () => {

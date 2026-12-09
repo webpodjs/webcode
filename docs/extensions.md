@@ -134,7 +134,7 @@ written by hand, from the report.
 | `jmxgrog.vscode-nuget-package-manager` | main | host | Node only |  |  |
 | `kilocode.kilo-code` | main | host | Node only | Installing takes over 3 minutes (a large package, written file by file to the pod's home) |  |
 | `llvm-vs-code-extensions.vscode-clangd` | main | host | Node only; downloads or runs a clangd binary | A native clangd runs in the guest (emulated); Downloading clangd from GitHub releases fails from the browser (no CORS) | clangd.path set to a WebAssembly clangd launcher |
-| `magicstack.MagicPython` | none | web | Declarative (no code) | Installing fails: Cannot read properties of null (reading 'replace') (to investigate) |  |
+| `magicstack.MagicPython` | none | web | Declarative (no code) |  |  |
 | `mechatroner.rainbow-csv` | browser, main | web | Browser entry point |  |  |
 | `MermaidChart.vscode-mermaid-chart` | main | host | Node only |  |  |
 | `meta.pyrefly` | main | host | Node only | Its bundled server (bin/pyrefly) is a native binary: it runs in the guest (emulated) |  |

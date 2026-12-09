@@ -108,10 +108,41 @@ export async function handleGallery(req, { mount = "/_gallery", upstream = DEFAU
   if (req.method !== "HEAD" && /\bjson\b/.test(type) && res.status !== 304) {
     // Asset and file URLs in the gallery's answers point at the upstream: point them here instead.
     const base = url.origin + mount;
-    const rewritten = rewriteUrls(await res.text(), upstream, base);
+    let json = await res.text();
+    if (res.ok && /^\/vscode\/gallery\/(?:extensionquery$|[^/]+\/[^/]+\/latest$)/.test(path)) json = fillDisplayNames(json);
+    const rewritten = rewriteUrls(json, upstream, base);
     return new Response(rewritten, { status: res.status, headers: out });
   }
   return new Response(req.method === "HEAD" ? null : res.body, { status: res.status, headers: out });
+}
+
+/**
+ * Open VSX answers null for the display name of an extension without one (and of its publisher); the workbench takes
+ * them for strings (the install dialog's links, labels): its name in their place, as the Marketplace answers.
+ * Gallery extensions of an extensionquery answer, or one of a /latest answer; other JSON is left as it is.
+ */
+export function fillDisplayNames(json) {
+  let data;
+  try {
+    data = JSON.parse(json);
+  } catch {
+    return json;
+  }
+  let filled = false;
+  const fill = (e) => {
+    if (!e || typeof e !== "object" || typeof e.extensionName !== "string") return;
+    if (!e.displayName) {
+      e.displayName = e.extensionName;
+      filled = true;
+    }
+    if (e.publisher && typeof e.publisher === "object" && !e.publisher.displayName) {
+      e.publisher.displayName = e.publisher.publisherName;
+      filled = true;
+    }
+  };
+  if (Array.isArray(data?.results)) for (const r of data.results) for (const e of r?.extensions ?? []) fill(e);
+  else fill(data);
+  return filled ? JSON.stringify(data) : json;
 }
 
 /** Replaces the upstream origin in JSON text, in plain and in JSON-escaped (\/) form. */
