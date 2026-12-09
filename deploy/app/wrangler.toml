@@ -41,11 +41,13 @@ PROXY_GIT_HOSTS = "github.com,gitlab.com,bitbucket.org"
 PROXY_ORIGINS = "https://webpodexec.top"
 GITHUB_CLIENT_ID = "Ov23limKQr0p5Njf9He6"
 
-# Staging: a Worker of its own on workers.dev (webcode-app-staging.<account>.workers.dev), production's variables. It
-# shares the cdn with production: its frames are those of the commit the cdn was last deployed with.
+# Staging: a Worker of its own, production's variables, on staging.webpod.top (webpod.top's site, as the same-site
+# execution origin exec.webpod.top requires) and on workers.dev (webcode-app-staging.<account>.workers.dev). It shares
+# the cdn with production: its frames are those of the commit the cdn was last deployed with.
 [env.staging]
 name = "webcode-app-staging"
 workers_dev = true
+routes = [{ pattern = "staging.webpod.top", custom_domain = true }]
 
 [env.staging.vars]
 GALLERY_UPSTREAM = "https://open-vsx.org"
