@@ -111,6 +111,11 @@ jobs:
           DEBUG: pw:browser
         run: node smoke.mjs --browser webkit --out smoke-results-webkit.json --total 600
 
+      - name: App test (web manifest, installable)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: node app.mjs
+
       # The timings of the runs of develop, kept in the cache; a pull request compares with them and adds nothing.
       - name: Startup history
         if: always()

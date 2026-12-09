@@ -9,6 +9,7 @@ import { createRemoteResourceProvider } from "./remoteResources";
 import { contributeRemoteServicesBootOptions } from "./remoteServices";
 import { SERVER_APP_ROOT, contributeBootOptions, createWebSocketFactory } from "./server";
 import { authOptions } from "./auth";
+import { browserCommands, setUpBrowserIntegration } from "./browser";
 import { extensionOptions } from "./extensions";
 import { serverTreeFiles } from "./serverFiles";
 import { contributeToolsBootOptions } from "./tools";
@@ -24,6 +25,9 @@ const WORKSPACE_ROOT = "/workspace";
 const params = new URL(location.href).searchParams;
 const podParam = params.get("pod");
 const podId = podParam && podParam !== "off" ? podParam : "default";
+
+// Installing the app, the keyboard in full screen (browser.ts).
+setUpBrowserIntegration();
 
 // One tab per pod: wait until this tab has the pod before anything boots it.
 const tab = podParam !== "off" ? await holdPod(podId) : undefined;
@@ -92,6 +96,7 @@ async function main(): Promise<void> {
 	const workbenchPod = pod && project ? pod.then(async (p) => { await p.fs.mkdir(project.folder, { recursive: true }).catch(() => {}); return p; }) : pod;
 	if (import.meta.env.DEV) (globalThis as { webcodeServerFiles?: unknown }).webcodeServerFiles = serverFiles;
 	const options: ConstructionOptions = {
+		commands: browserCommands((message) => void workbench.window.showInformationMessage(message)),
 		...authOptions(workbench),
 		webviewEndpoint: extensions.webviewEndpoint,
 		webcodeExtensions: extensions.webcodeExtensions,
