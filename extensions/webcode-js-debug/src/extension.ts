@@ -3,15 +3,13 @@
  *  Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-// JavaScript debugging in WebCode: js-debug's Node launch configurations get an inspector port (launch.ts), whose
-// connection is kept busy, and the ones that cannot work from a page (a browser's, the JavaScript Debug Terminal's)
-// stop with a message. A web extension: it runs in the web worker extension host, and does not start the Node one.
+// JavaScript debugging in WebCode: js-debug's Node launch configurations get an inspector port (launch.ts), and the
+// ones that cannot work from a page (a browser's, the JavaScript Debug Terminal's) stop with a message. A web extension: it runs in the web worker extension host, and does not start the Node one.
 
 import * as vscode from 'vscode';
 import { BROWSER_TYPES, NODE_TYPES, NodeLaunchConfiguration, TERMINAL_TYPE, freePort, runsNode, startsProgram, withInspectorPort } from './launch';
 
 const GUEST_NOTICE_DISMISSED = 'guestNoticeDismissed';
-const KEEPALIVE_MS = 4000;
 
 export function activate(context: vscode.ExtensionContext): void {
 	// The inspector ports given to programs whose session has not ended.
@@ -45,26 +43,11 @@ export function activate(context: vscode.ExtensionContext): void {
 	for (const type of NODE_TYPES) {
 		context.subscriptions.push(vscode.debug.registerDebugConfigurationProvider(type, node));
 	}
-	// WebPod closes a connection between a host process and the guest after about 10 s without data: the inspector's,
-	// which js-debug's session of a program (a child session) holds, would go while the program is paused or quiet, and
-	// the program would run on without the debugger. Until WebPod keeps such connections, an evaluation every few
-	// seconds keeps it busy.
-	const keepalives = new Map<string, ReturnType<typeof setInterval>>();
-	context.subscriptions.push(vscode.debug.onDidStartDebugSession(session => {
-		if (session.type === 'pwa-node' && session.parentSession) {
-			keepalives.set(session.id, setInterval(() => {
-				session.customRequest('evaluate', { expression: '0', context: 'watch' }).then(undefined, () => { });
-			}, KEEPALIVE_MS));
-		}
-	}));
 	context.subscriptions.push(vscode.debug.onDidTerminateDebugSession(session => {
-		clearInterval(keepalives.get(session.id));
-		keepalives.delete(session.id);
 		if (!session.parentSession) {
 			ports.delete(session.configuration.attachSimplePort);
 		}
 	}));
-	context.subscriptions.push({ dispose: () => keepalives.forEach(clearInterval) });
 
 	const unavailable = (message: string): vscode.DebugConfigurationProvider => ({
 		resolveDebugConfiguration() {

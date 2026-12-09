@@ -16,9 +16,9 @@
 // the test installs a probe extension with a Node entry only into the pod and adds files to the workspace.
 // Checks, on the warm load: the explorer lists /workspace, the remote connection is up, the Node extension
 // host is not started before a Node extension needs it and starts when one does, a terminal runs a command,
-// search finds a file's text, a Node program stops on a debugger statement, still stops 30 s later (WebPod closes
-// idle connections between host processes and the guest) and runs on to its end; on a phone's screen (another browser,
-// emulating one), the narrow layout: the side bar in the editor area's place, and back. Then a third load, with ?repo=: the repository's folder opens in Restricted Mode and
+// search finds a file's text, a Node program stops on a debugger statement, still stops 30 s later (WebPod 0.4.0
+// closed idle connections between host processes and the guest after 10 s) and runs on to its end; on a phone's screen
+// (another browser, emulating one), the narrow layout: the side bar in the editor area's place, and back. Then a third load, with ?repo=: the repository's folder opens in Restricted Mode and
 // the clone's files come into the explorer. Timings are milliseconds from the navigation's start, in the page.
 import { spawn } from "node:child_process";
 import { createHash, X509Certificate } from "node:crypto";
