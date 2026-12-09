@@ -147,7 +147,7 @@ try {
   };
   const quickOpen = async (query, session) => {
     const t0 = Date.now();
-    if (session === "new") {
+    if (session !== "same") {
       await page.evaluate((query) => { void globalThis.webcodeWorkbench.commands.executeCommand("workbench.action.quickOpen", query); }, query);
     } else {
       await page.locator(".quick-input-widget .quick-input-box input").fill(query);
@@ -159,6 +159,12 @@ try {
   await quickOpen(queries[1], "same");
   await closeQuickOpen();
   await quickOpen(queries[2], "new");
+  await closeQuickOpen();
+  // As a user would: the first query of a load some time after it (the file list is made once the window is idle).
+  await page.goto(pageUrl({ folder }), { waitUntil: "domcontentloaded" });
+  await until(() => document.querySelectorAll(".explorer-folders-view .monaco-list-row").length > 5);
+  await page.waitForTimeout(15000);
+  await quickOpen(queries[0], "first, 15 s after a load");
   await closeQuickOpen();
 
   // Text search, in the Search view: until its message has the counts and the search is over.
