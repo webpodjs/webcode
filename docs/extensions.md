@@ -80,7 +80,10 @@ Processes that extensions start follow webpod's host mode: Node programs and Web
 host, other programs in the guest (emulated, slow). The Node extension host itself never runs in the guest.
 
 Exceptions are set in product.json's `extensionKind` (`["workspace", "-web"]`: the Node extension host only),
-generated from the table below. A user can override them with the `remote.extensionKind` setting.
+generated from the table below. A UI extension (`extensionKind: ["ui"]`, for the local machine) with a Node entry
+point only cannot be installed, as WebCode has no local Node extension host; those that work in the pod get
+`["workspace"]` from the table's `extensionKind` (vscode-pdf). A user can override them with the
+`remote.extensionKind` setting.
 
 ## Proposed APIs
 
@@ -126,7 +129,7 @@ written by hand, from the report.
 | `charliermarsh.ruff` | main | host | Node only | The bundled ruff is a native binary: it runs in the guest (emulated) unless pointed at a WebAssembly ruff | ruff.path set to a WebAssembly ruff launcher |
 | `Codeium.windsurfPyright` | main | unsupported | Node only | Refuses to activate outside Devin (its license) |  |
 | `Continue.continue` | main | host | Node only | Bundled native binaries run in the guest (emulated): bin/napi-v3/linux/x64/libonnxruntime.so.1.14.0, out/node_modules/@vscode/ripgrep/bin/rg; Native Node modules have no host-mode build: bin/napi-v3/linux/x64/onnxruntime_binding.node, out/build/Release/node_sqlite3.node, out/crypt32-x64-DGNGT7PC.node |  |
-| `cweijan.vscode-office` | browser, main | web | Browser entry point | Its browser build fails to activate (Cannot load module 'pdf-lib') |  |
+| `cweijan.vscode-office` | browser, main | host | Its browser build fails to activate (Cannot load module 'pdf-lib'); its Node one works |  |  |
 | `Dart-Code.dart-code` | main | host | Node only | Debug adapters and debuggees that are native run in the guest (emulated) |  |
 | `Dart-Code.flutter` | main | host | Node only |  |  |
 | `DavidAnson.vscode-markdownlint` | browser, main | web | Browser entry point |  |  |
@@ -173,12 +176,12 @@ written by hand, from the report.
 | `ms-toolsai.vscode-jupyter-slideshow` | browser, main | web | Browser entry point |  |  |
 | `ms-vscode.cmake-tools` | main | host | Node only | Debug adapters and debuggees that are native run in the guest (emulated) |  |
 | `ms-vscode.js-debug` | main | host | Node only | The program being debugged runs in the guest (emulated): host mode has no inspector. Node launch configurations attach through an inspector port, which the built-in webcode-js-debug extension sets; child processes are not debugged; No JavaScript Debug Terminal, auto attach or browser debugging (docs/debugging.md) |  |
-| `ms-vscode.js-debug-companion` | main | unsupported | Node only | A UI extension (extensionKind ui) without a browser entry point: not installable, WebCode has no local Node extension host |  |
+| `ms-vscode.js-debug-companion` | main | unsupported | Launches and debugs browsers on the local machine for the JavaScript debugger: a UI extension WebCode has no place for |  |  |
 | `ms-vscode.live-server` | main | host | Node only |  |  |
 | `ms-vscode.powershell` | main | host | Node only | Debug adapters and debuggees that are native run in the guest (emulated) |  |
 | `ms-vscode.vscode-js-profile-table` | browser, main | unsupported | Browser entry point | Not on Open VSX |  |
 | `openai.chatgpt` | main | host | Node only | A very large package (356 MB, 13,519 files, 1 GB unpacked): installing takes minutes |  |
-| `openai.codex-audio` | main | unsupported | Node only | Native Node modules have no host-mode build: vendor/pvrecorder/lib/linux/x86_64/pv_recorder.node; A UI extension (extensionKind ui) without a browser entry point: not installable, WebCode has no local Node extension host |  |
+| `openai.codex-audio` | main | unsupported | Records and plays audio on the local machine: a UI extension (extensionKind ui) with a Node entry point only, which WebCode has no place for | Native Node modules have no host-mode build: vendor/pvrecorder/lib/linux/x86_64/pv_recorder.node |  |
 | `PKief.material-icon-theme` | browser, main | web | Browser entry point |  |  |
 | `posit.publisher` | main | host | Node only |  |  |
 | `posit.shiny` | main | host | Node only |  |  |
@@ -200,7 +203,7 @@ written by hand, from the report.
 | `streetsidesoftware.code-spell-checker` | main | host | Node only |  |  |
 | `svelte.svelte-vscode` | main | host | Node only; the language server is JavaScript | The TypeScript plugin needs the Node TypeScript server |  |
 | `synedra.auto-run-command` | main | host | Node only |  |  |
-| `tomoki1207.pdf` | main | unsupported | Node only | A UI extension (extensionKind ui) without a browser entry point: not installable, WebCode has no local Node extension host |  |
+| `tomoki1207.pdf` | main | host | A UI extension (extensionKind ui) with a Node entry point only: WebCode runs it in the pod, its viewer is a webview |  |  |
 | `usernamehw.errorlens` | browser, main | web | Browser entry point |  |  |
 | `vadimcn.vscode-lldb` | main | host | Node only | Debug adapters and debuggees that are native run in the guest (emulated) |  |
 | `VMware.vscode-spring-boot` | main | host | Node only | Needs a Java runtime, which the pod does not have: its language client fails to start |  |

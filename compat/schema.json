@@ -84,6 +84,14 @@
             ],
             "description": "scanned: from scripts/compat-scan.mjs only; reviewed: checked by hand (manifest, README); tested: run in WebCode"
           },
+          "extensionKind": {
+            "type": "array",
+            "items": {
+              "enum": ["ui", "workspace", "web"]
+            },
+            "minItems": 1,
+            "description": "The extension kinds WebCode gives it in place of its manifest's (product.json's extensionKind): [\"workspace\"] for a UI extension that works in the pod's Node extension host, as WebCode has no local one"
+          },
           "apiProposals": {
             "type": "array",
             "items": {

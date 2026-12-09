@@ -30,6 +30,10 @@
 	"trustedExtensionAuthAccess": {},
 	"voiceWsUrl": null,
 	"extensionKind": {
+		"cweijan.vscode-office": [
+			"workspace",
+			"-web"
+		],
 		"eamodio.gitlens": [
 			"workspace",
 			"-web"
@@ -41,6 +45,9 @@
 		"ms-python.python": [
 			"workspace",
 			"-web"
+		],
+		"tomoki1207.pdf": [
+			"workspace"
 		]
 	},
 	"extensionEnabledApiProposals": {

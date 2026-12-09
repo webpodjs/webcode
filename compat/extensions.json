@@ -912,13 +912,10 @@
         "browser",
         "main"
       ],
-      "location": "web",
-      "reason": "Browser entry point",
+      "location": "host",
+      "reason": "Its browser build fails to activate (Cannot load module 'pdf-lib'); its Node one works",
       "checkedVersion": "4.2.3",
-      "status": "tested",
-      "knownIssues": [
-        "Its browser build fails to activate (Cannot load module 'pdf-lib')"
-      ]
+      "status": "tested"
     },
     {
       "id": "REditorSupport.r",
@@ -1030,12 +1027,9 @@
         "main"
       ],
       "location": "unsupported",
-      "reason": "Node only",
+      "reason": "Launches and debugs browsers on the local machine for the JavaScript debugger: a UI extension WebCode has no place for",
       "checkedVersion": "1.1.3",
-      "status": "tested",
-      "knownIssues": [
-        "A UI extension (extensionKind ui) without a browser entry point: not installable, WebCode has no local Node extension host"
-      ]
+      "status": "tested"
     },
     {
       "id": "MermaidChart.vscode-mermaid-chart",
@@ -1134,12 +1128,12 @@
       "entryPoints": [
         "main"
       ],
-      "location": "unsupported",
-      "reason": "Node only",
+      "location": "host",
+      "reason": "A UI extension (extensionKind ui) with a Node entry point only: WebCode runs it in the pod, its viewer is a webview",
       "checkedVersion": "1.2.2",
       "status": "tested",
-      "knownIssues": [
-        "A UI extension (extensionKind ui) without a browser entry point: not installable, WebCode has no local Node extension host"
+      "extensionKind": [
+        "workspace"
       ]
     },
     {
@@ -1224,10 +1218,9 @@
         "main"
       ],
       "location": "unsupported",
-      "reason": "Node only",
+      "reason": "Records and plays audio on the local machine: a UI extension (extensionKind ui) with a Node entry point only, which WebCode has no place for",
       "knownIssues": [
-        "Native Node modules have no host-mode build: vendor/pvrecorder/lib/linux/x86_64/pv_recorder.node",
-        "A UI extension (extensionKind ui) without a browser entry point: not installable, WebCode has no local Node extension host"
+        "Native Node modules have no host-mode build: vendor/pvrecorder/lib/linux/x86_64/pv_recorder.node"
       ],
       "checkedVersion": "26.1201.41126",
       "status": "tested"
