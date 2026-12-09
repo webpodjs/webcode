@@ -16,7 +16,7 @@ Rules:
 | `webcode-pod-remote-services` | with a pod, registers the pod's file system for `vscode-remote` and the remote agent whose environment the page knows, in place of the server's |
 | `webcode-search-in-page` | the remote Node extension host does not register ripgrep search for `webpod+` authorities |
 | `webcode-terminal-backend` | the server's terminal backend is not registered when a backend for its authority exists |
-| `web-extension-host-first` | runs every extension that can run in the web worker extension host there, also when it is installed remotely; product.json's `extensionKind` may opt an extension out with `-web` ([extensions.md](extensions.md)) |
+| `web-extension-host-first` | runs every extension that can run in the web worker extension host there, also when it is installed remotely; product.json's `extensionKind` may opt an extension out with `-web`; the TypeScript extension and the extensions with TypeScript server plugins run in the remote one while one of those is enabled ([extensions.md](extensions.md)) |
 | `web-extension-host-remote-resources` | the web worker extension host gets the files of remotely installed extensions (and of the workspace) on its frame's own origin: a service worker of the frame asks the window, which reads them (fetch, XMLHttpRequest and `new Worker` of `vscode-remote` URIs work) |
 | `webview-image-proxy` | webviews load images of other sites through `/_img` on the frames' origin (COEP `require-corp` would block them; Safari has no `credentialless`) |
 | `lazy-remote-extension-host` | starts the pod's remote (Node) extension host only when one of its extensions is activated (`ExtensionHostStartup.LazyOnActivation`) |
@@ -30,4 +30,8 @@ Rules:
 | `touch-row-height` | taller rows in the explorer, open editors, search, SCM, tree views and quick input where the primary pointer is a finger |
 | `webcode-language-packs` | the web workbench does not register upstream's language packs service (the gallery's language packs): WebCode's, with the build's display languages, takes its place ([languages.md](languages.md)) |
 | `git-identity-prompt` | a commit that fails for want of git's user.name or user.email offers to set them (prefilled from the GitHub account when signed in) in the global git config, then runs again |
+<<<<<<< HEAD
 | `extension-update-target-platform` | an extension installed from the gallery, and one compared with the gallery for updates, take the gallery's build for the server's target platform when there is one (not the universal build a query for the web answered): ms-python.python was updated at every load ([extensions.md](extensions.md)) |
+=======
+| `port-forward-errors` | an automatic port forward that fails says why (an error notification with Retry) and leaves a row in the Ports view ("Not forwarded: <reason>") whose Forward Port tries again; upstream drops it silently |
+>>>>>>> origin/develop

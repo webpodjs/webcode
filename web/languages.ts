@@ -5,8 +5,9 @@
 // The workbench's display languages (docs/languages.md), made from the language packs of compat/languages.json
 // (scripts/fetch-languages.mjs: web/.languages) for the web workbench of lib/vscode-web, under the workbench's
 // path, nls/:
-//   nls/<locale>/nls.messages.js        the workbench's messages, in its build's order (nls.keys.json), English where
-//                                       the pack has none; the page loads it in place of out/nls.messages.js
+//   nls/<locale>/nls.messages.js        the workbench's messages, in its build's order (nls.keys.json): WebCode's own
+//                                       (i18n/<locale>.json), else the pack's, else English; the page loads it in
+//                                       place of out/nls.messages.js
 //   nls/<commit>/<version>/<locale>/<extension id>/package     a built-in extension's manifest translations, and
 //   nls/<commit>/<version>/<locale>/<extension id>/i18n.json   all of its translations: where the workbench looks
 //                                       for them with product.json's extensionsGallery.nlsBaseUrl (nls/)
@@ -49,11 +50,14 @@ export function languageFiles(root: string, web: string, languages: DisplayLangu
     // As VS Code's own when it starts with a language pack (src/vs/base/node/nls.ts): each key of the build, in order.
     const main = translations.find((t) => t.id === "vscode");
     const contents: Record<string, Record<string, string>> = main ? JSON.parse(read(main.path)).contents : {};
+    // The translations of WebCode's own messages (its overlay's localize() calls, which no pack has), by module and key.
+    const ownFile = join(root, "i18n", locale + ".json");
+    const own: Record<string, Record<string, string>> = existsSync(ownFile) ? JSON.parse(readFileSync(ownFile, "utf8")) : {};
     const messages: string[] = [];
     let i = 0;
     for (const [module, moduleKeys] of keys) {
       for (const key of moduleKeys) {
-        messages.push(contents[module]?.[key] ?? english[i]);
+        messages.push(own[module]?.[key] ?? contents[module]?.[key] ?? english[i]);
         i++;
       }
     }

@@ -22,10 +22,15 @@ const REF = /^(?!-)[\w./-]+$/;
 /**
  * A repository as the URL gives it: `github.com/owner/name[@ref][/path]`, or a web or clone URL
  * (`https://github.com/owner/name[.git][/tree/<ref>/<path>]`, `/blob/<ref>/<file>`: its folder, GitLab's
- * `/-/tree/<ref>/<path>`). The ref is one segment: one with slashes comes as `?ref=`.
+ * `/-/tree/<ref>/<path>`). The ref is one segment: one with slashes comes as `?ref=`. `owner/name[@ref]` (and
+ * `owner/name/tree/<ref>/<path>`), without a host, is on GitHub.
  */
 export function parseRepo(text: string): { url: string; host: string; owner: string; name: string; ref?: string; path?: string } | undefined {
-	const parts = text.trim().replace(/^[a-z+]+:\/\//i, "").replace(/[?#].*$/, "").split("/").filter(Boolean);
+	const withScheme = /^[a-z+]+:\/\//i.test(text.trim());
+	let parts = text.trim().replace(/^[a-z+]+:\/\//i, "").replace(/[?#].*$/, "").split("/").filter(Boolean);
+	if (!withScheme && parts.length >= 2 && !/[.:]/.test(parts[0]) && (parts.length === 2 || parts[2] === "tree" || parts[2] === "blob")) {
+		parts = ["github.com", ...parts];
+	}
 	if (parts.length < 3) return undefined;
 	const [host, owner, repo, ...rest] = parts;
 	let [name, ref] = repo.replace(/\.git$/, "").split("@", 2) as [string, string | undefined];

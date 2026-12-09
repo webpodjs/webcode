@@ -33,24 +33,26 @@ A first visit downloads about 110 MB: WebPod's image and boot snapshot (28 MB), 
 files (20 MB), the server's tree (27 MB), the workbench (6 MB). On a slow link they share its bandwidth, so the page
 orders what it controls (`test/e2e/coldstart.mjs` measures it):
 
-1. The workbench's script and styles: `index.html` preloads them. On a first visit (no `webcode.visited` in the page's
-   storage) the pod boots once the workbench is there; afterwards both start together (the workbench comes from the
-   HTTP cache, the pod's assets mostly too).
-2. The pod: WebPod downloads its own assets (host processes', the engine's, the image's) in an order of its own.
-3. The server's tree: once the page has the workbench if its script came fast (16 Mbit/s or more, or from the cache),
-   else once the pod's guest is up; on constrained devices once the server is needed.
+1. The workbench's script: the page fetches it from its start, and how fast it comes says how the rest loads. Fast
+   means its body, as decoded, came at 64 Mbit/s or more between its first and third MB (about 13 to 16 Mbit/s of
+   Brotli or gzip on the wire), or from the HTTP cache (later visits).
+2. The pod: on a fast network it boots alongside the workbench; on a slow one once the workbench is there. WebPod
+   downloads its own assets (host processes', the engine's, the image's) in an order of its own.
+3. The server's tree: on a fast network at once, on a slow one once the pod's guest is up; on constrained devices once
+   the server is needed.
 
-First visits, in seconds, before and after this order (Chromium, `coldstart.mjs`, WebPod 0.4.1):
+First visits, in seconds, before and after this order (Chromium, `coldstart.mjs`, WebPod 0.4.1; without a limit the
+mean of 6 runs, which vary by about 0.3 s):
 
 | | no limit | 10 Mbit/s, 40 ms | 4 Mbit/s, 80 ms |
 |---|---|---|---|
-| first screen (the workbench) | 3.1 → 2.2 | 66.8 → 7.1 | 166 → 15.5 |
-| explorer (the pod's host side) | 4.9 → 6.2 | 84.3 → 65.5 | 209 → 160 |
-| terminal (the guest) | 9.1 → 10.4 | 91.0 → 72.5 | 223 → 173 |
-| server listening | 7.1 → 8.2 | 86.3 → 95.0 | 211 → 229 |
-| first Node extension | 11.9 → 13.4 | 94.0 → 97.7 | 226 → 232 |
+| first screen (the workbench) | 2.8 → 2.7 | 66.8 → 7.7 | 166 → 16.2 |
+| explorer (the pod's host side) | 4.9 → 5.1 | 84.3 → 66.2 | 209 → 160 |
+| terminal (the guest) | 8.8 → 8.9 | 91.0 → 72.4 | 223 → 173 |
+| server listening | 7.0 → 7.3 | 86.3 → 95.1 | 211 → 229 |
+| first Node extension | 11.5 → 11.6 | 94.0 → 97.6 | 226 → 232 |
 
-Without a limit a first visit's pod starts a second later (after the workbench); later visits are as before.
+On a slow link the server comes after the guest (its tree is the last 27 MB): Node extensions a few seconds later.
 
 ## The workbench
 
@@ -77,7 +79,7 @@ The stand-ins replace whole files of the packages, which fail the pack when they
 
 ### Running it
 
-`web/src/server.ts` reads the server's chunks it has from the page's start (they are kept in the Cache API by hash: a second load reads them from there) and downloads the others once the page has the workbench, on a slow network once the pod's guest is up, on constrained devices once the server is needed (see "What the page loads first" below). The pod boots with `waitFor: "host"` (`contributeBootOptions`): it is handed out once its host processes can run, the guest booting on, so neither the server nor the page's own services wait for the guest. Once the pod and the tree are both there, the page adds the tree to the pod's host processes, over the image's npm tree (`pod.hostExec.addTree(tree, { roots: ["/opt/webcode-server"] })`), and lets go of its copy. It then starts the server as a host process:
+`web/src/server.ts` reads the server's chunks it has from the page's start (they are kept in the Cache API by hash: a second load reads them from there) and downloads the others at once on a fast network, on a slow one once the pod's guest is up, on constrained devices once the server is needed (see "What the page loads first" below). The pod boots with `waitFor: "host"` (`contributeBootOptions`): it is handed out once its host processes can run, the guest booting on, so neither the server nor the page's own services wait for the guest. Once the pod and the tree are both there, the page adds the tree to the pod's host processes, over the image's npm tree (`pod.hostExec.addTree(tree, { roots: ["/opt/webcode-server"] })`), and lets go of its copy. It then starts the server as a host process:
 
 ```
 node /opt/webcode-server/out/server-main.js --host 127.0.0.1 --port 8000 --without-connection-token

@@ -8,6 +8,7 @@
 | `?repo=github.com/owner/name@ref` | a branch, a tag, or a commit (its whole 40-digit hash: servers fetch commits by those only) |
 | `?repo=github.com/owner/name&ref=feature/x` | a ref with a `/` in it (`?ref=` wins over the URL's) |
 | `?repo=github.com/owner/name/some/folder` | opens that folder of the clone (a project in a monorepo) |
+| `?repo=owner/name` | without a host: GitHub's (`owner/name@ref` and `owner/name/tree/<ref>/<folder>` too; a first segment with a `.` or `:` is a host) |
 | `?repo=https://github.com/owner/name/tree/<ref>/<folder>` | a repository's web URL as the browser shows it (GitHub's `/tree/`, `/blob/` for a file's folder, GitLab's `/-/tree/`), or its clone URL (`.git`) |
 | `?template=vite-react` | creates `/workspace/vite-react` from create-vite's `react` template |
 | `?template=vite-react&name=app` | the same in `/workspace/app` |
@@ -25,7 +26,7 @@
 
    The notification's Cancel stops git; a clone that fails or is cancelled leaves an empty folder (the workbench removes what git left), and opening the same URL again starts over.
 3. A template: `npx --yes create-vite@9.4.0 <name> --template <template> --no-interactive --no-immediate` in `/workspace`, its version fixed in the workbench's `TEMPLATES` table: `vite-vanilla`, `vite-vue`, `vite-react`, `vite-preact`, `vite-lit`, `vite-svelte`, `vite-solid`, `vite-qwik`, each with a `-ts` variant. npm's registry is reached by the pod's network directly (it sends CORS headers). A folder with files in it already is opened as it is.
-4. Once the folder has its files, if it has a `package.json`: a notification offers to install its dependencies (`npm install`; `pnpm install` with a `pnpm-lock.yaml`, `yarn install` with a `yarn.lock`) and, if it has a `dev` script, to install them and run it, in a terminal of the folder, once the user trusts the folder. The dev server's port is forwarded as any other (its preview in the Ports view).
+4. Once the folder has its files, if it has a `package.json`: a notification offers to install its dependencies (`npm install`; `pnpm install` with a `pnpm-lock.yaml`, `yarn install` with a `yarn.lock`) and, if it has a `dev` script, to install them and run it, in a terminal of the folder, once the user trusts the folder. Terminals have `COREPACK_ENABLE_DOWNLOAD_PROMPT=0`: Corepack downloads the pnpm or yarn that the project names without asking (its prompt would wait for a key). The dev server's port is forwarded as any other (its preview in the Ports view).
 
 Settings: `webcode.openFromUrl.installDependencies`: `prompt` (the default: the notification above), `auto` (install right away in a trusted folder, then offer to run the `dev` script in the same terminal, after the install), `never`.
 

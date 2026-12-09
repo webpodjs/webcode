@@ -7,7 +7,7 @@ import type { Pod } from "@webpodjs/sdk";
 import { bootPod } from "virtual:webpod";
 import { createRemoteResourceProvider } from "./remoteResources";
 import { contributeRemoteServicesBootOptions } from "./remoteServices";
-import { SERVER_APP_ROOT, contributeBootOptions, createWebSocketFactory, terminalEnv } from "./server";
+import { SERVER_APP_ROOT, contributeBootOptions, createWebSocketFactory, downloadServerWhen, terminalEnv } from "./server";
 import { authOptions } from "./auth";
 import { browserCommands, setUpBrowserIntegration } from "./browser";
 import { extensionOptions } from "./extensions";
@@ -18,7 +18,7 @@ import { contributeNetworkBootOptions } from "./network";
 import { holdPod } from "./tabs";
 import { phoneConfigurationDefaults, preventPageZoom } from "./phone";
 import { createWorkspaceProvider } from "./workspace";
-import { isFromUrl, openFromUrl, rememberFromUrl, urlWithFolder } from "./openFromUrl";
+import { isFromUrl, openFromUrl, parseRepo, rememberFromUrl, urlWithFolder } from "./openFromUrl";
 import type { ConstructionOptions, WorkbenchModule } from "./workbench";
 
 const VSCODE = new URL(__WEBCODE_VSCODE_PATH__, document.baseURI).href;
@@ -27,6 +27,11 @@ const WORKSPACE_ROOT = "/workspace";
 const params = new URL(location.href).searchParams;
 const podParam = params.get("pod");
 const podId = podParam && podParam !== "off" ? podParam : "default";
+
+// The workbench's script (26 MB, 5 MB compressed), fetched from the page's start: how fast it comes says how the rest
+// loads (the module then comes from the HTTP cache: its files are cached for good).
+const WORKBENCH_SCRIPT = VSCODE + "out/vs/workbench/workbench.web.main.internal.js";
+const workbenchScript = probeNetwork(WORKBENCH_SCRIPT);
 
 // Installing the app, the keyboard in full screen (browser.ts).
 setUpBrowserIntegration();
@@ -50,31 +55,33 @@ const remoteResourceProvider = podParam !== "off" ? createRemoteResourceProvider
 // their own CSS and have no message bundle.
 const sources = (globalThis as { __WEBCODE_SOURCES__?: { product: Record<string, unknown> } }).__WEBCODE_SOURCES__;
 
-/** The workbench's scripts (index.html preloads them): from the page's start. */
+/** The workbench's scripts. */
 async function loadWorkbench(): Promise<WorkbenchModule> {
 	(globalThis as { _VSCODE_FILE_ROOT?: string })._VSCODE_FILE_ROOT = VSCODE + "out/";
 	if (!sources) {
 		loadCss(VSCODE + "out/vs/workbench/workbench.web.main.internal.css");
 		await loadMessages(VSCODE);
 	}
-	return import(/* @vite-ignore */ VSCODE + "out/vs/workbench/workbench.web.main.internal.js");
+	// On a slow network once the page's own fetch has it all: from the HTTP cache then, in every browser (Chromium also
+	// reads a download in flight; others may download it again).
+	if (!(await workbenchScript.fast)) await workbenchScript.loaded;
+	return import(/* @vite-ignore */ WORKBENCH_SCRIPT);
 }
 const workbenchModule = loadWorkbench();
 
-// A first visit downloads the workbench (5 MB) before the pod's assets (about 80 MB): on a slow network they would
-// share its bandwidth, and the first screen would wait for them all. Afterwards most comes from the HTTP cache (also
-// after an update, the pod's assets mostly) and the pod boots alongside the workbench.
-const VISITED = "webcode.visited";
-const firstVisit = !localStorage.getItem(VISITED);
-void workbenchModule.then(() => localStorage.setItem(VISITED, "1"), () => {});
-
-// The pod: it boots while the workbench loads (on a first visit, once it has).
+// The pod: it boots while the workbench loads, unless the network is slow (the workbench's script from the network at
+// under 13-16 Mbit/s). Then the pod's assets (about 80 MB on a first visit) would share the link with it, and the first
+// screen wait for them all: the pod boots once the workbench is there.
 let pod: Promise<Pod> | undefined;
 if (podParam !== "off") {
 	// ?podLog: all of WebPod's log (engine, FS and net Workers, host processes) on the console, not only warnings.
 	const onLog = params.has("podLog") ? { onLog: (level: string, text: string) => console.info("[webpod " + level + "] " + text) } : {};
 	const options = contributeNetworkBootOptions(contributeToolsBootOptions(contributeRemoteServicesBootOptions(contributeBootOptions({ image: "node-fast", id: podId, hostExec: { node: true, ...onLog }, ...onLog }))));
-	pod = (firstVisit ? workbenchModule.catch(() => undefined) : Promise.resolve()).then(() => bootPod(options));
+	pod = workbenchScript.fast.then((fast) => (fast ? undefined : workbenchModule.catch(() => undefined))).then(() => bootPod(options));
+	// The server's tree (25 MB): on a fast network at once, on a slow one after the pod's assets (the files and a
+	// terminal show sooner, Node extensions come a little later).
+	const started = pod;
+	downloadServerWhen(workbenchScript.fast.then((fast) => (fast ? undefined : started.then((p) => p.ready.guest))));
 	// For tests (?e2e) and the console under vite dev.
 	if (import.meta.env.DEV || params.has("e2e")) (globalThis as { webcodePod?: Promise<Pod> }).webcodePod = pod;
 	const booting = pod;
@@ -95,22 +102,38 @@ function loadCss(href: string): void {
 }
 
 /**
- * Whether the workbench's script came fast: from the HTTP cache, or at 16 Mbit/s or more (5 MB in 2.5 s). Browsers that
- * do not say (no resource timing, no transfer size) count as fast.
+ * Fetches a large file and says early whether the network is fast: its body (as decoded) comes at 64 Mbit/s or more
+ * between its first and third MB, about 13-16 Mbit/s of Brotli or gzip on the wire (or it comes from the cache). The
+ * first MB is not timed: TCP starts slowly. A file shorter than that counts as fast, as does a failed fetch (the page
+ * loads it again, as before).
  */
-function fastNetwork(): boolean {
-	const e = performance.getEntriesByName(VSCODE + "out/vs/workbench/workbench.web.main.internal.js")[0] as PerformanceResourceTiming | undefined;
-	if (!e || !e.transferSize) return true;
-	const ms = e.responseEnd - e.responseStart;
-	return ms <= 0 || (e.encodedBodySize * 8) / ms / 1000 >= 16;
+function probeNetwork(url: string): { fast: Promise<boolean>; loaded: Promise<void> } {
+	let decide!: (fast: boolean) => void;
+	const fast = new Promise<boolean>((resolve) => (decide = resolve));
+	const loaded = (async () => {
+		try {
+			const res = await fetch(url);
+			const reader = res.body!.getReader();
+			let bytes = 0, from = 0;
+			for (;;) {
+				const { done, value } = await reader.read();
+				if (done) break;
+				bytes += value.byteLength;
+				if (!from && bytes >= 1 << 20) from = performance.now();
+				if (from && bytes >= 3 << 20) decide(((bytes - (1 << 20)) * 8) / Math.max(performance.now() - from, 1) / 1000 >= 64);
+			}
+		} catch (e) {
+			console.warn("[webcode] the workbench's script:", e);
+		}
+		decide(true);
+	})();
+	return { fast, loaded };
 }
 
 async function main(): Promise<void> {
 	const workbench = await workbenchModule;
 
-	// On a slow network the server's tree (25 MB) downloads after the pod's assets: the workbench shows the files and
-	// a terminal sooner, Node extensions come a little later. On a fast one (or from the cache) at once.
-	const webSocketFactory = pod && createWebSocketFactory(pod, fastNetwork() ? Promise.resolve() : pod.then((p) => p.ready.guest));
+	const webSocketFactory = pod && createWebSocketFactory(pod);
 	const remoteAuthority = webSocketFactory ? "webpod+" + podId : undefined;
 	const extensions = extensionOptions();
 	const workspaceProvider = remoteAuthority
@@ -126,7 +149,11 @@ async function main(): Promise<void> {
 	const workbenchPod = pod && project ? pod.then(async (p) => { await p.fs.mkdir(project.folder, { recursive: true }).catch(() => {}); return p; }) : pod;
 	if (import.meta.env.DEV) (globalThis as { webcodeServerFiles?: unknown }).webcodeServerFiles = serverFiles;
 	const options: ConstructionOptions = {
-		commands: browserCommands((message) => void workbench.window.showInformationMessage(message)),
+		commands: [
+			...browserCommands((message) => void workbench.window.showInformationMessage(message)),
+			// For the start page's repository field: whether ?repo= takes the text.
+			{ id: "webcode.parseRepository", handler: (text: unknown) => typeof text === "string" && parseRepo(text) !== undefined },
+		],
 		...authOptions(workbench),
 		webviewEndpoint: extensions.webviewEndpoint,
 		webcodeExtensions: extensions.webcodeExtensions,

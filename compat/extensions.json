@@ -364,7 +364,7 @@
         "main"
       ],
       "location": "host",
-      "reason": "Its browser build only asks for another extension (TypeScript IntelliSense for Web) and waits for the answer; its Node build is the language server and the TypeScript plugin",
+      "reason": "Its browser build only asks for another extension (TypeScript IntelliSense for Web) and waits for the answer; its Node build is the language server and the TypeScript plugin, which takes the TypeScript extension to the Node extension host",
       "checkedVersion": "3.4.1",
       "status": "tested"
     },

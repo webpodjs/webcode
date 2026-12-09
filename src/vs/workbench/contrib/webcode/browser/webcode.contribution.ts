@@ -5,6 +5,7 @@ import './webcodeRemoteServices.js';
 import './webcodeOpenFromUrl.js';
 import './webcodeLabels.js';
 import './webcodeImportExport.js';
+import './webcodeWelcome.js';
 import './webcodePodSettings.js';
 import './narrowLayout.js';
 import '../../../services/webcode/browser/webcodeRemoteExtensionsScanner.js';

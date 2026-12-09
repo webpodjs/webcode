@@ -203,9 +203,12 @@ apk() {
 }
 `;
 
-/** The terminals' environment: ENV, when the pod does not keep its system's changes. */
-export function terminalEnv(): Record<string, string> | undefined {
-	return keepSystemChanges() ? undefined : { ENV: SHELL_ENV_FILE };
+/**
+ * The terminals' environment. Corepack downloads the package manager a project names (pnpm, yarn) without asking: its
+ * prompt would wait for a key in Install's terminal, which looks stuck. ENV: when the pod does not keep its system's changes.
+ */
+export function terminalEnv(): Record<string, string> {
+	return { COREPACK_ENABLE_DOWNLOAD_PROMPT: "0", ...(keepSystemChanges() ? {} : { ENV: SHELL_ENV_FILE }) };
 }
 
 /** Writes the terminals' shell startup file (in the pod's home: the guest's, once it is up). */
@@ -279,21 +282,37 @@ async function pruneServerLogs(pod: Pod): Promise<void> {
 }
 
 /**
- * The workbench's connection to the server, through the pod. The server starts once the pod is up; the workbench's
- * connections wait for it. downloadWhen: when the server's chunks that are not cached may download.
+ * Whether the server starts when the workbench first needs it rather than at once: on constrained devices (or with
+ * ?lazyServer; ?eagerServer: at once). See createWebSocketFactory.
  */
-export function createWebSocketFactory(pod: Promise<Pod>, downloadWhen?: Promise<unknown>): WebSocketFactory | undefined {
+function lazyServer(): boolean {
+	return !params.has("eagerServer") && (params.has("lazyServer") || constrainedDevice());
+}
+
+let downloadWhenSet = false;
+/** When the server's chunks that are not cached may download, unless the server starts lazily (then: once needed). */
+export function downloadServerWhen(when: Promise<unknown>): void {
+	downloadWhenSet = true;
+	if (!lazyServer()) void when.then(allowDownload, allowDownload);
+}
+
+/**
+ * The workbench's connection to the server, through the pod. The server starts once the pod is up; the workbench's
+ * connections wait for it.
+ */
+export function createWebSocketFactory(pod: Promise<Pod>): WebSocketFactory | undefined {
 	// On constrained devices (or with ?lazyServer) the server starts when the workbench first opens a connection other
 	// than its management one: the Node extension host's (which starts when a Node extension is needed) or a tunnel's.
 	// Until then the management connection waits for it, which the workbench allows (no time limit on its socket), and
 	// the page's own services (files, search, terminals, the remote environment) do without it. ?eagerServer: at once.
-	const lazy = !params.has("eagerServer") && (params.has("lazyServer") || constrainedDevice());
+	const lazy = lazyServer();
 	let wanted: (reason: string) => void = () => {};
 	const needed = lazy ? new Promise<void>((resolve) => { wanted = (reason) => { log("starting: " + reason); resolve(); }; }) : Promise.resolve();
-	// The server's chunks that are not cached download when downloadWhen says (by default once the pod's guest is up:
-	// the pod's assets first), on constrained devices once the server is needed. The tree goes to the pod as soon as
-	// both are there: the page's copy goes then.
-	void (lazy ? needed : downloadWhen ?? pod.then((p) => p.ready.guest)).then(allowDownload, allowDownload);
+	// The server's chunks that are not cached download when downloadServerWhen said (by default once the pod's guest is
+	// up: the pod's assets first), on constrained devices once the server is needed. The tree goes to the pod as soon
+	// as both are there: the page's copy goes then.
+	if (lazy) void needed.then(allowDownload);
+	else if (!downloadWhenSet) void pod.then((p) => p.ready.guest).then(allowDownload, allowDownload);
 	const tree = pod.then(addServerTree);
 	tree.catch(() => {});
 	void pod.then(writeShellEnv).catch((e) => console.warn("[webcode] terminals' shell startup file:", e));
