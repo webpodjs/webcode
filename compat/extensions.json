@@ -363,14 +363,10 @@
         "browser",
         "main"
       ],
-      "location": "web",
-      "reason": "Browser entry point",
+      "location": "host",
+      "reason": "Its browser build only asks for another extension (TypeScript IntelliSense for Web) and waits for the answer; its Node build is the language server and the TypeScript plugin",
       "checkedVersion": "3.4.1",
-      "status": "tested",
-      "knownIssues": [
-        "The Vue TypeScript plugin runs in tsserver: needs the Node TypeScript server (to be checked)",
-        "Did not activate on a .vue file in the batch test (to investigate)"
-      ]
+      "status": "tested"
     },
     {
       "id": "ms-toolsai.jupyter-renderers",

@@ -108,11 +108,18 @@ export async function handleGallery(req, { mount = "/_gallery", upstream = DEFAU
 
   const target = new URL(upstream.replace(/\/+$/, "") + path);
   target.search = url.search;
-  let res;
-  try {
-    res = await doFetch(target, { method: req.method, headers, body, redirect: "follow" });
-  } catch {
-    return text(502, "gallery unreachable");
+  // Open VSX at times drops a connection, before its answer or in the middle of it ("terminated"): a JSON answer is read
+  // whole here, and asked for once more; another one is streamed to the client, which sees the cut.
+  let res, json;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      res = await doFetch(target, { method: req.method, headers, body, redirect: "follow" });
+      const type = res.headers.get("content-type") || "";
+      json = req.method !== "HEAD" && /\bjson\b/.test(type) && res.status !== 304 ? await res.text() : undefined;
+      break;
+    } catch {
+      if (attempt) return text(502, "gallery unreachable");
+    }
   }
 
   const out = new Headers(COMMON);
@@ -134,11 +141,9 @@ export async function handleGallery(req, { mount = "/_gallery", upstream = DEFAU
     return waitUntil ? response : put.then(() => response);
   };
 
-  const type = res.headers.get("content-type") || "";
-  if (req.method !== "HEAD" && /\bjson\b/.test(type) && res.status !== 304) {
+  if (json !== undefined) {
     // Asset and file URLs in the gallery's answers point at the upstream: point them here instead.
     const base = url.origin + mount;
-    let json = await res.text();
     if (res.ok && /^\/vscode\/gallery\/(?:extensionquery$|[^/]+\/[^/]+\/latest$)/.test(path)) json = fillDisplayNames(json);
     const rewritten = rewriteUrls(json, upstream, base);
     return keep(new Response(rewritten, { status: res.status, headers: out }));
