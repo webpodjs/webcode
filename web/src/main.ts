@@ -194,7 +194,7 @@ async function main(): Promise<void> {
 			...extensions.configurationDefaults,
 		},
 		// Read by the workbench's IWebCodeService (src/vs/workbench/services/webcode).
-		webcode: workbenchPod ? { pod: workbenchPod, podId, workspaceRoot: opened, readOnlyTrees: serverFiles ? [serverFiles] : [], remoteEnvironment: { appRoot: SERVER_APP_ROOT }, openFromUrl: project, env: terminalEnv() } : undefined,
+		webcode: workbenchPod ? { pod: workbenchPod, podId, workspaceRoot: opened, readOnlyTrees: serverFiles ? [serverFiles] : [], remoteEnvironment: { appRoot: SERVER_APP_ROOT }, openFromUrl: project, env: terminalEnv(), previewPage: new URL("preview.html", document.baseURI).href } : undefined,
 	};
 	workbench.create(document.body, options);
 	// For tests (?e2e) and the console under vite dev: the workbench's commands, and its URI class.

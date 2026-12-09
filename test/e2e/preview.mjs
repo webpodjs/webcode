@@ -5,7 +5,7 @@
  *--------------------------------------------------------------------------------------------*/
 // A pod's web server in the workbench: a server in the pod is forwarded from the Ports view, which lists it with
 // its preview's address and process; Preview in Editor shows the page in the Simple Browser (a webview, under
-// the page's cross-origin isolation) and Open in Browser in a new tab. Serves dist/web with vite preview (serve.mjs)
+// the page's cross-origin isolation) and Open in Browser in a new tab (the page's preview.html, the preview in its frame). Serves dist/web with vite preview (serve.mjs)
 // unless --no-serve. Previews are on WebPod's preview origins (webpodsandbox.top): the test needs the network.
 //
 //   node test/e2e/preview.mjs [--no-serve --url <page>] [--executable <chromium>] [--ignore-https-errors]
@@ -83,13 +83,13 @@ try {
   }
   check("Preview in Editor shows the page", shown);
 
-  // Open in Browser: a new tab with the preview.
+  // Open in Browser: a new tab of the page's preview.html, with the preview in its frame.
   const popup = context.waitForEvent("page", { timeout: 30000 }).catch(() => undefined);
   await page.keyboard.press("Escape");
   await menu("Open in Browser");
   const tab = await popup;
-  const tabText = tab ? await tab.locator("#webcode-check").textContent({ timeout: 30000 }).catch(() => null) : null;
-  check("Open in Browser opens the page in a tab", tabText === TEXT, tab ? tab.url() : "no tab");
+  const tabText = tab ? await tab.frameLocator("#preview").locator("#webcode-check").textContent({ timeout: 30000 }).catch(() => null) : null;
+  check("Open in Browser opens the page in a tab", tabText === TEXT && new URL(tab.url()).pathname.endsWith("/preview.html"), tab ? tab.url() : "no tab");
   if (failures.length) await page.screenshot({ path: "preview-failure.png" });
 } finally {
   await browser.close();
