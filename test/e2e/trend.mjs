@@ -49,6 +49,7 @@ const median = (xs) => {
 const sec = (ms) => (ms === undefined ? "–" : (ms / 1000).toFixed(2) + " s");
 
 let regressions = 0;
+const regressed = [];
 const lines = ["### WebCode startup trend", ""];
 for (const e of entries) {
   const past = history.filter((h) => h.browser === e.browser && h.ok).slice(-LAST);
@@ -66,6 +67,8 @@ for (const e of entries) {
         if (e.ok && now > med * 1.25 && d > 300) {
           change = "**" + change + " ⚠**";
           regressions++;
+          // In the log too (the job summary is not in gh run view --log).
+          regressed.push(e.browser + " " + load + " " + m + ": " + sec(now) + " (median " + sec(med) + ", +" + (d / 1000).toFixed(2) + " s)");
         }
       }
       if (now === undefined && med === undefined) continue;
@@ -79,7 +82,9 @@ if (regressions) lines.push("> [!WARNING]", "> " + regressions + " mark(s) regre
 const summary = lines.join("\n");
 console.log(summary);
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary + "\n");
-if (process.env.GITHUB_ACTIONS && regressions) console.log("::warning title=Startup trend::" + regressions + " startup mark(s) regressed (see the job summary)");
+for (const line of regressed) console.log("trend: regressed " + line);
+if (!regressed.length && entries.length) console.log("trend: no regression against the last runs of develop");
+if (process.env.GITHUB_ACTIONS) for (const line of regressed) console.log("::warning title=Startup trend::regressed " + line);
 
 if (opt.append) {
   const kept = [...history, ...entries.filter((e) => e.ok)].slice(-Number(opt.keep));
