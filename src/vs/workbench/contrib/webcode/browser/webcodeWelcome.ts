@@ -174,9 +174,7 @@ class WebCodeWelcomePage extends EditorPane {
 		append(right, $('h2', undefined, localize('webcode.welcome.import', "Import")));
 		const imports = append(right, $('.links'));
 		this.link(imports, localize('webcode.welcome.importZip', "Import Zip..."), () => this.commandService.executeCommand('webcode.importZip'));
-		if (typeof (mainWindow as { showDirectoryPicker?: unknown }).showDirectoryPicker === 'function') {
-			this.link(imports, localize('webcode.welcome.importFolder', "Import Local Folder..."), () => this.commandService.executeCommand('webcode.importLocalFolder'));
-		}
+		this.link(imports, localize('webcode.welcome.importFolder', "Import Local Folder..."), () => this.commandService.executeCommand('webcode.importLocalFolder'));
 		this.link(imports, localize('webcode.welcome.clone', "Clone with Git..."), () => this.commandService.executeCommand('git.clone'));
 		this.link(imports, localize('webcode.welcome.newFolder', "New Empty Folder..."), () => this.newFolder());
 

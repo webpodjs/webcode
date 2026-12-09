@@ -5,11 +5,13 @@
  *--------------------------------------------------------------------------------------------*/
 // A pod's folders in and out of the browser: Download as Zip of a folder (the archive the browser downloads, its
 // files and modes), and Import Zip of it into another folder (the files in the pod, an executable kept executable,
-// unpacked by the pod's node).
+// unpacked by the pod's node), and Import Local Folder of a folder given to the browser's picker.
 // Serves dist/web with vite preview (serve.mjs) unless --no-serve.
 //
 //   node test/e2e/files.mjs [--no-serve --url <page>] [--executable <chromium>]
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { chromium } from "playwright";
 import { servePreview } from "./serve.mjs";
@@ -97,6 +99,29 @@ try {
   check("an executable stays executable", imported.mode === 0o755, imported.mode.toString(8));
   // The pod's node unpacked it (the page leaves empty folders out), and the archive it was given is gone.
   check("Import Zip unpacks in the pod", imported.empty === "dir" && JSON.stringify(imported.names) === JSON.stringify(["empty", "run.sh", "src"]), JSON.stringify(imported));
+
+  // Import Local Folder: a folder given to the browser's folder picker.
+  const local = mkdtempSync(join(tmpdir(), "webcode-local-"));
+  mkdirSync(join(local, "picked", "src"), { recursive: true });
+  writeFileSync(join(local, "picked", "a.txt"), "a");
+  writeFileSync(join(local, "picked", "src", "b.txt"), "b");
+  const chooser = page.waitForEvent("filechooser", { timeout: 30000 });
+  await page.evaluate(() => {
+    const { URI, commands } = globalThis.webcodeWorkbench;
+    void commands.executeCommand("webcode.importLocalFolder", URI.from({ scheme: "vscode-remote", authority: "webpod+files-check", path: "/workspace/copy" }));
+  });
+  await (await chooser).setFiles(join(local, "picked"));
+  const copied = await page.evaluate(async () => {
+    const pod = await globalThis.webcodePod;
+    for (let i = 0; i < 120; i++) {
+      const text = await pod.fs.readFile("/workspace/copy/picked/src/b.txt").then((b) => new TextDecoder().decode(b), () => null);
+      if (text) return text;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    return null;
+  });
+  check("Import Local Folder copies the folder", copied === "b", String(copied));
+  rmSync(local, { recursive: true, force: true });
 } finally {
   await browser.close();
   await server?.stop();
