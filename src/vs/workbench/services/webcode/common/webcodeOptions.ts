@@ -154,6 +154,20 @@ export interface IWebCodeOptions {
 	 * the preview origin's service worker by the top-level site).
 	 */
 	readonly previewPage?: string;
+	/**
+	 * What of the pod is kept only in memory in this tab, from WebPod's `pod.backend.storage` once the pod is up (null:
+	 * WebPod does not say): the workbench tells the user (contrib/webcode/browser/webcodePodStorage.ts).
+	 */
+	readonly storage?: Promise<IWebCodePodStorage | null>;
+}
+
+/**
+ * Why a part of the pod's storage is not kept (WebPod's `FsEphemeral`); `''`: it is. `workspace`: /workspace
+ * (`shared`: kept, by another tab of the pod that serves it to this one); `data`: the rest of the pod's files.
+ */
+export interface IWebCodePodStorage {
+	readonly workspace: '' | 'locked' | 'no-opfs' | 'shared' | 'stalled' | string;
+	readonly data: '' | 'locked' | 'memory' | 'stalled' | string;
 }
 
 /** `?repo=` (a git repository to clone into `dir`) or `?template=` (a template to make in `dir`); `folder` is opened. */

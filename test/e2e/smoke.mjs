@@ -19,7 +19,8 @@
 // host is not started before a Node extension needs it and starts when one does, a terminal runs a command,
 // search finds a file's text, a Node program stops on a debugger statement, still stops 30 s later (WebPod 0.4.0
 // closed idle connections between host processes and the guest after 10 s) and runs on to its end; on a phone's screen
-// (another browser, emulating one), the narrow layout: the side bar in the editor area's place, and back. Then a third load, with ?repo=: the repository's folder opens in Restricted Mode and
+// (another browser, emulating one), the narrow layout: the side bar in the editor area's place, and back; a pod's storage as WebPod can
+// report it (kept only in memory, not confirmed). Then a third load, with ?repo=: the repository's folder opens in Restricted Mode and
 // the clone's files come into the explorer (/workspace, its parent, is trusted by then); trusted, it stays so over a reload. Timings are milliseconds from the navigation's start, in the page.
 import { spawn } from "node:child_process";
 import { createHash, X509Certificate } from "node:crypto";
@@ -231,6 +232,32 @@ async function checkPhone(type) {
   }
 }
 
+// The pod's storage as WebPod can report it (web/src/podStorage.ts), set by the page's init script (globalThis.webcodeTest,
+// which a link cannot set), in a page of its own: a tab whose /workspace is kept only in memory says so (a status bar
+// entry, a notification with Download as Zip); a pod whose storage WebPod could not confirm (EIO) is not opened, and the
+// page says that nothing was deleted, with Try again.
+async function checkStorage(context, test, check) {
+  const page = await context.newPage();
+  try {
+    await page.addInitScript((t) => { globalThis.webcodeTest = t; }, test);
+    await page.goto(opt.url + "?pod=" + POD + "-storage&e2e");
+    return await check(page);
+  } finally {
+    await page.close();
+  }
+}
+
+const storageNotice = (page) => waitFor(page, "the notice that /workspace is not saved", () => {
+  const status = document.querySelector(".monaco-workbench .part.statusbar")?.textContent ?? "";
+  const notification = [...document.querySelectorAll(".notification-list-item")].map((n) => n.textContent).join(" ");
+  return /\/workspace not saved/.test(status) && /This tab's \/workspace is not saved: the browser gives this page no file storage/.test(notification) && /Download \/workspace as Zip/.test(notification);
+}, TIMEOUT);
+
+const storageError = (page) => waitFor(page, "the page that the pod's storage could not be opened", () => {
+  const text = document.querySelector(".webcode-storage-error")?.textContent ?? "";
+  return /could not open this pod's storage/.test(text) && /Nothing was deleted/.test(text) && /Try again/.test(text);
+}, TIMEOUT);
+
 // ?repo= of a small public repository (through the preview's /_proxy): the page opens its folder (?folder=), the
 // workbench clones it there, under Workspace Trust.
 const REPO = { query: "repo=github.com/octocat/Hello-World", folder: "/workspace/Hello-World", file: "README" };
@@ -358,6 +385,8 @@ async function main() {
   await step("search", () => checkSearch(page));
   await step("debug", () => checkDebug(page));
   await step("phone", () => checkPhone(type));
+  await step("storageNotice", () => checkStorage(context, { podStorage: { workspace: "no-opfs", data: "" } }, storageNotice));
+  await step("storageError", () => checkStorage(context, { podBootError: { code: "EIO", message: "the pod's storage could not be confirmed (a test)" } }, storageError));
   await step("openFromUrl", () => checkOpenFromUrl(page), { network: true });
   await finish();
 

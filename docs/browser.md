@@ -52,6 +52,12 @@ The pod's files are in the browser's storage (`docs/architecture.md`). Between t
 
 Import Zip unpacks the archive with the pod's node, a host process: one write of the archive and one process (1,000 small files in 50 folders into `/workspace`: about 2 s, headless Chromium on Linux). The others write file by file from the page, each file a request to the pod: about 2–6 ms a file into `/workspace`, 12–15 ms outside it (`/root`, `/tmp`), where the files go through the pod's Linux guest. So does Import Zip in a pod without host processes. A `node_modules` folder of 30,000 files is better left out, and installed in the pod's terminal.
 
+### When the files are not kept
+
+WebPod says, once the pod is up, what of it this tab keeps only in memory (`pod.backend.storage`, `web/src/podStorage.ts`): `/workspace` (`workspace`: `locked`, another tab or window of the pod holds its storage; `no-opfs`, the browser gives the page no file storage, as in a private window; `stalled`, the site's storage did not answer), or the rest of the pod's files, its tools and WebCode's settings in it (`data`). `shared` is kept: another tab of the pod holds it and serves it. Then a status bar entry stays (`/workspace not saved`, `Pod not saved`), and a notification says why and what to do, with Download /workspace as Zip and, where it helps (`locked`, `stalled`), Reload (`contrib/webcode/browser/webcodePodStorage.ts`).
+
+When WebPod cannot confirm the pod's storage, it does not boot the pod (`Pod.boot` rejects with `EIO`, WebPod 0.4.3) rather than start it afresh: the page shows, in the workbench's place, that WebCode did not open the pod and deleted nothing (it neither makes a new pod nor clears this one), what to try (close WebCode's other tabs, restart the browser; do not clear the site's data), with Try again (`web/src/storageError.ts`). The smoke test checks both, with the values that WebPod can report set by its init script (`globalThis.webcodeTest`, which a link cannot set).
+
 ## The start page
 
 A load without a project in its address (`?folder=`, `?workspace=`, `?repo=`, `?template=`), without editors to restore and not a reload opens WebCode's start page (`src/vs/workbench/contrib/webcode/browser/webcodeWelcome.ts`) in place of VS Code's Welcome (`workbench.startupEditor` is `none` by default; Help > Welcome still opens VS Code's):

@@ -19,6 +19,8 @@ import { holdPod } from "./tabs";
 import { phoneConfigurationDefaults, preventPageZoom } from "./phone";
 import { createWorkspaceProvider } from "./workspace";
 import { openFromUrl, parseRepo, urlWithFolder } from "./openFromUrl";
+import { isStorageError, podStorage, type PodStorage } from "./podStorage";
+import { showStorageError } from "./storageError";
 import type { ConstructionOptions, WorkbenchModule } from "./workbench";
 
 const VSCODE = new URL(__WEBCODE_VSCODE_PATH__, document.baseURI).href;
@@ -27,6 +29,9 @@ const WORKSPACE_ROOT = "/workspace";
 const params = new URL(location.href).searchParams;
 const podParam = params.get("pod");
 const podId = podParam && podParam !== "off" ? podParam : "default";
+// For tests (?e2e): a pod's storage as WebPod can report it, a boot that fails as it can (test/e2e/smoke.mjs). The
+// test's init script sets them: a link cannot.
+const test = params.has("e2e") ? (globalThis as { webcodeTest?: { podStorage?: PodStorage; podBootError?: { code: string; message: string } } }).webcodeTest : undefined;
 
 // The workbench's script (26 MB, 5 MB compressed): how fast it comes says how the rest loads. Chromium: fetched from the
 // page's start and timed; the module's import then reads that download from the HTTP cache, also while it is in flight.
@@ -85,7 +90,8 @@ if (podParam !== "off") {
 	// ?podLog: all of WebPod's log (engine, FS and net Workers, host processes) on the console, not only warnings.
 	const onLog = params.has("podLog") ? { onLog: (level: string, text: string) => console.info("[webpod " + level + "] " + text) } : {};
 	const options = contributeNetworkBootOptions(contributeToolsBootOptions(contributeRemoteServicesBootOptions(contributeBootOptions({ image: "node-fast", id: podId, hostExec: { node: true, ...onLog }, ...onLog }))));
-	pod = fastNetwork.then((fast) => (fast ? undefined : workbenchModule.catch(() => undefined))).then(() => bootPod(options));
+	const boot = test?.podBootError ? () => Promise.reject(Object.assign(new Error(test.podBootError!.message), { code: test.podBootError!.code })) : () => bootPod(options);
+	pod = fastNetwork.then((fast) => (fast ? undefined : workbenchModule.catch(() => undefined))).then(boot);
 	// The server's tree (25 MB): on a fast network at once, on a slow one after the pod's assets (the files and a
 	// terminal show sooner, Node extensions come a little later).
 	const started = pod;
@@ -96,7 +102,11 @@ if (podParam !== "off") {
 	tab?.onTakeover(async () => (await booting).dispose());
 	pod.then(
 		(p) => console.info("[webcode] pod " + podId + " ready", p),
-		(e) => console.error("[webcode] pod " + podId + " failed to boot", e),
+		(e) => {
+			console.error("[webcode] pod " + podId + " failed to boot", e);
+			// WebPod could not confirm the pod's storage: the page says so, and nothing else is done to the pod.
+			if (isStorageError(e)) showStorageError(podId, e);
+		},
 	);
 }
 
@@ -202,7 +212,7 @@ async function main(): Promise<void> {
 			...extensions.configurationDefaults,
 		},
 		// Read by the workbench's IWebCodeService (src/vs/workbench/services/webcode).
-		webcode: workbenchPod ? { pod: workbenchPod, podId, workspaceRoot: opened, readOnlyTrees: serverFiles ? [serverFiles] : [], remoteEnvironment: { appRoot: SERVER_APP_ROOT }, openFromUrl: project, env: terminalEnv(), previewPage: new URL("preview.html", document.baseURI).href } : undefined,
+		webcode: workbenchPod ? { pod: workbenchPod, podId, workspaceRoot: opened, readOnlyTrees: serverFiles ? [serverFiles] : [], remoteEnvironment: { appRoot: SERVER_APP_ROOT }, openFromUrl: project, env: terminalEnv(), previewPage: new URL("preview.html", document.baseURI).href, storage: workbenchPod.then((p) => test?.podStorage ?? podStorage(p)) } : undefined,
 	};
 	workbench.create(document.body, options);
 	// For tests (?e2e) and the console under vite dev: the workbench's commands, and its URI class.

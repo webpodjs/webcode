@@ -8,6 +8,7 @@ import './webcodeLabels.js';
 import './webcodeImportExport.js';
 import './webcodeWelcome.js';
 import './webcodePodSettings.js';
+import './webcodePodStorage.js';
 import './narrowLayout.js';
 import '../../../services/webcode/browser/webcodeRemoteExtensionsScanner.js';
 import '../../../services/webcode/browser/podExtensionManagementService.js';
