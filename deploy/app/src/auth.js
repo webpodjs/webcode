@@ -14,6 +14,8 @@ const ROUTES = {
 };
 const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
 const MAX_BODY = 8 * 1024;
+/** Tries of a request GitHub answers 429 (its rate, from the Worker's shared addresses). */
+const RATE_LIMIT_ATTEMPTS = 3;
 
 const COMMON = {
   "Access-Control-Allow-Origin": "*",
@@ -62,13 +64,20 @@ export async function handleGitHubAuth(req, { mount = "/_auth/github", clientId,
     return json(400, { error: "unsupported_grant_type", error_description: "Only the device code flow is supported." });
   }
 
+  // GitHub turns some of these requests down for its rate (429, "Access to this site has been restricted") when they
+  // come from the Worker's addresses, which many share; another of them may let the same request through: asked again,
+  // twice at most (the body is the proxy's own, sent again as it is).
   let res;
   try {
-    res = await doFetch(GITHUB + path, {
-      method: "POST",
-      headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "WebCode" },
-      body: params.toString(),
-    });
+    for (let attempt = 0; attempt < RATE_LIMIT_ATTEMPTS; attempt++) {
+      await res?.body?.cancel();
+      res = await doFetch(GITHUB + path, {
+        method: "POST",
+        headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "WebCode" },
+        body: params.toString(),
+      });
+      if (res.status !== 429) break;
+    }
   } catch {
     return json(502, { error: "github_unreachable" });
   }

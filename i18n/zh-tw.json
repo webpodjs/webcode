@@ -39,7 +39,7 @@
 		"webcode.welcome.limitPython": "沒有 Pylance（它不在 Open VSX 上）：Python 的語言功能由 basedpyright 或 ty 提供。",
 		"webcode.welcome.limitGallery": "擴充功能只來自 Open VSX，不來自 Visual Studio Marketplace；有些擴充功能還不能在 pod 中執行。",
 		"webcode.welcome.limitSearch": "在大型存放庫（數萬個檔案）中全文搜尋較慢。",
-		"webcode.welcome.limitCrash": "分頁關閉或當機前不到一秒寫入的檔案可能遺失：儲存後請稍候片刻。",
+		"webcode.welcome.limitCrash": "分頁關閉或當機前約 0.1 秒內寫入的檔案可能遺失。",
 		"webcode.welcome.limitPhone": "手機和平板有專屬的版面配置，但尚未在實機上驗證。",
 		"webcode.welcome.limitSameSite": "pod 在與 WebCode 不同網站的執行來源中執行；同網站執行來源預設關閉。",
 		"webcode.welcome.version": "WebCode {0}（預覽版）· VS Code {1}",

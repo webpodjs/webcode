@@ -36,3 +36,4 @@ Rules:
 | `webcode-version` | the About dialog shows WebCode's version (product.json's `webcodeVersion`) with VS Code's; `productService.version` stays VS Code's |
 | `ctrl-keys-under-ime` | a Ctrl chord with a printable key that iPadOS with a CJK input method reports as keyCode 229 without a composition (Ctrl+`) is its physical key (`code`), not the input method's; other 229s are unchanged |
 | `workspace-trust-own-folder` | a folder can be kept untrusted under a trusted parent (an untrusted entry of its own, until it is trusted itself): a project a link makes in a trusted `/workspace` opens in Restricted Mode ([workspace-trust.md](workspace-trust.md)) |
+| `frames-service-worker-restore` | the webview and web worker extension host frames register their service worker again when it is gone while they are open (Safari's tracking prevention removes the cdn site's data): an open webview's resources and extensions activated later keep loading |

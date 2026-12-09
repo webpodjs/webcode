@@ -16,7 +16,7 @@ import { IUriIdentityService } from '../../../../platform/uriIdentity/common/uri
 import { IWorkspaceTrustManagementService, IWorkspaceTrustRequestService } from '../../../../platform/workspace/common/workspaceTrust.js';
 import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
 import { IAuthenticationAccessService } from '../../../services/authentication/browser/authenticationAccessService.js';
-import { IAuthenticationService } from '../../../services/authentication/common/authentication.js';
+import { IAuthenticationExtensionsService, IAuthenticationService } from '../../../services/authentication/common/authentication.js';
 import { IBrowserWorkbenchEnvironmentService } from '../../../services/environment/browser/environmentService.js';
 import { DEFAULT_GIT_COMMAND, getWebCodeOptions, IWebCodeOpenFromUrl, IWebPod, webPodAuthority } from '../../../services/webcode/common/webcodeOptions.js';
 import { ITerminalInstance, ITerminalService } from '../../terminal/browser/terminal.js';
@@ -151,6 +151,7 @@ class WebCodeOpenFromUrlContribution extends Disposable implements IWorkbenchCon
 		@INotificationService private readonly notificationService: INotificationService,
 		@IAuthenticationService private readonly authenticationService: IAuthenticationService,
 		@IAuthenticationAccessService private readonly authenticationAccessService: IAuthenticationAccessService,
+		@IAuthenticationExtensionsService private readonly authenticationExtensionsService: IAuthenticationExtensionsService,
 		@ITerminalService private readonly terminalService: ITerminalService,
 		@IConfigurationService private readonly configurationService: IConfigurationService,
 		@ILogService private readonly logService: ILogService,
@@ -326,6 +327,9 @@ class WebCodeOpenFromUrlContribution extends Disposable implements IWorkbenchCon
 			// The sign-in is the workbench's, no extension's: the GitHub extension may use the account too, without asking
 			// (as if its own prompt had been answered: the access is kept with the account's, Manage Trusted Extensions).
 			this.authenticationAccessService.updateAllowedExtensions('github', session.account.label, [{ ...GITHUB_EXTENSION, allowed: true }]);
+			// And the account is its choice: GitHub's sign-in takes several accounts, so without one the extension asks again
+			// (its prompt, then the account picker) although it may use the account.
+			this.authenticationExtensionsService.updateAccountPreference(GITHUB_EXTENSION.id, 'github', session.account);
 			return session.accessToken;
 		} catch (e) {
 			this.notificationService.error(localize('webcode.clone.signInFailed', "Signing in with GitHub failed: {0}", String((e as Error)?.message ?? e)));

@@ -4,7 +4,7 @@
 #     the execution origin, from its own copies of webpod's files (webpodjs/webpod-exec), not from the app's; a
 #     compressible file over 16 MiB as its precompressed copies only (precompressed.mjs; README.md, "Compression")
 #   cdn/dist/public/<quality>/<commit>/out/...: the webview frame (pre/) and the web worker extension host frame with
-#     its service worker
+#     its service worker (below WEBCODE_CDN_PATH/ when it is set: staging's, deploy.sh)
 # with each site's _headers. Fails on a file over 22 MiB, under Workers static assets' 25 MiB limit. The commit and
 # quality are the ones the workbench puts into the frame URLs (product.json's commit and quality, which
 # dist/manifest.json repeats).
@@ -33,7 +33,7 @@ find "$here/app/dist/public" -type f \( -name '*.br' -o -name '*.gz' \) -exec sh
 node "$here/precompressed.mjs" "$here/app/dist/public" 16777216
 cp "$here/app/_headers" "$here/app/dist/public/_headers"
 
-out="$here/cdn/dist/public/$quality/$commit/out"
+out="$here/cdn/dist/public/${WEBCODE_CDN_PATH:+$WEBCODE_CDN_PATH/}$quality/$commit/out"
 for f in vs/workbench/contrib/webview/browser/pre vs/workbench/services/extensions/worker/webWorkerExtensionHostIframe.html vs/workbench/services/extensions/worker/webWorkerExtensionHostServiceWorker.js; do
   [ -e "$dist/web/vscode/$commit/out/$f" ] || { echo "missing $dist/web/vscode/$commit/out/$f" >&2; exit 1; }
   mkdir -p "$out/$(dirname "$f")"
@@ -50,4 +50,4 @@ if [ -n "$big" ]; then
 fi
 near=$(find "$here/app/dist/public" "$here/cdn/dist/public" -type f -size +16384k)
 [ -z "$near" ] || { echo "over 16 MiB, not compressible (the build fails at 22 MiB):"; echo "$near"; }
-echo "app: $here/app/dist/public; cdn: $quality/$commit"
+echo "app: $here/app/dist/public; cdn: ${WEBCODE_CDN_PATH:+$WEBCODE_CDN_PATH/}$quality/$commit"

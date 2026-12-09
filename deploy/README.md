@@ -47,7 +47,7 @@ directory); the other two are webpod's, shared with every webpod app.
   github.com's endpoints send no CORS headers, so the app's Worker proxies the two of them under `/_auth/github`
   (`app/src/auth.js`: those two paths, the device grant only, WebCode's client id in place of the one the
   extension sends). `GITHUB_CLIENT_ID` in `wrangler.toml` is WebCode's app (the dev server uses the same one;
-  `WEBCODE_GITHUB_CLIENT_ID` overrides it); empty, the proxy answers 503.
+  `WEBCODE_GITHUB_CLIENT_ID` overrides it); empty, the proxy answers 503. GitHub answers some of these requests 429 ("Access to this site has been restricted") when they come from the Worker's addresses, which many share: the proxy asks again, twice at most (on webpod.top, 1 of 8 device code requests in a row was turned down so, and a sign-in failed on it).
 
 - **No cookies.** The app's Worker neither reads nor sets a cookie, and its proxies drop the client's cookies and the
   upstreams' `Set-Cookie` (their tests check it); it must stay so. A pod's code is on another site than the app, but
@@ -104,15 +104,21 @@ artifact unpacked into `dist/` of a checkout of its commit (`tar -xzf webcode-di
 
 ```sh
 sh deploy/deploy.sh --env production cdn # the frames on *.webpodjs.com (touches no app)
-sh deploy/deploy.sh --env staging app    # webcode-app-staging on workers.dev, to try a build first
+sh deploy/deploy.sh --env staging        # staging.webpod.top and its frames (*.webpodjs.com/stg/), to try a build first
 sh deploy/deploy.sh --env production     # both: webpod.top and *.webpodjs.com
 ```
 
-Staging is the app alone, a Worker of its own (`webcode-app-staging`, production's variables); it uses production's
-cdn, whose files are those of the build the cdn was last deployed with: deploy the cdn from the same build first. The
-top levels of the two `wrangler.toml` (any account's, the Deploy to Cloudflare button's) have names of their own,
-`webcode-app-dev` and `webcode-cdn-dev`, so that deploying one in WebCode's account touches neither production nor
-staging.
+Staging is a Worker of its own for the app (`webcode-app-staging`, production's variables) on `staging.webpod.top`, a
+Custom Domain on webpod.top's site (as the same-site execution origin `exec.webpod.top` requires; workers.dev is another
+site), and on workers.dev; and one for its frames (`webcode-cdn-staging`): the frames' names, below `/stg/`
+(`https://{{uuid}}.webpodjs.com/stg/{{quality}}/{{commit}}`, the page's frames with `--env staging`; `build.sh` stages
+the cdn's files there, `WEBCODE_CDN_PATH=stg`). Its route `*.webpodjs.com/stg/*` takes those paths before production's
+`*.webpodjs.com/*` (the more specific pattern wins). The name stays the frames' own, one label: the webview and the
+extension host frames check that it is derived from the app's origin (`<hash>.`; `{{uuid}}-stg` failed that check). So
+staging has its commits' frames, whatever production was last deployed with, and a staging deploy touches nothing of
+production's; no DNS record or certificate of its own. The top levels of the two `wrangler.toml`
+(any account's, the Deploy to Cloudflare button's) have names of their own, `webcode-app-dev` and `webcode-cdn-dev`, so
+that deploying one in WebCode's account touches neither production nor staging.
 
 It builds the page again with the deployment's addresses (`VITE_WEBCODE_FRAMES`, by default
 `https://{{uuid}}.webpodjs.com/{{quality}}/{{commit}}`; `WEBCODE_EXEC_URL`, by default webpodexec.top's files of
