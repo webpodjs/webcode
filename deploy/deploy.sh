@@ -9,6 +9,7 @@
 #
 # Usage: deploy/deploy.sh [--env <environment>] [cdn] [app]   (default: both, wrangler.toml's top level)
 #   --env production   webpod.top and *.webpodjs.com
+#   --env staging      the app alone, on workers.dev (webcode-app-staging), with production's cdn
 # Environment: WEBCODE_FRAMES (default https://{{uuid}}.webpodjs.com/{{quality}}/{{commit}}), WEBCODE_EXEC_URL
 # (default webpodexec.top's files of web/webpod.json's WebPod version); wrangler's own (CLOUDFLARE_API_TOKEN, ...).
 set -eu
