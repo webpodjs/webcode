@@ -134,8 +134,8 @@ async function setUp(page) {
     await pod.fs.writeFile("/workspace/debug-me.js", "const answer = 41 + 1;\ndebugger;\nconsole.log('debugged-' + answer);\n");
     await pod.fs.writeFile("/workspace/.vscode/launch.json", JSON.stringify({ version: "0.2.0", configurations: [{ type: "node", request: "launch", name: "debug-me", program: "${workspaceFolder}/debug-me.js" }] }));
   }, { dir: PROBE_DIR, files: PROBE });
-  // The server watches extensions.json and reads it again when it changes (and may write it back): a reload 10 ms after
-  // these writes once left it empty, without the probe. Time for that first.
+  // A reload 10 ms after these writes once left extensions.json empty, without the probe (the server watches it and reads
+  // it again when it changes; a write just before a reload can come out empty in WebPod 0.4.2): some time first.
   await sleep(2000);
 }
 
