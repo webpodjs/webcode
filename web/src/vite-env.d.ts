@@ -19,4 +19,6 @@ declare module "virtual:webpod" {
 	import type { Pod } from "@webpodjs/sdk";
 	export function bootPod(options?: Record<string, unknown>): Promise<Pod>;
 	export const preview: Record<string, unknown>;
+	/** The execution origin's exec-frame.html, where the pods run and keep their files; null: in this page. */
+	export const executionOrigin: string | null;
 }

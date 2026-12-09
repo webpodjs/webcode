@@ -4,7 +4,7 @@
 // workbench without a pod; ?folder=<path>, ?workspace=<path> or ?ew=true what it opens (workspace.ts); ?repo=<git
 // repository> or ?template=<name> a project to clone or create, then open (openFromUrl.ts).
 import type { Pod } from "@webpodjs/sdk";
-import { bootPod } from "virtual:webpod";
+import { bootPod, executionOrigin } from "virtual:webpod";
 import { createRemoteResourceProvider } from "./remoteResources";
 import { contributeRemoteServicesBootOptions } from "./remoteServices";
 import { SERVER_APP_ROOT, contributeBootOptions, createWebSocketFactory, downloadServerWhen, terminalEnv } from "./server";
@@ -104,8 +104,13 @@ if (podParam !== "off") {
 		(p) => console.info("[webcode] pod " + podId + " ready", p),
 		(e) => {
 			console.error("[webcode] pod " + podId + " failed to boot", e);
-			// WebPod could not confirm the pod's storage: the page says so, and nothing else is done to the pod.
-			if (isStorageError(e)) showStorageError(podId, e);
+			// WebPod could not confirm the pod's storage: the page says so, and nothing else is done to the pod. Going on in
+			// another pod: a new id, the rest of the URL (its folder is this pod's) left out.
+			if (isStorageError(e)) {
+				const newPod = new URL(location.pathname, location.href);
+				newPod.searchParams.set("pod", podParam && podParam !== "off" ? podParam.slice(0, 32) + "-" + Math.random().toString(36).slice(2, 6) : "pod-" + Math.random().toString(36).slice(2, 6));
+				showStorageError(podId, e, { newPod: newPod.href, executionHost: executionOrigin ? new URL(executionOrigin).host : undefined });
+			}
 		},
 	);
 }

@@ -255,8 +255,21 @@ const storageNotice = (page) => waitFor(page, "the notice that /workspace is not
 
 const storageError = (page) => waitFor(page, "the page that the pod's storage could not be opened", () => {
   const text = document.querySelector(".webcode-storage-error")?.textContent ?? "";
-  return /could not open this pod's storage/.test(text) && /Nothing was deleted/.test(text) && /Try again/.test(text);
+  return /could not open this pod's storage/.test(text) && /Nothing was deleted/.test(text) && /Try again/.test(text) && !/Open a new pod/.test(text);
 }, TIMEOUT);
+
+// A pod whose metadata log cannot be read (EUCLEAN): no try opens it; a new pod does, and this one stays.
+const unreadablePod = async (page) => {
+  await waitFor(page, "the page that the pod cannot be opened", () => {
+    const text = document.querySelector(".webcode-storage-error")?.textContent ?? "";
+    return /This pod cannot be opened/.test(text) && /nothing in it was changed or deleted/.test(text) && /Do not clear the browser's data/.test(text) && /Open a new pod/.test(text);
+  }, TIMEOUT);
+  await page.locator(".webcode-storage-error button", { hasText: "Open a new pod" }).click();
+  await waitFor(page, "a new pod's page", (old) => {
+    const pod = new URL(location.href).searchParams.get("pod");
+    return !!pod && pod !== old && pod.startsWith(old + "-");
+  }, 30000, POD + "-storage");
+};
 
 // ?repo= of a small public repository (through the preview's /_proxy): the page opens its folder (?folder=), the
 // workbench clones it there, under Workspace Trust.
@@ -387,6 +400,7 @@ async function main() {
   await step("phone", () => checkPhone(type));
   await step("storageNotice", () => checkStorage(context, { podStorage: { workspace: "no-opfs", data: "" } }, storageNotice));
   await step("storageError", () => checkStorage(context, { podBootError: { code: "EIO", message: "the pod's storage could not be confirmed (a test)" } }, storageError));
+  await step("unreadablePod", () => checkStorage(context, { podBootError: { code: "EIO", message: "EUCLEAN: " + POD + "-storage: its metadata log cannot be read, but files are in it: not opened, and nothing in it changed or deleted (a test)" } }, unreadablePod));
   await step("openFromUrl", () => checkOpenFromUrl(page), { network: true });
   await finish();
 
