@@ -51,10 +51,6 @@ with `"debug": "node --inspect-wait=9229 server.js"` in `package.json`.
 
 Without the bootloader js-debug does not follow child processes: only the program it started is debugged.
 
-WebPod closes a connection between a host process and the guest after about 10 s without data, and so the
-inspector's, while the program is paused or quiet: the program would run on without the debugger. Until WebPod keeps
-them, `webcode-js-debug` has js-debug evaluate `0` in each Node session every 4 s.
-
 The Node extension host, where js-debug runs, starts on demand; patch `debuggers-before-extension-host` makes F5 and
 Start Debugging available before it runs (starting a session starts it).
 
@@ -70,8 +66,6 @@ Start Debugging available before it runs (starting a session starts it).
 
 ## What WebPod would need
 
-- Connections between host processes and the guest kept while they are idle (they close after about 10 s without
-  data): `webcode-js-debug`'s evaluations every 4 s could go.
 - Unix sockets of host processes reachable from the guest at the same path (as TCP ports are): js-debug's default
   launch, child processes, the JavaScript Debug Terminal and auto attach would work, the programs still in the guest.
 - The host processes' read-only trees (the server's, `/opt/webcode-server`) readable in the guest, where js-debug's

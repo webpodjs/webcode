@@ -29,3 +29,4 @@ Rules:
 | `side-bar-replaces-editor` | the side bar can take the editor area's place when it shows (`setSideBarReplacesEditor`), for WebCode's narrow layout on a phone ([phone.md](phone.md)) |
 | `touch-row-height` | taller rows in the explorer, open editors, search, SCM, tree views and quick input where the primary pointer is a finger |
 | `webcode-language-packs` | the web workbench does not register upstream's language packs service (the gallery's language packs): WebCode's, with the build's display languages, takes its place ([languages.md](languages.md)) |
+| `git-identity-prompt` | a commit that fails for want of git's user.name or user.email offers to set them (prefilled from the GitHub account when signed in) in the global git config, then runs again |

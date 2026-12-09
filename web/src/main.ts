@@ -46,12 +46,35 @@ if (project) {
 // The service worker for the pod's extension resources, first: a first visit waits for it to take the page.
 const remoteResourceProvider = podParam !== "off" ? createRemoteResourceProvider() : undefined;
 
-// The pod: it boots while the workbench loads.
+// Source mode (vscode-sources.ts): the workbench from VS Code's transpiled sources, which load
+// their own CSS and have no message bundle.
+const sources = (globalThis as { __WEBCODE_SOURCES__?: { product: Record<string, unknown> } }).__WEBCODE_SOURCES__;
+
+/** The workbench's scripts (index.html preloads them): from the page's start. */
+async function loadWorkbench(): Promise<WorkbenchModule> {
+	(globalThis as { _VSCODE_FILE_ROOT?: string })._VSCODE_FILE_ROOT = VSCODE + "out/";
+	if (!sources) {
+		loadCss(VSCODE + "out/vs/workbench/workbench.web.main.internal.css");
+		await loadMessages(VSCODE);
+	}
+	return import(/* @vite-ignore */ VSCODE + "out/vs/workbench/workbench.web.main.internal.js");
+}
+const workbenchModule = loadWorkbench();
+
+// A first visit downloads the workbench (5 MB) before the pod's assets (about 80 MB): on a slow network they would
+// share its bandwidth, and the first screen would wait for them all. Afterwards most comes from the HTTP cache (also
+// after an update, the pod's assets mostly) and the pod boots alongside the workbench.
+const VISITED = "webcode.visited";
+const firstVisit = !localStorage.getItem(VISITED);
+void workbenchModule.then(() => localStorage.setItem(VISITED, "1"), () => {});
+
+// The pod: it boots while the workbench loads (on a first visit, once it has).
 let pod: Promise<Pod> | undefined;
 if (podParam !== "off") {
 	// ?podLog: all of WebPod's log (engine, FS and net Workers, host processes) on the console, not only warnings.
 	const onLog = params.has("podLog") ? { onLog: (level: string, text: string) => console.info("[webpod " + level + "] " + text) } : {};
-	pod = bootPod(contributeNetworkBootOptions(contributeToolsBootOptions(contributeRemoteServicesBootOptions(contributeBootOptions({ image: "node-fast", id: podId, hostExec: { node: true, ...onLog }, ...onLog })))));
+	const options = contributeNetworkBootOptions(contributeToolsBootOptions(contributeRemoteServicesBootOptions(contributeBootOptions({ image: "node-fast", id: podId, hostExec: { node: true, ...onLog }, ...onLog }))));
+	pod = (firstVisit ? workbenchModule.catch(() => undefined) : Promise.resolve()).then(() => bootPod(options));
 	// For tests (?e2e) and the console under vite dev.
 	if (import.meta.env.DEV || params.has("e2e")) (globalThis as { webcodePod?: Promise<Pod> }).webcodePod = pod;
 	const booting = pod;
@@ -71,19 +94,23 @@ function loadCss(href: string): void {
 	document.head.appendChild(link);
 }
 
-// Source mode (vscode-sources.ts): the workbench from VS Code's transpiled sources, which load
-// their own CSS and have no message bundle.
-const sources = (globalThis as { __WEBCODE_SOURCES__?: { product: Record<string, unknown> } }).__WEBCODE_SOURCES__;
+/**
+ * Whether the workbench's script came fast: from the HTTP cache, or at 16 Mbit/s or more (5 MB in 2.5 s). Browsers that
+ * do not say (no resource timing, no transfer size) count as fast.
+ */
+function fastNetwork(): boolean {
+	const e = performance.getEntriesByName(VSCODE + "out/vs/workbench/workbench.web.main.internal.js")[0] as PerformanceResourceTiming | undefined;
+	if (!e || !e.transferSize) return true;
+	const ms = e.responseEnd - e.responseStart;
+	return ms <= 0 || (e.encodedBodySize * 8) / ms / 1000 >= 16;
+}
 
 async function main(): Promise<void> {
-	(globalThis as { _VSCODE_FILE_ROOT?: string })._VSCODE_FILE_ROOT = VSCODE + "out/";
-	if (!sources) {
-		loadCss(VSCODE + "out/vs/workbench/workbench.web.main.internal.css");
-		await loadMessages(VSCODE);
-	}
-	const workbench: WorkbenchModule = await import(/* @vite-ignore */ VSCODE + "out/vs/workbench/workbench.web.main.internal.js");
+	const workbench = await workbenchModule;
 
-	const webSocketFactory = pod && createWebSocketFactory(pod);
+	// On a slow network the server's tree (25 MB) downloads after the pod's assets: the workbench shows the files and
+	// a terminal sooner, Node extensions come a little later. On a fast one (or from the cache) at once.
+	const webSocketFactory = pod && createWebSocketFactory(pod, fastNetwork() ? Promise.resolve() : pod.then((p) => p.ready.guest));
 	const remoteAuthority = webSocketFactory ? "webpod+" + podId : undefined;
 	const extensions = extensionOptions();
 	const workspaceProvider = remoteAuthority

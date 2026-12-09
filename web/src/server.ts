@@ -1,9 +1,9 @@
 // The Node side of the editor: the VS Code server (REH) and its extension host as WebPod host processes.
 //
 // The server's files are a read-only tree for host processes (server/pack.mjs: server-tree.json and its chunks),
-// mounted at its prefix (/opt/webcode-server) over npm's tree, the image's. The page fetches the chunks (kept in the
-// Cache API by their hashes) while the pod boots, and adds the tree to the pod's host processes once both are there
-// (pod.hostExec.addTree). It then starts the server, listening on a port of the pod; the workbench connects to it
+// mounted at its prefix (/opt/webcode-server) over npm's tree, the image's. The page reads the chunks it has (kept in
+// the Cache API by their hashes) from its start and downloads the others once the pod is up (constrained devices: once
+// the server is needed), and adds the tree to the pod's host processes once both are there (pod.hostExec.addTree). It then starts the server, listening on a port of the pod; the workbench connects to it
 // through the pod (pod-socket.ts). The pod is handed out once its host processes can run (waitFor "host"): the server
 // does not wait for the guest.
 import type { Pod } from "@webpodjs/sdk";
@@ -82,18 +82,34 @@ async function fetchBytes(url: string): Promise<ArrayBuffer> {
 	return r.arrayBuffer();
 }
 
-/** The server's tree: its chunks' concatenation. */
-async function loadServerTree(): Promise<{ manifest: ServerManifest; tree: ArrayBuffer }> {
-	const t0 = performance.now();
+/**
+ * When the server's chunks that are not in the Cache API may be downloaded: on a first visit they would share the
+ * network with the workbench and the pod's own assets, which come first (createWebSocketFactory says when).
+ */
+let allowDownload!: () => void;
+const downloadAllowed = new Promise<void>((resolve) => (allowDownload = resolve));
+
+/** The server's manifest, fetched from the page's start (a small file). */
+const manifestPromise = (async () => {
 	const manifestUrl = new URL("server-tree.json", SERVER_URL).href;
 	const r = await fetch(manifestUrl, { cache: "no-cache" });
 	if (!r.ok) throw new Error(manifestUrl + ": HTTP " + r.status + " (node server/pack.mjs)");
 	const manifest = (await r.json()) as ServerManifest;
 	if (manifest.prefix !== SERVER_APP_ROOT) throw new Error("the server is packed at " + manifest.prefix + ", the page expects " + SERVER_APP_ROOT);
+	return manifest;
+})();
+manifestPromise.catch(() => {});
+
+/** The server's tree: its chunks' concatenation. Chunks in the Cache API are read at once, the others downloaded once allowed. */
+async function loadServerTree(): Promise<{ manifest: ServerManifest; tree: ArrayBuffer }> {
+	const t0 = performance.now();
+	const manifest = await manifestPromise;
+	const manifestUrl = new URL("server-tree.json", SERVER_URL).href;
 	const cache = await caches.open(CACHE).catch(() => undefined);
 	const out = new Uint8Array(manifest.size);
 	const offsets = chunkOffsets(manifest);
 	const urls = new Set<string>();
+	let downloaded = 0;
 	await Promise.all(manifest.chunks.map((c, i) => {
 		const at = offsets[i], url = new URL(c.url, manifestUrl).href;
 		urls.add(url);
@@ -101,9 +117,11 @@ async function loadServerTree(): Promise<{ manifest: ServerManifest; tree: Array
 			// Kept as it came (checked then): either form.
 			let buf = await (await cache?.match(url))?.arrayBuffer();
 			if (!buf || (buf.byteLength !== c.size && buf.byteLength !== c.rawSize)) {
+				await downloadAllowed;
 				buf = await fetchBytes(url);
 				if (!(await isChunk(c, buf))) throw new Error(url + ": not the chunk server-tree.json names");
 				await cache?.put(url, new Response(buf.slice(0))).catch(() => {});
+				downloaded++;
 			}
 			out.set(await decodeChunk(c, buf), at);
 		})();
@@ -111,23 +129,25 @@ async function loadServerTree(): Promise<{ manifest: ServerManifest; tree: Array
 	// The index is kept with the chunks (serverFiles.ts); those of other builds go.
 	if (manifest.index) urls.add(new URL(manifest.index.url, manifestUrl).href);
 	for (const k of (await cache?.keys()) ?? []) if (!urls.has(k.url)) void cache!.delete(k);
-	log("tree of " + manifest.files + " files fetched in " + Math.round(performance.now() - t0) + " ms");
+	log("tree of " + manifest.files + " files" + (downloaded ? " (" + downloaded + " of " + manifest.chunks.length + " chunks downloaded)" : "") + " in " + Math.round(performance.now() - t0) + " ms");
 	return { manifest, tree: out.buffer };
 }
 
-/** The server's tree, fetched from the page's start, in parallel with the pod's boot; the page lets go of it once added. */
+/** The server's tree, from the page's start; the page lets go of it once added to the pod's host processes. */
 let serverTree: Promise<{ manifest: ServerManifest; tree?: ArrayBuffer }> = loadServerTree();
 serverTree.catch(() => {});
+/** The tree once the page has all of it, until added. */
+let serverTreeLoaded: ArrayBuffer | undefined;
+void serverTree.then((t) => { serverTreeLoaded = t.tree; }, () => {});
 
-/** The server's tree while the page has it: until it is added to the pod's host processes, undefined then. */
+/** The server's tree if the page has all of it now (until it is added to the pod's host processes), else undefined. */
 export async function serverTreeBytes(): Promise<Uint8Array | undefined> {
-	const t = await serverTree.catch(() => undefined);
-	return t?.tree ? new Uint8Array(t.tree) : undefined;
+	return serverTreeLoaded ? new Uint8Array(serverTreeLoaded) : undefined;
 }
 
 /** The packed server's manifest, once the page has it. */
 export function serverManifest(): Promise<ServerManifest> {
-	return serverTree.then((t) => t.manifest);
+	return manifestPromise;
 }
 
 /**
@@ -202,6 +222,7 @@ async function addServerTree(pod: Pod): Promise<ServerManifest> {
 		const t0 = performance.now();
 		await pod.hostExec.addTree(tree, { roots: [SERVER_APP_ROOT] });
 		serverTree = Promise.resolve({ manifest });
+		serverTreeLoaded = undefined;
 		log("tree added in " + Math.round(performance.now() - t0) + " ms");
 	}
 	return manifest;
@@ -259,9 +280,9 @@ async function pruneServerLogs(pod: Pod): Promise<void> {
 
 /**
  * The workbench's connection to the server, through the pod. The server starts once the pod is up; the workbench's
- * connections wait for it.
+ * connections wait for it. downloadWhen: when the server's chunks that are not cached may download.
  */
-export function createWebSocketFactory(pod: Promise<Pod>): WebSocketFactory | undefined {
+export function createWebSocketFactory(pod: Promise<Pod>, downloadWhen?: Promise<unknown>): WebSocketFactory | undefined {
 	// On constrained devices (or with ?lazyServer) the server starts when the workbench first opens a connection other
 	// than its management one: the Node extension host's (which starts when a Node extension is needed) or a tunnel's.
 	// Until then the management connection waits for it, which the workbench allows (no time limit on its socket), and
@@ -269,7 +290,10 @@ export function createWebSocketFactory(pod: Promise<Pod>): WebSocketFactory | un
 	const lazy = !params.has("eagerServer") && (params.has("lazyServer") || constrainedDevice());
 	let wanted: (reason: string) => void = () => {};
 	const needed = lazy ? new Promise<void>((resolve) => { wanted = (reason) => { log("starting: " + reason); resolve(); }; }) : Promise.resolve();
-	// The tree goes to the pod as soon as both are there, also when the server waits: the page's copy goes then.
+	// The server's chunks that are not cached download when downloadWhen says (by default once the pod's guest is up:
+	// the pod's assets first), on constrained devices once the server is needed. The tree goes to the pod as soon as
+	// both are there: the page's copy goes then.
+	void (lazy ? needed : downloadWhen ?? pod.then((p) => p.ready.guest)).then(allowDownload, allowDownload);
 	const tree = pod.then(addServerTree);
 	tree.catch(() => {});
 	void pod.then(writeShellEnv).catch((e) => console.warn("[webcode] terminals' shell startup file:", e));
