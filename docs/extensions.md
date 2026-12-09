@@ -12,9 +12,9 @@ Open VSX's files have no `Cross-Origin-Resource-Policy`, so its icons and README
 
 Webviews and the web worker extension host run in frames on another site than the app's (`deploy/README.md`):
 `web/src/extensions.ts` sets their URL (`webEndpointUrlTemplate`, `webviewEndpoint`) from `VITE_WEBCODE_FRAMES`,
-by default `http://{{uuid}}.localhost:<port>/vscode` under the dev server (the page may be on `localhost` or
-`127.0.0.1`: patch `web-extension-host-loopback` lets the extension host's frame load the workbench's scripts from
-either).
+by default `http://{{uuid}}.localhost:<port>/vscode` under the dev server, `.../vscode/<commit>` for a build under
+`vite preview` (the page may be on `localhost` or `127.0.0.1`: patch `web-extension-host-loopback` lets the extension
+host's frame load the workbench's scripts from either).
 
 Images of other sites in webviews go through `/_img` on the frames' origin (patch `webview-image-proxy`). Under the
 dev server (`http:`) the extension README's own Content Security Policy (`img-src https: data:`) still blocks them;

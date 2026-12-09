@@ -4,9 +4,10 @@ import compatDefaults from "../../compat/configuration-defaults.json";
 
 /**
  * The frames' base URL, with {{uuid}} for the name of each frame and {{quality}}/{{commit}} for the workbench's:
- * a site other than the app's (deploy/README.md). Under the dev server, a name under localhost on the page's port.
+ * a site other than the app's (deploy/README.md). Else a name under localhost on the page's port, with the workbench's
+ * path (vscode/<commit> in a build, served so by vite preview).
  */
-const FRAMES: string = import.meta.env.VITE_WEBCODE_FRAMES ?? location.protocol + "//{{uuid}}.localhost:" + location.port + "/vscode";
+const FRAMES: string = import.meta.env.VITE_WEBCODE_FRAMES ?? location.protocol + "//{{uuid}}.localhost:" + location.port + "/" + __WEBCODE_VSCODE_PATH__.replace(/\/$/, "");
 
 export interface ExtensionOptions {
 	productConfiguration: Record<string, unknown>;

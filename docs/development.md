@@ -101,6 +101,7 @@ The pure parts of WebCode's extensions have tests that run on Node itself: `node
 - the Node extension host is not started until a Node extension needs it, and does start when the probe is activated by opening an `.ini` file;
 - a terminal runs a command;
 - search finds a file's text;
+- F5 on a Node program stops on its `debugger` statement, the session stays paused for 30 s and Continue runs the program to its end ([debugging.md](debugging.md));
 - a third load, with `?repo=` of a small public GitHub repository (cloned through the preview's `/_git`): its folder opens in Restricted Mode and the clone's files come into the explorer ([open-from-url.md](open-from-url.md)).
 
 ```sh
