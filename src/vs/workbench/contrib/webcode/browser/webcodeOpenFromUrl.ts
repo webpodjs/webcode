@@ -52,6 +52,12 @@ const TEMPLATES: Record<string, (name: string) => { command: string; args: strin
 	(name: string) => ({ command: 'npx', args: ['--yes', CREATE_VITE, name, '--template', t, '--no-interactive', '--no-immediate'] }),
 ]));
 
+/**
+ * The dev script's stdin, not the terminal: a host process of WebPod that reads a terminal in raw mode (Vite's keyboard
+ * shortcuts) makes the page's memory grow until the tab crashes (docs/browser.md).
+ */
+const DEV_STDIN = ' < /dev/null';
+
 /** git's answers that mean the repository needs credentials (GitHub answers an anonymous clone of a private repository as of one that is not there). */
 const AUTH_FAILURE = /Authentication failed|could not read Username|terminal prompts disabled|Repository not found|returned error: 40[134]|HTTP 40[134]/i;
 
@@ -350,14 +356,14 @@ class WebCodeOpenFromUrlContribution extends Disposable implements IWorkbenchCon
 			await send([install]);
 			if (dev) {
 				this.notificationService.prompt(Severity.Info, localize('webcode.start.devPrompt', "{0}'s dependencies are being installed. Run {1} once they are?", name, dev), [
-					{ label: localize('webcode.start.dev', "Run {0}", dev), run: () => send([dev]) },
+					{ label: localize('webcode.start.dev', "Run {0}", dev), run: () => send([dev + DEV_STDIN]) },
 				]);
 			}
 			return;
 		}
 		this.notificationService.prompt(Severity.Info, localize('webcode.start.prompt', "{0} has a package.json. Install its dependencies?", name), [
 			{ label: localize('webcode.start.install', "Install ({0})", install), run: () => send([install]) },
-			...(dev ? [{ label: localize('webcode.start.installDev', "Install and run {0}", dev), run: () => send([install, dev]) }] : []),
+			...(dev ? [{ label: localize('webcode.start.installDev', "Install and run {0}", dev), run: () => send([install, dev + DEV_STDIN]) }] : []),
 		]);
 	}
 }
