@@ -18,3 +18,11 @@ html_handling = "none"
 name = "webcode-cdn"
 workers_dev = false
 routes = [{ pattern = "*.webpodjs.com/*", zone_name = "webpodjs.com" }]
+
+# Staging's frames (deploy.sh --env staging): the same names, below /stg/ (https://{{uuid}}.webpodjs.com/stg/...; the
+# frames check that their name is derived from the app's origin, so it stays one label). This route takes those paths
+# before production's (the more specific pattern wins): staging has its commits' frames of its own.
+[env.staging]
+name = "webcode-cdn-staging"
+workers_dev = false
+routes = [{ pattern = "*.webpodjs.com/stg/*", zone_name = "webpodjs.com" }]
