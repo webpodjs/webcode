@@ -175,11 +175,19 @@ async function checkOpenFromUrl(page) {
 let result = { checks: {} };
 let failed = false;
 
+/** promise, or an error after ms: the browser's start has no time limit of its own past its launch. */
+function within(promise, ms, what) {
+  return Promise.race([promise, sleep(ms).then(() => { throw new Error(what + " took more than " + ms / 1000 + " s"); })]);
+}
+
 async function main() {
-  let server;
+  let server, page, browser;
+  // From the start: also a browser that does not start ends the test with its results.
+  const timer = setTimeout(() => finish("the test took more than " + opt.total + " s"), Number(opt.total) * 1000);
+  timer.unref?.();
   if (opt.serve) {
     // vite itself (not through npx, whose kill would leave it running).
-    server = spawn(process.execPath, [join(ROOT, "web", "node_modules", "vite", "bin", "vite.js"), "preview", "--host", "127.0.0.1", "--port", "8080", "--strictPort", "--outDir", join(ROOT, "dist", "web")], {
+    server = spawn(process.execPath, [join(ROOT, "web", "node_modules", "vite", "bin", "vite.js"), "preview", "--host", "127.0.0.1", "--port", "8080", "--strictPort", "--bypass-lock", "--outDir", join(ROOT, "dist", "web")], {
       cwd: join(ROOT, "web"),
       env: { ...process.env, WEBCODE_EXEC_OUT_DIR: join(ROOT, "dist", "exec"), WEBCODE_SERVER_PACK: join(ROOT, "dist", "server-pack") },
       stdio: ["ignore", "pipe", "inherit"],
@@ -197,23 +205,23 @@ async function main() {
   // A profile on disk, as a user's: its HTTP cache and storage (the pod's OPFS) last from the cold load to the warm
   // one (WebKit's ephemeral contexts do not keep a pod's files over a reload).
   const profile = mkdtempSync(join(tmpdir(), "webcode-smoke-"));
-  const context = await type.launchPersistentContext(profile, {
+  console.error("smoke: starting " + opt.browser);
+  const context = await within(type.launchPersistentContext(profile, {
     viewport: { width: 1400, height: 900 },
     ...(spki.length && opt.browser !== "webkit" ? { args: ["--ignore-certificate-errors-spki-list=" + spki.join(",")] } : {}),
-  });
-  const browser = { version: () => context.browser()?.version() ?? opt.browser, close: async () => { await context.close(); rmSync(profile, { recursive: true, force: true }); } };
-  await context.addInitScript(MARKER);
-  const page = context.pages()[0] ?? (await context.newPage());
+  }), 120000, "starting " + opt.browser);
+  browser = { version: () => context.browser()?.version() ?? opt.browser, close: async () => { await context.close(); rmSync(profile, { recursive: true, force: true }); } };
+  await within(context.addInitScript(MARKER), 30000, "the init script");
+  page = context.pages()[0] ?? (await within(context.newPage(), 60000, "a new page"));
+  console.error("smoke: " + opt.browser + " " + browser.version() + " started");
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message.slice(0, 300)));
   if (process.env.SMOKE_VERBOSE) page.on("console", (m) => console.error("[page] " + m.text().replace(/%c/g, "").replace(/\s+/g, " ").slice(0, 300)));
   const url = opt.url + "?pod=" + POD + "&e2e";
-  result = { browser: opt.browser, version: browser.version(), checks: {}, errors };
+  result = { ...result, browser: opt.browser, version: browser.version(), errors };
   try {
     result.manifest = JSON.parse(readFileSync(join(ROOT, "dist", "manifest.json"), "utf8"));
   } catch { /* no dist/manifest.json: --url elsewhere */ }
-  const timer = setTimeout(() => finish("the test took more than " + opt.total + " s"), Number(opt.total) * 1000);
-  timer.unref?.();
   const step = async (name, fn) => {
     if (finishing) return;
     const t = Date.now();
@@ -255,9 +263,11 @@ async function main() {
       result.checks.total = { ok: false, ms: Date.now() - started, error: reason };
       console.error("FAIL total: " + reason);
     }
-    result.pageErrors = (await evaluateWithin(page, () => globalThis.__smoke.log)) ?? [];
-    await Promise.race([page.screenshot({ path: "smoke-final.png" }).catch(() => {}), sleep(10000)]);
-    await Promise.race([browser.close().catch(() => {}), sleep(15000)]);
+    if (page) {
+      result.pageErrors = (await evaluateWithin(page, () => globalThis.__smoke.log)) ?? [];
+      await Promise.race([page.screenshot({ path: "smoke-final.png" }).catch(() => {}), sleep(10000)]);
+    }
+    if (browser) await Promise.race([browser.close().catch(() => {}), sleep(15000)]);
     // Wait until vite is gone, so that a run right after this one gets its port.
     if (server && server.exitCode === null) await Promise.race([new Promise((resolve) => { server.once("exit", resolve); server.kill(); }), sleep(5000)]);
     report();
@@ -294,4 +304,9 @@ function report() {
   process.exit(failed ? 1 : 0);
 }
 
-main().catch((e) => { console.error(e); process.exit(1); });
+main().catch((e) => {
+  console.error(e);
+  failed = true;
+  result.checks.start = { ok: false, ms: Date.now() - started, error: String(e?.message ?? e) };
+  report();
+});

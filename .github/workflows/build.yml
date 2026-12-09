@@ -98,12 +98,17 @@ jobs:
         working-directory: test/e2e
         continue-on-error: true
         timeout-minutes: 15
+        # The browser's own log (its start, crashes) with the test's.
+        env:
+          DEBUG: pw:browser
         run: node smoke.mjs --out smoke-results.json --total 600
 
       - name: Smoke test (WebKit)
         working-directory: test/e2e
         continue-on-error: true
         timeout-minutes: 15
+        env:
+          DEBUG: pw:browser
         run: node smoke.mjs --browser webkit --out smoke-results-webkit.json --total 600
 
       # The timings of the runs of develop, kept in the cache; a pull request compares with them and adds nothing.
