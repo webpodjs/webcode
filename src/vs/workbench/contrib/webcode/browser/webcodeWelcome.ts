@@ -34,6 +34,7 @@ import { EditorInput } from '../../../common/editor/editorInput.js';
 import { IEditorGroup } from '../../../services/editor/common/editorGroupsService.js';
 import { IEditorService } from '../../../services/editor/common/editorService.js';
 import { IHostService } from '../../../services/host/browser/host.js';
+import { ILifecycleService, StartupKind } from '../../../services/lifecycle/common/lifecycle.js';
 import { IWebCodeService } from '../../../services/webcode/browser/webcodeService.js';
 import { VITE_TEMPLATES } from './webcodeOpenFromUrl.js';
 
@@ -268,7 +269,7 @@ registerAction2(class extends Action2 {
 	}
 });
 
-/** Opens the start page once the window is restored: no project from the page's address, no editors. */
+/** Opens the start page once the window is restored: no project from the page's address, no editor, not a reload (as upstream's Welcome). */
 class WebCodeWelcomeStartup implements IWorkbenchContribution {
 	static readonly ID = 'workbench.contrib.webcodeWelcomeStartup';
 
@@ -276,10 +277,12 @@ class WebCodeWelcomeStartup implements IWorkbenchContribution {
 		@IConfigurationService configurationService: IConfigurationService,
 		@IEditorService editorService: IEditorService,
 		@IInstantiationService instantiationService: IInstantiationService,
+		@ILifecycleService lifecycleService: ILifecycleService,
 	) {
 		const params = new URL(mainWindow.location.href).searchParams;
 		const fromAddress = ['folder', 'workspace', 'repo', 'template'].some(p => params.has(p));
-		if (fromAddress || configurationService.getValue<boolean>(SHOW_ON_STARTUP) === false || editorService.visibleEditors.length) {
+		// A reload keeps what the window had: an editor restored a moment later (a webview's) is not replaced by this page.
+		if (fromAddress || configurationService.getValue<boolean>(SHOW_ON_STARTUP) === false || lifecycleService.startupKind === StartupKind.ReloadedWindow || editorService.activeEditor) {
 			return;
 		}
 		editorService.openEditor(instantiationService.createInstance(WebCodeWelcomeInput), { pinned: false });
