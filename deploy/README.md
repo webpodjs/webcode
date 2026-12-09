@@ -7,7 +7,7 @@ directory); the other two are webpod's, shared with every webpod app.
 |---|---|---|---|
 | App (`app/`) | The embed page and vscode-web (`dist/web`, the workbench under `vscode/<commit>/`, cached for good like the page's hashed assets and the server's chunks; the page itself is revalidated); the Open VSX proxy `/_gallery`; the pods' CORS proxy `/_proxy` | COOP `same-origin`, COEP `require-corp`, CORP `cross-origin`, ACAO `*` | `app/` |
 | Webview / extension host (`cdn/`) | Per commit: the webview frame (`out/vs/workbench/contrib/webview/browser/pre/`) and the web worker extension host frame; the image proxy `/_img` | COOP `same-origin`, COEP `require-corp`, CORP `cross-origin` | `cdn/`, a domain of its own with a wildcard name per frame |
-| Execution | The pod frame (engine, FS, net and host-exec Workers) | webpod's | `webpodexec.top` or a deploy of webpodjs/webpod-exec; on iPhone and iPad `exec.webpod.top` (below) |
+| Execution | The pod frame (engine, FS, net and host-exec Workers) | webpod's | `webpodexec.top` or a deploy of webpodjs/webpod-exec; in Safari and on iPhone and iPad `exec.webpod.top` (below) |
 | Previews | Forwarded ports (`pod.net.expose`) | webpod's | `*.webpodsandbox.top` or a deploy of webpodjs/webpod-sandbox |
 
 ## Why these origins
@@ -49,18 +49,21 @@ directory); the other two are webpod's, shared with every webpod app.
   extension sends). `GITHUB_CLIENT_ID` in `wrangler.toml` is WebCode's app (the dev server uses the same one;
   `WEBCODE_GITHUB_CLIENT_ID` overrides it); empty, the proxy answers 503. GitHub answers some of these requests 429 ("Access to this site has been restricted") when they come from the Worker's addresses, which many share: the proxy asks again, twice at most (on webpod.top, 1 of 8 device code requests in a row was turned down so, and a sign-in failed on it).
 
-- **The execution origin on iPhone and iPad.** iOS's and iPadOS's WebKit (every browser there) clears all the
-  storage of a frame of another site when the browser ends: on `webpodexec.top`, the pods would go with it. There the
+- **The execution origin in Safari and on iPhone and iPad.** WebKit's tracking prevention (ITP: Safari on macOS, and
+  every browser on iOS and iPadOS) clears all the data of a site that the user never visits, only ever a frame of
+  other sites: on `webpodexec.top`, the pods went with it (on iOS within days, or when the browser ends). There the
   page boots its pods in the execution origin on webpod.top's own site, `exec.webpod.top` (`web/src/execOrigin.ts`:
-  an iPhone, iPad or iPod in the user agent, or a Mac's with a touch screen; `bootPod({ executionOrigin })`), whose
-  storage is first-party. Desktop browsers keep `webpodexec.top`. The build gives that origin
-  (`WEBCODE_EXEC_SAME_SITE_URL`, deploy.sh's default `https://exec.webpod.top/webpod/v<version>/`; empty: none) and
-  where the page uses it (`WEBCODE_EXEC_SAME_SITE`: `ios`, the default; `all`; `none`); `?e2e&execOrigin=same-site`
-  or `cross-site` forces it in a test. Both are in `PROXY_ORIGINS`. A pod's files are in the storage of the execution
-  origin it runs in: the pods of one are not the other's.
+  an iPhone, iPad or iPod in the user agent, a Mac's with a touch screen, or Safari's user agent elsewhere;
+  `bootPod({ executionOrigin })`), whose data is webpod.top's, which the user visits. Chrome, Edge and Firefox keep
+  `webpodexec.top`. The build gives that origin (`WEBCODE_EXEC_SAME_SITE_URL`, deploy.sh's default
+  `https://exec.webpod.top/webpod/v<version>/`; empty: none) and where the page uses it (`WEBCODE_EXEC_SAME_SITE`:
+  `webkit`, the default; `ios`; `all`; `none`); `?e2e&execOrigin=same-site` or `cross-site` forces it in a test. Both
+  are in `PROXY_ORIGINS`. A pod's files are in the storage of the execution origin it runs in: the pods of one are not
+  the other's. The webview and extension host frames (webpodjs.com) and the previews are such frames too: ITP can
+  clear what is stored in them (a preview's `localStorage`; the extensions' own state is WebCode's).
 - **No cookies.** The app's Worker neither reads nor sets a cookie, and its proxies drop the client's cookies and the
   upstreams' `Set-Cookie` (their tests check it); it must stay so. A pod's code is on another site than the app, but
-  on the same-site execution origin (`exec.webpod.top`, iPhone and iPad) it is on webpod.top's site, where it could set
+  on the same-site execution origin (`exec.webpod.top`: Safari, iPhone and iPad) it is on webpod.top's site, where it could set
   cookies for `webpod.top` (cookie tossing): harmless only while nothing of WebCode's depends on cookies. WebPod
   refuses such an execution origin unless the page allows it (`Pod.allowSameSiteExecutionOrigin`): the page does when
   it chooses that origin and it is on the page's site, and the start page then tells what it means.
@@ -94,7 +97,7 @@ A release is deployed from its tag ([docs/contributing/release.md](../docs/contr
 |---|---|---|
 | App | `https://webpod.top` (Worker `webcode-app`, a Custom Domain) | `app/wrangler.toml` `[env.production]` |
 | Webview / extension host | `https://<frame>.webpodjs.com` (Worker `webcode-cdn`, the route `*.webpodjs.com/*` and a wildcard DNS record) | `cdn/wrangler.toml` `[env.production]`; the page's `VITE_WEBCODE_FRAMES` |
-| Execution | `https://webpodexec.top/webpod/v<version>/`, webpodjs/webpod-exec's (another site, for every webpod app); on iPhone and iPad `https://exec.webpod.top/webpod/v<version>/` (webpod.top's site) | the page's `WEBCODE_EXEC_URL`, `WEBCODE_EXEC_SAME_SITE_URL` and `WEBCODE_EXEC_SAME_SITE`; `PROXY_ORIGINS` |
+| Execution | `https://webpodexec.top/webpod/v<version>/`, webpodjs/webpod-exec's (another site, for every webpod app); in Safari and on iPhone and iPad `https://exec.webpod.top/webpod/v<version>/` (webpod.top's site) | the page's `WEBCODE_EXEC_URL`, `WEBCODE_EXEC_SAME_SITE_URL` and `WEBCODE_EXEC_SAME_SITE`; `PROXY_ORIGINS` |
 | Previews | `https://<id>.webpodsandbox.top`, the SDK's default | nothing |
 
 The cdn origin is another site than the app (webpodjs.com, WebPod's site), with names of one label under it, which
@@ -132,7 +135,7 @@ that deploying one in WebCode's account touches neither production nor staging.
 It builds the page again with the deployment's addresses (`VITE_WEBCODE_FRAMES`, by default
 `https://{{uuid}}.webpodjs.com/{{quality}}/{{commit}}`; `WEBCODE_EXEC_URL`, by default webpodexec.top's files of
 `web/webpod.json`'s WebPod version; `WEBCODE_EXEC_SAME_SITE_URL`, by default exec.webpod.top's, and
-`WEBCODE_EXEC_SAME_SITE`, by default `ios`), stages the sites (`build.sh`), runs their tests and deploys the cdn, then the
+`WEBCODE_EXEC_SAME_SITE`, by default `webkit`), stages the sites (`build.sh`), runs their tests and deploys the cdn, then the
 app. A deploy replaces a site's files: a tab still open on the former commit loses its frames until it is reloaded.
 Afterwards `dist/web` is the deployment's page, not one for `vite preview`: `node scripts/build.mjs embedder` makes
 the local one again.

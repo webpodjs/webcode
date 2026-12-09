@@ -425,10 +425,12 @@ async function main() {
   await step("setUp", async () => { await waitFor(page, "the pod", () => !!globalThis.webcodePod, 30000); await setUp(page); });
   await step("warmLoad", async () => { result.warm = await load(page, url, ["workbench", "podReady", "serverListening", "remoteConnected", "explorer"]); });
   await step("trustKept", async () => { if (await restricted(page)) throw new Error("/workspace is in Restricted Mode again after the reload"); });
-  // A desktop browser: the build's execution origin, on another site (web/src/execOrigin.ts).
+  // A desktop browser: the build's execution origin, on another site (web/src/execOrigin.ts; this build has no other).
   await step("executionOrigin", async () => {
     const execution = await page.evaluate(() => ({ choice: globalThis.webcodeExecution, sameSite: globalThis.webcodeExecSameSite === true }));
     if (!execution.choice || execution.choice.appleMobile || execution.choice.frame || execution.sameSite) throw new Error("not the build's execution origin: " + JSON.stringify(execution));
+    // WebKit is Safari's engine: there the page would choose the execution origin on WebCode's own site (this build has none).
+    if (execution.choice.webkit !== (opt.browser === "webkit")) throw new Error(opt.browser + " is " + (execution.choice.webkit ? "" : "not ") + "taken for WebKit");
   });
   await step("lazyNodeExtensionHost", async () => {
     await sleep(5000);
