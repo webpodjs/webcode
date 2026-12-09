@@ -2,40 +2,25 @@
  *  Copyright (c) WebCode contributors.
  *  Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
-// A CORS proxy for git's smart HTTP only (webpod's CORS proxy protocol v1, docs/design/cors-proxy-protocol.md in
-// webpodjs/webpod): the pod's git (its remote helper, a host process) reaches remotes through the browser's fetch(),
-// and GitHub's, GitLab's and Bitbucket's git endpoints send no CORS headers. The page routes those hosts through
-// <mount> (the pod's network.corsProxy, web/src/network.ts). Only git's own requests go: https on port 443, to the
-// hosts allowed (GIT_PROXY_HOSTS), GET <repo>/info/refs?service=git-upload-pack|git-receive-pack and POST
-// <repo>/git-upload-pack|git-receive-pack, so that it is not a proxy for anything else on those hosts, and only for
-// the Origins allowed (GIT_PROXY_ORIGINS: WebCode's execution origin). git's credentials for a remote (Authorization)
-// pass through it to that remote: nothing here keeps or logs them.
+// The app's CORS proxy for the pods, under /_proxy (webpod's CORS proxy protocol v1, docs/design/cors-proxy-protocol.md
+// in webpodjs/webpod): the pod's network (its net Worker, the browser's fetch()) reaches through it the servers that
+// send no CORS headers. A pod has one CORS proxy (network.corsProxy, web/src/network.ts), so this one endpoint serves
+// every kind of request the pods need, and only those: git's smart HTTP (git.js) and GitHub release downloads
+// (github-releases.js). Each kind names its hosts and its requests; anything else is denied before anything is
+// fetched. https on port 443 only, without credentials in the URL, for the Origins allowed (WebCode's execution
+// origin, where the pods' net Workers make their requests). Redirects go back to the client, which follows them
+// through the proxy again: each is checked. Nothing here keeps or logs the requests' headers.
 // Runtime-neutral (standard fetch/Request/Response): the Cloudflare Worker and the Node dev server both use it.
-
-export const DEFAULT_HOSTS = ["github.com", "gitlab.com", "bitbucket.org"];
 
 const MAX_HEADER_LIST = 32 * 1024;
 const HOP = new Set(["connection", "keep-alive", "proxy-connection", "proxy-authenticate", "proxy-authorization", "te", "trailer", "transfer-encoding", "upgrade", "host"]);
 const EXPOSE = "X-Webpod-Status, X-Webpod-Status-Text, X-Webpod-Response-Headers, X-Webpod-Final-Url, X-Webpod-Proxy-Error, X-Webpod-Body-Decoded";
-const SERVICES = new Set(["git-upload-pack", "git-receive-pack"]);
 
 /** A comma-separated list's items (unset: none). */
 export const listOf = (list) => String(list ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 
-/** The allowed hosts of a comma-separated list (empty or unset: the defaults); "*.example.com" allows its subdomains. */
-export function hostsOf(list) {
-  const hosts = String(list ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
-  return hosts.length ? hosts : DEFAULT_HOSTS;
-}
-const hostAllowed = (hosts, host) => hosts.some((h) => (h.startsWith("*.") ? host.endsWith(h.slice(1)) : host === h));
-
-/** Whether a request is one of git's smart HTTP requests: its method and URL. */
-export function isGitRequest(method, url) {
-  const p = url.pathname;
-  if (method === "GET" || method === "HEAD") return p.endsWith("/info/refs") && SERVICES.has(url.searchParams.get("service") ?? "");
-  if (method === "POST") return [...SERVICES].some((s) => p.endsWith("/" + s));
-  return false;
-}
+/** Whether a host is one of a list's; "*.example.com" stands for its subdomains. */
+export const hostAllowed = (hosts, host) => hosts.some((h) => (h.startsWith("*.") ? host.endsWith(h.slice(1)) : host === h));
 
 function cors(origins, origin) {
   const h = new Headers({ "Access-Control-Expose-Headers": EXPOSE, "Cross-Origin-Resource-Policy": "cross-origin", "Cache-Control": "no-store" });
@@ -55,13 +40,21 @@ function error(origins, origin, status, kind, message) {
 }
 
 /**
+ * @typedef {object} RequestKind A kind of request the proxy forwards.
+ * @property {string} name What it is, for the denials' messages ("git's smart HTTP").
+ * @property {(host: string) => boolean} host Whether a host (lower case) is one of its hosts.
+ * @property {(method: string, url: URL) => boolean} allows Whether a request to one of its hosts is one of its requests.
+ * @property {boolean} [credentials] Whether the client's Authorization goes to the target (git's, for a remote); cookies never do.
+ */
+
+/**
  * Answers a request whose path is <mount>/v1/fetch (and its preflight); null for other paths.
  * @param {Request} req
- * @param {{ mount?: string, hosts?: string[], origins?: string[], fetch?: typeof fetch }} [options]
- *   origins: the Origins allowed to use it, WebCode's execution origin (where the pods' net Workers run): none by
- *   default, so that it is no git proxy for any site ("*" opens it).
+ * @param {{ mount?: string, kinds?: RequestKind[], origins?: string[], fetch?: typeof fetch }} [options]
+ *   kinds: the requests it forwards (none by default); origins: the Origins allowed to use it, WebCode's execution
+ *   origin: none by default, so that it is no proxy for any site ("*" opens it).
  */
-export async function handleGitProxy(req, { mount = "/_git", hosts = DEFAULT_HOSTS, origins = [], fetch: doFetch = fetch } = {}) {
+export async function handleCorsProxy(req, { mount = "/_proxy", kinds = [], origins = [], fetch: doFetch = fetch } = {}) {
   const url = new URL(req.url);
   if (url.pathname !== mount + "/v1/fetch") return url.pathname === mount || url.pathname.startsWith(mount + "/") ? error(origins, null, 404, "bad-request", "not found") : null;
   const origin = req.headers.get("Origin");
@@ -72,7 +65,7 @@ export async function handleGitProxy(req, { mount = "/_git", hosts = DEFAULT_HOS
     h.set("Access-Control-Max-Age", "86400");
     return new Response(null, { status: 204, headers: h });
   }
-  if (!origins.includes("*") && !origins.includes(origin)) return error(origins, origin, 403, "denied", origins.length ? "this origin may not use the proxy" : "the proxy has no allowed origins (GIT_PROXY_ORIGINS)");
+  if (!origins.includes("*") && !origins.includes(origin)) return error(origins, origin, 403, "denied", origins.length ? "this origin may not use the proxy" : "the proxy has no allowed origins (PROXY_ORIGINS)");
   let target;
   try {
     target = new URL(req.headers.get("X-Webpod-Url") ?? "");
@@ -80,8 +73,11 @@ export async function handleGitProxy(req, { mount = "/_git", hosts = DEFAULT_HOS
     return error(origins, origin, 400, "bad-request", "X-Webpod-Url is required and must be an absolute URL");
   }
   if (target.protocol !== "https:" || (target.port && target.port !== "443") || target.username || target.password) return error(origins, origin, 403, "denied", "https on port 443 only, without credentials in the URL");
-  if (!hostAllowed(hosts, target.hostname.toLowerCase())) return error(origins, origin, 403, "denied", target.hostname + " is not a git host this proxy serves");
-  if (!isGitRequest(req.method, target)) return error(origins, origin, 403, "denied", "only git's smart HTTP requests (info/refs, git-upload-pack, git-receive-pack)");
+  const host = target.hostname.toLowerCase();
+  const ofHost = kinds.filter((k) => k.host(host));
+  if (!ofHost.length) return error(origins, origin, 403, "denied", target.hostname + " is not a host this proxy serves");
+  const kind = ofHost.find((k) => k.allows(req.method, target));
+  if (!kind) return error(origins, origin, 403, "denied", "only " + ofHost.map((k) => k.name).join(" and ") + " on " + target.hostname);
   const listRaw = req.headers.get("X-Webpod-Request-Headers") ?? "[]";
   if (listRaw.length > MAX_HEADER_LIST) return error(origins, origin, 431, "request-headers-too-large", "X-Webpod-Request-Headers exceeds 32 KiB");
   let list;
@@ -91,20 +87,22 @@ export async function handleGitProxy(req, { mount = "/_git", hosts = DEFAULT_HOS
   } catch {
     return error(origins, origin, 400, "bad-request", "X-Webpod-Request-Headers must be a JSON array of [name, value]");
   }
-  // git's headers (Authorization: its credentials for this remote, Git-Protocol, Content-Type, Accept-Encoding,...);
-  // never a cookie.
+  // The client's headers (git's Authorization: its credentials for this remote, Git-Protocol, Content-Type, Range,
+  // Accept-Encoding,...); never a cookie, Authorization only for the kinds that take credentials.
   const headers = new Headers();
   for (const pair of list) {
     if (!Array.isArray(pair) || pair.length !== 2) continue;
     const [n, v] = pair.map(String);
-    if (HOP.has(n.toLowerCase()) || n.toLowerCase() === "cookie") continue;
+    const lower = n.toLowerCase();
+    if (HOP.has(lower) || lower === "cookie" || (lower === "authorization" && !kind.credentials)) continue;
     try { headers.append(n, v); } catch { /* not a valid header */ }
   }
   if (!headers.has("content-type") && req.headers.get("Content-Type")) headers.set("Content-Type", req.headers.get("Content-Type"));
+  const post = req.method === "POST";
   let resp;
   try {
-    // Redirects go back to git (manual): it follows them through this proxy, which checks each one.
-    resp = await doFetch(target.href, { method: req.method, headers, body: req.method === "POST" ? req.body : undefined, redirect: "manual", ...(req.method === "POST" ? { duplex: "half" } : {}) });
+    // Redirects go back to the client (manual): it follows them through this proxy, which checks each one.
+    resp = await doFetch(target.href, { method: req.method, headers, body: post ? req.body : undefined, redirect: "manual", ...(post ? { duplex: "half" } : {}) });
   } catch (e) {
     return error(origins, origin, 502, "upstream", String(e?.message ?? e));
   }
