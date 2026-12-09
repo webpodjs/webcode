@@ -58,12 +58,14 @@ directory); the other two are webpod's, shared with every webpod app.
 
 The build writes a Brotli and a gzip copy next to each compressible file (`scripts/precompress.mjs`), about a fifth of the size: the workbench's 26 MB main bundle is 5 MB as Brotli, the server's read-only tree 101 MB as 21 MB. `vite preview` sends them to requests that accept them. Cloudflare's static assets do not serve such copies: the edge compresses by `Content-Type` (text, JavaScript, JSON, SVG, WebAssembly), so `build.sh` leaves them out. It does not compress `application/octet-stream`, the server's trees: those are to be compressed by the pack itself.
 
+But static assets take files up to 25 MiB, and the main bundle is close to that (24.6 MiB). So a compressible file over 16 MiB is uploaded as its two copies only (`precompressed.mjs`; the main bundle's are 4.9 MiB of Brotli and 6.4 MiB of gzip), and the app's Worker answers for it (`app/src/precompressed.js`): no static file has its name, so a request for it comes to the Worker, which sends the Brotli copy's bytes as they are (`Content-Encoding: br`), or the gzip copy, by the request's `Accept-Encoding` (decompressed for a client that takes neither), with the static files' headers and `Vary: Accept-Encoding`. On Cloudflare the Worker sees `br` in every request's `Accept-Encoding`, and the edge decodes the Brotli copy for a client that takes no Brotli (on staging, a request that took gzip alone got gzip and one that took `identity` the file itself); the gzip copy is for a request that comes to the Worker without `br`. Such a file can grow about five times as large before its copies reach the limit, and it goes as Brotli 11, smaller than the edge's own compression; each download of it is a Worker request (a static file's is not), one per load for the main bundle. `build.sh` fails on a file over 22 MiB, and CI runs it on every build: a file that does not compress, or copies that grew too large, fail a build before they fail a deploy.
+
 ## Build and check locally
 
 ```sh
 pnpm run build                 # dist/ (the repository's build)
-sh deploy/build.sh             # deploy/app/dist/public (without the pod's images: the execution origin's),
-                               # deploy/cdn/dist/public/<quality>/<commit>/; fails on a file over 25 MiB
+sh deploy/build.sh             # deploy/app/dist/public (without webpod/: the execution origin's),
+                               # deploy/cdn/dist/public/<quality>/<commit>/; fails on a file over 22 MiB
 (cd deploy/app && npm test) && (cd deploy/cdn && npm test)
 (cd deploy/app && npx wrangler dev --port 8788)
 (cd deploy/cdn && npx wrangler dev --port 8789)
