@@ -77,10 +77,11 @@ if (podParam !== "off") {
 	const onLog = params.has("podLog") ? { onLog: (level: string, text: string) => console.info("[webpod " + level + "] " + text) } : {};
 	const options = contributeNetworkBootOptions(contributeToolsBootOptions(contributeRemoteServicesBootOptions(contributeBootOptions({ image: "node-fast", id: podId, hostExec: { node: true, ...onLog }, ...onLog }))));
 	pod = workbenchScript.fast.then((fast) => (fast ? undefined : workbenchModule.catch(() => undefined))).then(() => bootPod(options));
-	// The server's tree (25 MB): on a fast network at once, on a slow one after the pod's assets (the files and a
-	// terminal show sooner, Node extensions come a little later).
+	// The server's tree (25 MB): on a fast network at once, on a slow one once the pod's host processes can run (the pod
+	// is handed out then), not once its guest is up: the guest's downloads go on at low priority, and the server (Node
+	// extensions, TypeScript's IntelliSense) does not wait for the guest's boot snapshot.
 	const started = pod;
-	downloadServerWhen(workbenchScript.fast.then((fast) => (fast ? undefined : started.then((p) => p.ready.guest))));
+	downloadServerWhen(workbenchScript.fast.then((fast) => (fast ? undefined : started)));
 	// For tests (?e2e) and the console under vite dev.
 	if (import.meta.env.DEV || params.has("e2e")) (globalThis as { webcodePod?: Promise<Pod> }).webcodePod = pod;
 	const booting = pod;

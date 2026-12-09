@@ -77,7 +77,8 @@ async function sha256(buf: ArrayBuffer): Promise<string> {
 }
 
 async function fetchBytes(url: string): Promise<ArrayBuffer> {
-	const r = await fetch(url);
+	// Ahead of the page's other downloads: the server is what Node extensions wait for.
+	const r = await fetch(url, { priority: "high" });
 	if (!r.ok) throw new Error(url + ": HTTP " + r.status);
 	return r.arrayBuffer();
 }
