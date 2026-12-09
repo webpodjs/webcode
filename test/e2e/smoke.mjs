@@ -135,6 +135,9 @@ async function setUp(page) {
     await pod.fs.writeFile("/workspace/debug-me.js", "const answer = 41 + 1;\ndebugger;\nconsole.log('debugged-' + answer);\n");
     await pod.fs.writeFile("/workspace/.vscode/launch.json", JSON.stringify({ version: "0.2.0", configurations: [{ type: "node", request: "launch", name: "debug-me", program: "${workspaceFolder}/debug-me.js" }] }));
   }, { dir: PROBE_DIR, files: PROBE });
+  // A reload 10 ms after these writes once left extensions.json empty, without the probe (the server watches it and reads
+  // it again when it changes; a write just before a reload can come out empty in WebPod 0.4.2): some time first.
+  await sleep(2000);
 }
 
 async function openInExplorer(page, name) {
@@ -302,8 +305,9 @@ async function checkOpenFromUrl(page) {
   await trustFolder(page);
   await page.reload();
   await waitFor(page, "the folder after the reload", (file) => [...document.querySelectorAll(".explorer-folders-view .monaco-list-row")].some((r) => r.textContent.trim() === file), 120000, REPO.file);
-  await sleep(2000);
-  if (await restricted(page)) throw new Error(REPO.folder + " is in Restricted Mode again after the reload");
+  // The workbench works out the folder's trust once the pod's remote connection is up, after the explorer has its
+  // files: Restricted Mode until then.
+  await waitFor(page, REPO.folder + " out of Restricted Mode after the reload (still in it)", () => !/Restricted Mode/.test(document.querySelector(".monaco-workbench .part.statusbar")?.textContent ?? ""), 60000);
 }
 
 let result = { checks: {} };
