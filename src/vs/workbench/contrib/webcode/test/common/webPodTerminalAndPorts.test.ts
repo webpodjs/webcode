@@ -71,6 +71,22 @@ suite('WebPod terminals', () => {
 		assert.deepStrictEqual(spawn.resizes, [{ cols: 100, rows: 30 }]);
 	});
 
+	test('what is typed before the pod is there reaches the shell once it starts', async () => {
+		let boot!: (p: FakeWebPod) => void;
+		const booting = new Promise<FakeWebPod>(r => boot = r);
+		const late = store.add(new WebPodTerminalBackend('webpod+test', booting, options({ pod: booting })));
+		const pty = await late.createProcess({}, '', 80, 24, '11', {}, {} as never, false);
+		store.add(pty as unknown as { dispose(): void });
+		const started = pty.start();
+		pty.input('echo ');
+		await pty.processBinary('hi');
+		boot(pod);
+		assert.strictEqual(await started, undefined);
+		pty.input('\r');
+		await tick();
+		assert.strictEqual(pod.spawns[0].stdinText(), 'echo hi\r');
+	});
+
 	test('a launch config picks the shell, arguments and folder', async () => {
 		await start({ executable: '/bin/bash', args: ['--norc'], cwd: '/workspace/app', env: { FOO: null, X: '1' } });
 		const spawn = pod.spawns[0];
