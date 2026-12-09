@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Generates what the extension compatibility table (compat/extensions.json) decides:
-//   product/product.json         "extensionKind": the extensions that must not run in the web worker extension host
+//   product/product.json         "extensionKind": the extensions that must not run in the web worker extension host;
+//                                 "extensionEnabledApiProposals": the proposed APIs enabled for the table's extensions
 //   compat/configuration-defaults.json   the default settings the table's entries need (the embed page passes them
 //                                 to the workbench as configurationDefaults)
 //   docs/extensions.md           the table, between its markers
@@ -30,6 +31,7 @@ export function entries(table) {
     if (e.location === "host" && !e.entryPoints.includes("main")) throw new Error(`${where}: runs in the Node extension host without a main entry point`);
     for (const k of ["knownIssues", "wpmTools"]) if (e[k] !== undefined && !Array.isArray(e[k])) throw new Error(`${where}: ${k} must be an array`);
     if (e.settings !== undefined && (typeof e.settings !== "object" || Array.isArray(e.settings))) throw new Error(`${where}: settings must be an object`);
+    if (e.apiProposals !== undefined && (!Array.isArray(e.apiProposals) || e.apiProposals.some((p) => typeof p !== "string" || p.includes("@")))) throw new Error(`${where}: apiProposals must be proposal names, without versions`);
     out.push(e);
   }
   return out.sort((a, b) => a.id.toLowerCase().localeCompare(b.id.toLowerCase()));
@@ -50,6 +52,20 @@ export function extensionKind(list) {
 export function missingTools(list, tools) {
   const commands = new Set(tools.tools.flatMap((t) => t.commands));
   return list.flatMap((e) => (e.wpmTools ?? []).filter((t) => !commands.has(t)).map((t) => `${e.id}: ${t}`));
+}
+
+/** product.json's extensionEnabledApiProposals: what the table enables for each extension (the extension's own list wins otherwise). */
+export function apiProposals(list) {
+  const out = {};
+  for (const e of list) if (e.apiProposals?.length) out[e.id] = [...e.apiProposals].sort();
+  return out;
+}
+
+/** The proposals of the VS Code checkout (lib/vscode), or null without one. */
+export function knownProposals(root) {
+  const file = join(root, "lib/vscode/src/vs/platform/extensions/common/extensionsApiProposals.ts");
+  if (!existsSync(file)) return null;
+  return new Set([...readFileSync(file, "utf8").matchAll(/^\t([A-Za-z0-9]+): \{$/gm)].map((m) => m[1]));
 }
 
 export function configurationDefaults(list) {
@@ -81,6 +97,13 @@ function main() {
   const productPath = join(root, "product/product.json");
   const product = existsSync(productPath) ? JSON.parse(readFileSync(productPath, "utf8")) : {};
   product.extensionKind = extensionKind(list);
+  product.extensionEnabledApiProposals = apiProposals(list);
+  // The proposals must exist in this VS Code (a proposal is finalized or dropped from one release to the next).
+  const known = knownProposals(root);
+  if (known) {
+    const unknown = list.flatMap((e) => (e.apiProposals ?? []).filter((p) => !known.has(p)).map((p) => e.id + ": " + p));
+    if (unknown.length) throw new Error("compat/extensions.json: proposals that this VS Code does not have:\n  " + unknown.join("\n  "));
+  } else console.warn("compat: no lib/vscode, the proposals are not checked against VS Code's");
   outputs.push([productPath, JSON.stringify(product, null, "\t") + "\n"]);
 
   outputs.push([join(root, "compat/configuration-defaults.json"), JSON.stringify(configurationDefaults(list), null, 2) + "\n"]);

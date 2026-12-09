@@ -83,6 +83,13 @@
               "tested"
             ],
             "description": "scanned: from scripts/compat-scan.mjs only; reviewed: checked by hand (manifest, README); tested: run in WebCode"
+          },
+          "apiProposals": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The proposed APIs it declares (enabledApiProposals, without versions) that WebCode enables for it (product.json's extensionEnabledApiProposals): proposals are unstable API"
           }
         }
       }
