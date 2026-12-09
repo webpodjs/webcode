@@ -4,22 +4,20 @@
  *  Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 // The page as an installable app (Chromium): its web manifest, that the browser finds it installable, its icons and
-// the install command. Serves dist/web with vite preview unless --no-serve.
+// the install command. Serves dist/web with vite preview (serve.mjs) unless --no-serve.
 //
-//   node test/e2e/app.mjs [--no-serve] [--url <page>] [--executable <chromium>]
-import { spawn } from "node:child_process";
+//   node test/e2e/app.mjs [--no-serve --url <page>] [--executable <chromium>]
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { chromium } from "playwright";
+import { servePreview } from "./serve.mjs";
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const { values: opt } = parseArgs({
   options: {
     serve: { type: "boolean", default: true },
-    url: { type: "string", default: "http://127.0.0.1:8080/" },
+    url: { type: "string" },
     // Another Chromium than Playwright's own.
     executable: { type: "string" },
   },
@@ -32,21 +30,15 @@ const check = (name, ok, detail = "") => {
   if (!ok) failures.push(name);
 };
 
-let server;
-if (opt.serve) {
-  server = spawn(process.execPath, [join(ROOT, "web", "node_modules", "vite", "bin", "vite.js"), "preview", "--host", "127.0.0.1", "--port", "8080", "--strictPort", "--outDir", join(ROOT, "dist", "web")], { cwd: join(ROOT, "web"), stdio: ["ignore", "pipe", "inherit"] });
-  await new Promise((resolve, reject) => {
-    server.stdout.on("data", (d) => /Local:/.test(String(d)) && resolve());
-    server.on("exit", (code) => reject(new Error("vite preview exited " + code)));
-  });
-}
+const server = opt.serve ? await servePreview(8100) : undefined;
+const pageUrl = server ? server.url : opt.url ?? "http://127.0.0.1:8080/";
 
 // A persistent profile: an incognito one is never installable.
 const profile = mkdtempSync(join(tmpdir(), "webcode-app-"));
 const context = await chromium.launchPersistentContext(profile, { headless: true, executablePath: opt.executable });
 try {
   const page = context.pages()[0] ?? (await context.newPage());
-  const url = new URL(opt.url);
+  const url = new URL(pageUrl);
   url.searchParams.set("pod", "off");
   url.searchParams.set("e2e", "");
   await page.goto(url.href, { waitUntil: "domcontentloaded" });
@@ -86,10 +78,7 @@ try {
 } finally {
   await context.close();
   rmSync(profile, { recursive: true, force: true });
-  if (server) {
-    server.kill();
-    await new Promise((resolve) => server.once("exit", resolve));
-  }
+  await server?.stop();
 }
 if (failures.length) {
   console.error(failures.length + " failed: " + failures.join(", "));
