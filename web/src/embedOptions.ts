@@ -108,12 +108,24 @@ function relativePath(path: string): string | undefined {
 	return segments.every((s) => s !== "" && s !== "." && s !== "..") ? segments.join("/") : undefined;
 }
 
-/** FNV-1a, 32 bits, in base 36. */
-function hash(text: string): string {
+/**
+ * The pod's name for a project of files from the SDK (?files), unless ?pod= names one: one of its own, from its name
+ * and files, the same from visit to visit while they stay the same.
+ */
+export function filesPodName(name: string, files: Readonly<Record<string, string | Uint8Array>>): string {
+	const parts: (string | Uint8Array)[] = [name];
+	for (const path of Object.keys(files).sort()) parts.push("\0" + path + "\0", files[path]);
+	return "files-" + hash(...parts);
+}
+
+/** FNV-1a, 32 bits, in base 36, of strings (their UTF-16 code units) and bytes. */
+function hash(...parts: (string | Uint8Array)[]): string {
 	let h = 0x811c9dc5;
-	for (let i = 0; i < text.length; i++) {
-		h ^= text.charCodeAt(i);
-		h = Math.imul(h, 0x01000193);
+	for (const part of parts) {
+		for (let i = 0; i < part.length; i++) {
+			h ^= typeof part === "string" ? part.charCodeAt(i) : part[i];
+			h = Math.imul(h, 0x01000193);
+		}
 	}
 	return (h >>> 0).toString(36);
 }

@@ -185,8 +185,9 @@ class WebCodeOpenFromUrlContribution extends Disposable implements IWorkbenchCon
 
 	private async open(pod: IWebPod, project: IWebCodeOpenFromUrl, authority: string, git: { command: string; args?: readonly string[] }, embed: IWebCodeEmbed | undefined): Promise<void> {
 		// (Its trust: WebCodeOpenFromUrlTrustContribution.) No sign-in in an embed (docs/embedding.md): a repository from
-		// GitHub is neither cloned with a sign-in nor offered one.
-		const made = project.kind === 'repo' ? await this.clone(pod, project, git, !embed) : await this.fromTemplate(pod, project);
+		// GitHub is neither cloned with a sign-in nor offered one. A project of files is there already (the page wrote them:
+		// a handoff, the embed's SDK).
+		const made = project.kind === 'repo' ? await this.clone(pod, project, git, !embed) : project.kind === 'template' ? await this.fromTemplate(pod, project) : true;
 		if (made && embed) {
 			await this.startEmbed(pod, embed, project.folder, authority, project);
 		} else if (made) {
