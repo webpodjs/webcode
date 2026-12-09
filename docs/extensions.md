@@ -95,7 +95,7 @@ written by hand, from the report.
 | `amazonwebservices.amazon-q-vscode` | browser, main | web | Browser entry point | Native Node modules have no host-mode build: resources/language-server/servers/crypt32-x64.node, resources/language-server/servers/registry.node |  |
 | `amazonwebservices.aws-toolkit-vscode` | browser, main | web | Browser entry point | Debug adapters and debuggees that are native run in the guest (emulated); Watching its global storage fails in the web worker extension host (upstream web limitation) |  |
 | `Angular.ng-template` | main | host | Node only |  |  |
-| `Anthropic.claude-code` | main | host | Node only | Its webview cannot load its files from the pod yet (/vscode-resource requests) |  |
+| `Anthropic.claude-code` | main | host | Node only |  |  |
 | `anyscalecompute.anyscale-workspaces` | main | host | Node only | Activation failed: writes settings of the Jupyter extension (jupyter.widgetScriptSources), which it does not depend on |  |
 | `anysphere.pyright` | main | host | Node only |  |  |
 | `aryansudhir.cognispec` | main | host | Node only |  |  |
@@ -127,7 +127,7 @@ written by hand, from the report.
 | `golang.Go` | main | host | Node only | gopls and the go toolchain are native: they run in the guest (emulated), when installed; Its webviews cannot load their files from the pod yet (/vscode-resource requests); Activation failed (to investigate with the go toolchain installed) |  |
 | `Google.gemini-cli-vscode-ide-companion` | main | host | Node only |  |  |
 | `Google.geminicodeassist` | main | host | Node only | Needs node-pty, a native module, in the Node extension host |  |
-| `googlecloudtools.datacloud` | main | host | Node only | Its webviews cannot load their files from the pod yet (/vscode-resource requests) |  |
+| `googlecloudtools.datacloud` | main | host | Node only |  |  |
 | `hashicorp.terraform` | browser, main | web | Browser entry point | The web build has syntax features only; the Node build needs terraform-ls (native) |  |
 | `highagency.pencildev` | main | host | Node only | Bundled native binaries run in the guest (emulated): out/mcp-server-linux-x64, out/mcp-server-linux-arm64 |  |
 | `jlcodes.antigravity-cockpit` | main | host | Node only |  |  |

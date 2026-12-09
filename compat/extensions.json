@@ -24,9 +24,6 @@
       ],
       "location": "host",
       "reason": "Node only",
-      "knownIssues": [
-        "Its webview cannot load its files from the pod yet (/vscode-resource requests)"
-      ],
       "checkedVersion": "2.1.339",
       "status": "tested"
     },
@@ -615,10 +612,7 @@
       "location": "host",
       "reason": "Node only",
       "checkedVersion": "1.3.0",
-      "status": "tested",
-      "knownIssues": [
-        "Its webviews cannot load their files from the pod yet (/vscode-resource requests)"
-      ]
+      "status": "tested"
     },
     {
       "id": "GitHub.vscode-github-actions",
