@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { handleCorsProxy } from "../src/proxy/cors-proxy.js";
-import { gitRequests, hostsOf, isGitRequest } from "../src/proxy/git.js";
+import { GITHUB_RATE_LIMITED, gitRequests, hostsOf, isGitRequest } from "../src/proxy/git.js";
 import worker from "../src/worker.js";
 
 const APP = "https://app.example";
@@ -135,4 +135,54 @@ test("the app's Worker serves it under /_proxy with PROXY_GIT_HOSTS and PROXY_OR
   assert.match(await other.text(), /only git's smart HTTP/);
   const closed = await worker.fetch(proxied("https://git.example.org/r.git/info/refs?service=git-upload-pack"), { PROXY_GIT_HOSTS: "git.example.org", PROXY_ORIGINS: "" });
   assert.match(await closed.text(), /PROXY_ORIGINS/);
+});
+
+/** GitHub's answers, in turn (the last one again once they run out); 429 as its edge's limit by address answers. */
+const answers = (...statuses) => remote(() => {
+  const status = statuses.length > 1 ? statuses.shift() : statuses[0];
+  return status === 429
+    ? new Response("<html>Too many requests</html>", { status, headers: { "Content-Type": "text/html; charset=utf-8", "Retry-After": "300" } })
+    : new Response(status === 200 ? "001e# service=git-upload-pack\n" : "", { status, headers: status === 401 ? { "WWW-Authenticate": 'Basic realm="GitHub"' } : {} });
+});
+const INFO_REFS = "https://github.com/o/r.git/info/refs?service=git-upload-pack";
+const statusOf = (res) => res.headers.get("X-Webpod-Status");
+const headerOf = (res, name) => JSON.parse(res.headers.get("X-Webpod-Response-Headers")).find(([n]) => n === name)?.[1];
+
+test("GitHub's 429 to a GET without credentials: asked again, twice at most, from the Worker", async () => {
+  const r = answers(429, 429, 200);
+  const res = await handleGitProxy(proxied(INFO_REFS), r);
+  assert.equal(statusOf(res), "200");
+  assert.equal(await res.text(), "001e# service=git-upload-pack\n");
+  assert.equal(r.calls.length, 3);
+});
+
+test("still 429: git gets 401 with GitHub's challenge, so that it asks for credentials; the body says why", async () => {
+  const r = answers(429);
+  const res = await handleGitProxy(proxied(INFO_REFS), r);
+  assert.equal(r.calls.length, 3);
+  assert.equal(statusOf(res), "401");
+  assert.equal(headerOf(res, "www-authenticate"), 'Basic realm="GitHub"');
+  assert.equal(await res.text(), GITHUB_RATE_LIMITED);
+  assert.match(GITHUB_RATE_LIMITED, /rate \(429\)/);
+});
+
+test("a POST without credentials: 401 at once (its body is not asked again)", async () => {
+  const r = answers(429);
+  const res = await handleGitProxy(proxied("https://github.com/o/r.git/git-upload-pack", { method: "POST", body: "0032want 0123\n" }), r);
+  assert.equal(r.calls.length, 1);
+  assert.equal(statusOf(res), "401");
+});
+
+test("with credentials, another git host, or another answer than 429: as it is, asked once", async () => {
+  const withCredentials = answers(429);
+  assert.equal(statusOf(await handleGitProxy(proxied(INFO_REFS, { headers: [["Authorization", "Basic dTpw"]] }), withCredentials)), "429");
+  assert.equal(withCredentials.calls.length, 1);
+  const gitlab = answers(429);
+  assert.equal(statusOf(await handleGitProxy(proxied("https://gitlab.com/o/r.git/info/refs?service=git-upload-pack"), gitlab)), "429");
+  assert.equal(gitlab.calls.length, 1);
+  const missing = answers(401);
+  const res = await handleGitProxy(proxied(INFO_REFS), missing);
+  assert.equal(statusOf(res), "401");
+  assert.equal(await res.text(), "");
+  assert.equal(missing.calls.length, 1);
 });

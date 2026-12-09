@@ -28,10 +28,13 @@ const params = new URL(location.href).searchParams;
 const podParam = params.get("pod");
 const podId = podParam && podParam !== "off" ? podParam : "default";
 
-// The workbench's script (26 MB, 5 MB compressed), fetched from the page's start: how fast it comes says how the rest
-// loads (the module then comes from the HTTP cache: its files are cached for good).
+// The workbench's script (26 MB, 5 MB compressed): how fast it comes says how the rest loads. Chromium: fetched from the
+// page's start and timed; the module's import then reads that download from the HTTP cache, also while it is in flight.
+// Other browsers would download it again for the import (WebKit does not cache a file that large, also not over
+// reloads, nor keep a modulepreload's module while the pod boots): there the import is the one download, and is timed.
 const WORKBENCH_SCRIPT = VSCODE + "out/vs/workbench/workbench.web.main.internal.js";
-const workbenchScript = probeNetwork(WORKBENCH_SCRIPT);
+const CHROMIUM = !!(navigator as Navigator & { userAgentData?: unknown }).userAgentData;
+const workbenchScript = CHROMIUM ? probeNetwork(WORKBENCH_SCRIPT) : undefined;
 
 // Installing the app, the keyboard in full screen (browser.ts).
 setUpBrowserIntegration();
@@ -61,14 +64,20 @@ async function loadWorkbench(): Promise<WorkbenchModule> {
 		loadCss(VSCODE + "out/vs/workbench/workbench.web.main.internal.css");
 		await loadMessages(VSCODE);
 	}
-	// On a slow network once the page's own fetch has it all: from the HTTP cache then, in every browser (Chromium also
-	// reads a download in flight; others may download it again).
-	if (!(await workbenchScript.fast)) await workbenchScript.loaded;
+	// Chromium, on a slow network: once the page's own fetch has it all (from the HTTP cache then).
+	if (workbenchScript && !(await workbenchScript.fast)) await workbenchScript.loaded;
 	return import(/* @vite-ignore */ WORKBENCH_SCRIPT);
 }
 const workbenchModule = loadWorkbench();
+// Whether the network is fast. Outside Chromium: the workbench is in within 5 s (its 5 MB at about 13-16 Mbit/s or more,
+// and its module evaluated), or from the cache.
+const fastNetwork = workbenchScript?.fast ?? Promise.race([
+	workbenchModule.then(() => true, () => true),
+	new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 5000)),
+]);
 
-// The pod: it boots while the workbench loads, unless the network is slow (the workbench's script from the network at
+// The pod: it boots while the workbench loads (outside Chromium once the workbench is in: that says the network is
+// fast), unless the network is slow (the workbench's script from the network at
 // under 13-16 Mbit/s). Then the pod's assets (about 80 MB on a first visit) would share the link with it, and the first
 // screen wait for them all: the pod boots once the workbench is there.
 let pod: Promise<Pod> | undefined;
@@ -82,11 +91,11 @@ if (podParam !== "off") {
 	// ?podLog: all of WebPod's log (engine, FS and net Workers, host processes) on the console, not only warnings.
 	const onLog = params.has("podLog") ? { onLog: (level: string, text: string) => console.info("[webpod " + level + "] " + text) } : {};
 	const options = contributeNetworkBootOptions(contributeToolsBootOptions(contributeRemoteServicesBootOptions(contributeBootOptions({ image: "node-fast", id: podId, hostExec: { node: true, ...onLog }, ...onLog }))));
-	pod = workbenchScript.fast.then((fast) => (fast ? undefined : workbenchModule.catch(() => undefined))).then(() => bootPod(options));
+	pod = fastNetwork.then((fast) => (fast ? undefined : workbenchModule.catch(() => undefined))).then(() => bootPod(options));
 	// The server's tree (25 MB): on a fast network at once, on a slow one after the pod's assets (the files and a
 	// terminal show sooner, Node extensions come a little later).
 	const started = pod;
-	downloadServerWhen(workbenchScript.fast.then((fast) => (fast ? undefined : started.then((p) => p.ready.guest))));
+	downloadServerWhen(fastNetwork.then((fast) => (fast ? undefined : started.then((p) => p.ready.guest))));
 	// For tests (?e2e) and the console under vite dev.
 	if (import.meta.env.DEV || params.has("e2e")) (globalThis as { webcodePod?: Promise<Pod> }).webcodePod = pod;
 	const booting = pod;

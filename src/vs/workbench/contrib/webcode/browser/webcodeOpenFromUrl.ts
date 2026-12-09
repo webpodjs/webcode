@@ -63,6 +63,12 @@ const GITHUB_EXTENSION = { id: 'vscode.github', name: 'GitHub' };
 
 /** git's answers that mean the repository needs credentials (GitHub answers an anonymous clone of a private repository as of one that is not there). */
 const AUTH_FAILURE = /Authentication failed|could not read Username|terminal prompts disabled|Repository not found|returned error: 40[134]|HTTP 40[134]/i;
+/**
+ * git's answer when GitHub turns a request without credentials down for its rate (429): the pods' requests reach it
+ * through the app's proxy, from addresses many share, and a private repository's 401s run into it soon. Signed in, the
+ * request is let through.
+ */
+const RATE_LIMITED = /rate limited|returned error: 429|HTTP 429/i;
 
 /** git clone's progress lines, and how much of the whole each phase is. */
 const PHASES: [RegExp, number, number][] = [
@@ -204,9 +210,13 @@ class WebCodeOpenFromUrlContribution extends Disposable implements IWorkbenchCon
 			await clear(pod, project.dir, project.path?.split('/') ?? []);
 		}
 		const title = project.owner + '/' + project.name + (project.ref ? '@' + project.ref : '');
-		let result = await this.cloneOnce(pod, project, git, title, undefined);
-		if (result.code !== 0 && !result.cancelled && AUTH_FAILURE.test(result.output) && project.host === 'github.com') {
-			const token = await this.askGitHub(title);
+		// Signed in with GitHub already (sign-ins last, web/src/secrets.ts): the clone goes with it at once, never
+		// without credentials, which GitHub limits (RATE_LIMITED).
+		const signedIn = project.host === 'github.com' ? await this.gitHubSession() : undefined;
+		let result = await this.cloneOnce(pod, project, git, title, signedIn);
+		const rateLimited = RATE_LIMITED.test(result.output);
+		if (!signedIn && result.code !== 0 && !result.cancelled && (AUTH_FAILURE.test(result.output) || rateLimited) && project.host === 'github.com') {
+			const token = await this.askGitHub(title, rateLimited);
 			if (token) {
 				result = await this.cloneOnce(pod, project, git, title, token);
 			}
@@ -291,11 +301,24 @@ class WebCodeOpenFromUrlContribution extends Disposable implements IWorkbenchCon
 		}, () => onCancel());
 	}
 
+	/** The token of a GitHub sign-in of the GitHub extension's scopes, if there is one; nothing is asked. */
+	private async gitHubSession(): Promise<string | undefined> {
+		try {
+			return (await this.authenticationService.getSessions('github', GITHUB_SCOPES))[0]?.accessToken;
+		} catch (e) {
+			this.logService.info('[webcode] no GitHub sign-in for the clone', e);
+			return undefined;
+		}
+	}
+
 	/** A GitHub token with access to private repositories, from the user's sign-in (asked for when there is none). */
-	private async askGitHub(title: string): Promise<string | undefined> {
+	private async askGitHub(title: string, rateLimited: boolean): Promise<string | undefined> {
 		const signIn = localize('webcode.clone.signIn', "Sign in with GitHub");
+		const message = rateLimited
+			? localize('webcode.clone.rateLimited', "GitHub limits requests without credentials from here and turned down the clone of {0}: sign in with GitHub to clone it (signed in, the limit does not apply).", title)
+			: localize('webcode.clone.private', "{0} could not be cloned without signing in: it may be private.", title);
 		const choice = await new Promise<boolean>(resolve => {
-			this.notificationService.prompt(Severity.Info, localize('webcode.clone.private', "{0} could not be cloned without signing in: it may be private.", title), [
+			this.notificationService.prompt(Severity.Info, message, [
 				{ label: signIn, run: () => resolve(true) },
 			], { onCancel: () => resolve(false), sticky: true });
 		});
