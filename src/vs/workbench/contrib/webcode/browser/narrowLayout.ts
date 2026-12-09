@@ -7,6 +7,8 @@ import { Disposable } from '../../../../base/common/lifecycle.js';
 import { localize } from '../../../../nls.js';
 import { IContextKeyService, RawContextKey } from '../../../../platform/contextkey/common/contextkey.js';
 import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
+import { IEditorGroupsService } from '../../../services/editor/common/editorGroupsService.js';
+import { IEditorService } from '../../../services/editor/common/editorService.js';
 import { IWorkbenchLayoutService, Parts } from '../../../services/layout/browser/layoutService.js';
 import './media/narrowLayout.css';
 
@@ -17,7 +19,8 @@ export const WebCodeNarrowLayoutContext = new RawContextKey<boolean>('webcodeNar
 
 /**
  * The narrow layout, while the main window is narrower than {@link NARROW_LAYOUT_WIDTH}: one part at a time. The side
- * bar takes the editor area's place when it shows (opening an editor or the panel brings the editor area back), the
+ * bar takes the editor area's place when it shows (opening an editor or the panel brings the editor area back, the
+ * editor that is already active too: from the Explorer, the visible editors do not change then), the
  * panel and the secondary side bar start hidden, and the main container has the class `webcode-narrow` (larger touch
  * targets, narrowLayout.css). It follows the window: turning a phone or resizing a window crosses it either way.
  */
@@ -28,6 +31,8 @@ class WebCodeNarrowLayoutContribution extends Disposable implements IWorkbenchCo
 	constructor(
 		@IWorkbenchLayoutService layoutService: IWorkbenchLayoutService,
 		@IContextKeyService contextKeyService: IContextKeyService,
+		@IEditorService editorService: IEditorService,
+		@IEditorGroupsService editorGroupsService: IEditorGroupsService,
 	) {
 		super();
 		const narrowKey = WebCodeNarrowLayoutContext.bindTo(contextKeyService);
@@ -53,6 +58,11 @@ class WebCodeNarrowLayoutContribution extends Disposable implements IWorkbenchCo
 		};
 		update(layoutService.mainContainerDimension.width);
 		this._register(layoutService.onDidLayoutMainContainer(dimension => update(dimension.width)));
+		this._register(editorService.onWillOpenEditor(e => {
+			if (narrowKey.get() && layoutService.isVisible(Parts.SIDEBAR_PART) && editorGroupsService.getGroup(e.groupId)?.activeEditor?.matches(e.editor)) {
+				layoutService.setPartHidden(false, Parts.EDITOR_PART);
+			}
+		}));
 		layoutService.whenRestored.then(() => {
 			restored = true;
 			if (narrowKey.get()) {
