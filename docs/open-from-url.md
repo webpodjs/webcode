@@ -8,6 +8,7 @@
 | `?repo=github.com/owner/name@ref` | a branch, a tag, or a commit (its whole 40-digit hash: servers fetch commits by those only) |
 | `?repo=github.com/owner/name&ref=feature/x` | a ref with a `/` in it (`?ref=` wins over the URL's) |
 | `?repo=github.com/owner/name/some/folder` | opens that folder of the clone (a project in a monorepo) |
+| `?repo=owner/name` | without a host: GitHub's (`owner/name@ref` and `owner/name/tree/<ref>/<folder>` too; a first segment with a `.` or `:` is a host) |
 | `?repo=https://github.com/owner/name/tree/<ref>/<folder>` | a repository's web URL as the browser shows it (GitHub's `/tree/`, `/blob/` for a file's folder, GitLab's `/-/tree/`), or its clone URL (`.git`) |
 | `?template=vite-react` | creates `/workspace/vite-react` from create-vite's `react` template |
 | `?template=vite-react&name=app` | the same in `/workspace/app` |
