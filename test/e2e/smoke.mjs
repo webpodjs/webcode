@@ -218,6 +218,10 @@ async function checkPhone(type) {
     const page = await (await phone.newContext({ ...devices["iPhone 15"] })).newPage();
     await page.goto(opt.url + "?pod=" + POD + "-phone&e2e");
     await waitFor(page, "the pod", () => !!globalThis.webcodePod, TIMEOUT);
+    // An iPhone: the page takes it for iOS, where it boots the pods in the execution origin on WebCode's own site
+    // when the build has one (web/src/execOrigin.ts; this build has none).
+    const execution = await page.evaluate(() => globalThis.webcodeExecution);
+    if (!execution?.appleMobile) throw new Error("the iPhone is not taken for iOS: " + JSON.stringify(execution));
     await page.evaluate(async () => (await globalThis.webcodePod).fs.writeFile("/workspace/phone.txt", "on a phone\n"));
     const widths = () => page.evaluate(() => {
       const width = (part) => Math.round(document.querySelector(".monaco-workbench .part." + part)?.getBoundingClientRect().width ?? 0);
@@ -421,6 +425,13 @@ async function main() {
   await step("setUp", async () => { await waitFor(page, "the pod", () => !!globalThis.webcodePod, 30000); await setUp(page); });
   await step("warmLoad", async () => { result.warm = await load(page, url, ["workbench", "podReady", "serverListening", "remoteConnected", "explorer"]); });
   await step("trustKept", async () => { if (await restricted(page)) throw new Error("/workspace is in Restricted Mode again after the reload"); });
+  // A desktop browser: the build's execution origin, on another site (web/src/execOrigin.ts; this build has no other).
+  await step("executionOrigin", async () => {
+    const execution = await page.evaluate(() => ({ choice: globalThis.webcodeExecution, sameSite: globalThis.webcodeExecSameSite === true }));
+    if (!execution.choice || execution.choice.appleMobile || execution.choice.frame || execution.sameSite) throw new Error("not the build's execution origin: " + JSON.stringify(execution));
+    // WebKit is Safari's engine: there the page would choose the execution origin on WebCode's own site (this build has none).
+    if (execution.choice.webkit !== (opt.browser === "webkit")) throw new Error(opt.browser + " is " + (execution.choice.webkit ? "" : "not ") + "taken for WebKit");
+  });
   await step("lazyNodeExtensionHost", async () => {
     await sleep(5000);
     const early = await page.evaluate(() => globalThis.__smoke.marks.nodeExtensionHost);

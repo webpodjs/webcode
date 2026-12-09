@@ -41,7 +41,8 @@
 		"webcode.welcome.limitSearch": "在大型存放庫（數萬個檔案）中全文搜尋較慢。",
 		"webcode.welcome.limitCrash": "分頁關閉或當機前約 0.1 秒內寫入的檔案可能遺失。",
 		"webcode.welcome.limitPhone": "手機和平板有專屬的版面配置，但尚未在實機上驗證。",
-		"webcode.welcome.limitSameSite": "pod 在與 WebCode 不同網站的執行來源中執行；同網站執行來源預設關閉。",
+		"webcode.welcome.limitSameSite": "pod 在與 WebCode 不同網站的執行來源中執行；在 Safari 以及 iPhone 和 iPad 上（它們的防追蹤會清除這類網站的資料），則在 WebCode 自己網站上的執行來源中執行。",
+		"webcode.welcome.limitFrames": "Safari 可能會清除 webpodjs.com（WebCode 的 webview 和延伸主機所在的網站）的資料：那裡不保存你的任何資料，幾秒內會自動復原。",
 		"webcode.welcome.version": "WebCode {0}（預覽版）· VS Code {1}",
 		"webcode.welcome.releaseNotes": "版本資訊",
 		"webcode.welcome.reportIssue": "回報問題"

@@ -21,6 +21,7 @@ import { createWorkspaceProvider } from "./workspace";
 import { openFromUrl, parseRepo, urlWithFolder } from "./openFromUrl";
 import { isStorageError, podStorage, type PodStorage } from "./podStorage";
 import { showStorageError } from "./storageError";
+import { chooseExecutionOrigin } from "./execOrigin";
 import type { ConstructionOptions, WorkbenchModule } from "./workbench";
 
 const VSCODE = new URL(__WEBCODE_VSCODE_PATH__, document.baseURI).href;
@@ -86,16 +87,20 @@ const fastNetwork = workbenchScript?.fast ?? Promise.race([
 // under 13-16 Mbit/s). Then the pod's assets (about 80 MB on a first visit) would share the link with it, and the first
 // screen wait for them all: the pod boots once the workbench is there.
 let pod: Promise<Pod> | undefined;
-// An execution origin on WebCode's own site (a deployment's choice, WEBCODE_EXEC_SAME_SITE): WebPod refuses one unless
-// told, as its code could then set cookies for WebCode's site; the start page says so (webcodeExecSameSite).
-if (__WEBCODE_EXEC_SAME_SITE__) {
+// Where the pods run (execOrigin.ts): the build's execution origin, or the one on WebCode's own site where the build has
+// one (in Safari and on iPhone and iPad by default, WEBCODE_EXEC_SAME_SITE): WebPod refuses that one unless told, as its
+// code could then set cookies for WebCode's site; the start page says so (webcodeExecSameSite).
+// ?execOrigin=same-site|cross-site: for tests only (with ?e2e).
+const execution = chooseExecutionOrigin(__WEBCODE_EXEC_SAME_SITE__, navigator, location.hostname, params.has("e2e") ? params.get("execOrigin") : null);
+if (execution.sameSite) {
 	Pod.allowSameSiteExecutionOrigin = true;
 	(globalThis as { webcodeExecSameSite?: boolean }).webcodeExecSameSite = true;
 }
+if (import.meta.env.DEV || params.has("e2e")) (globalThis as { webcodeExecution?: unknown }).webcodeExecution = execution;
 if (podParam !== "off") {
 	// ?podLog: all of WebPod's log (engine, FS and net Workers, host processes) on the console, not only warnings.
 	const onLog = params.has("podLog") ? { onLog: (level: string, text: string) => console.info("[webpod " + level + "] " + text) } : {};
-	const options = contributeNetworkBootOptions(contributeToolsBootOptions(contributeRemoteServicesBootOptions(contributeBootOptions({ image: "node-fast", id: podId, hostExec: { node: true, ...onLog }, ...onLog }))));
+	const options = contributeNetworkBootOptions(contributeToolsBootOptions(contributeRemoteServicesBootOptions(contributeBootOptions({ image: "node-fast", id: podId, hostExec: { node: true, ...onLog }, ...onLog, ...(execution.frame ? { executionOrigin: execution.frame } : {}) }))));
 	const boot = test?.podBootError ? () => Promise.reject(Object.assign(new Error(test.podBootError!.message), { code: test.podBootError!.code })) : () => bootPod(options);
 	pod = fastNetwork.then((fast) => (fast ? undefined : workbenchModule.catch(() => undefined))).then(boot);
 	// The server's tree (25 MB): on a fast network at once, on a slow one after the pod's assets (the files and a
@@ -115,7 +120,8 @@ if (podParam !== "off") {
 			if (isStorageError(e)) {
 				const newPod = new URL(location.pathname, location.href);
 				newPod.searchParams.set("pod", podParam && podParam !== "off" ? podParam.slice(0, 32) + "-" + Math.random().toString(36).slice(2, 6) : "pod-" + Math.random().toString(36).slice(2, 6));
-				showStorageError(podId, e, { newPod: newPod.href, executionHost: executionOrigin ? new URL(executionOrigin).host : undefined });
+				const frame = execution.frame ?? executionOrigin;
+				showStorageError(podId, e, { newPod: newPod.href, executionHost: frame ? new URL(frame).host : undefined });
 			}
 		},
 	);

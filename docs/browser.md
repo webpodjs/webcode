@@ -58,6 +58,19 @@ WebPod says, once the pod is up, what of it this tab keeps only in memory (`pod.
 
 When WebPod cannot confirm the pod's storage, it does not boot the pod (`Pod.boot` rejects with `EIO`, WebPod 0.4.3) rather than start it afresh: the page shows, in the workbench's place, that WebCode did not open the pod and deleted nothing (it neither makes a new pod nor clears this one), what to try (close WebCode's other tabs, restart the browser; do not clear the site's data), with Try again (`web/src/storageError.ts`). When it is the pod's metadata log that cannot be read while files are in it (`EUCLEAN`), no later try opens the pod: the page offers Open a new pod (another pod id; this pod stays as it is, for a recovery tool to come), and warns not to clear the browser's data for the site or for WebPod's execution origin, where the files of every pod are. The smoke test checks both, with the values that WebPod can report set by its init script (`globalThis.webcodeTest`, which a link cannot set).
 
+### Where the pods are kept in Safari
+
+WebKit's tracking prevention (ITP: Safari on macOS, and every browser on iOS and iPadOS) clears all the data of a site
+that the user never visits and that is only ever a frame of other sites. WebPod's execution origin, `webpodexec.top`, is
+such a site: in WebKit the pods went with its data (on iOS within days, or when the browser ends). So in Safari and on
+iPhone and iPad the page runs its pods in the execution origin on WebCode's own site, `exec.webpod.top`, whose data is
+webpod.top's (`web/src/execOrigin.ts`; deploy/README.md, "The execution origin in Safari and on iPhone and iPad"). Chrome,
+Edge and Firefox keep `webpodexec.top`. The cost: the pods' code (npm packages, extensions) is then on webpod.top's
+site, where it could set cookies for it (WebCode uses none); the start page says so. A pod's files are in the storage of
+the execution origin it runs in: the pods made in Chrome are not those of Safari, and pods made in Safari before
+WebCode chose `exec.webpod.top` stay in `webpodexec.top`. The webview and extension host frames and the previews are
+frames of other sites too: ITP can clear what is stored there (a preview's `localStorage`).
+
 ## The start page
 
 A load without a project in its address (`?folder=`, `?workspace=`, `?repo=`, `?template=`), without editors to restore and not a reload opens WebCode's start page (`src/vs/workbench/contrib/webcode/browser/webcodeWelcome.ts`) in place of VS Code's Welcome (`workbench.startupEditor` is `none` by default; Help > Welcome still opens VS Code's):

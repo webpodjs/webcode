@@ -15,6 +15,13 @@ resize listener on `visualViewport`).
 
 The smoke test checks the narrow layout on an emulated iPhone (`test/e2e/smoke.mjs`, `phone`).
 
+## Where the pods are kept on iPhone and iPad
+
+On iPhone and iPad, as in Safari on a Mac, the pods run in the execution origin on WebCode's own site,
+`exec.webpod.top`: WebKit's tracking prevention clears all the data of WebPod's usual one, `webpodexec.top`, a site the
+user never visits (on iOS within days, or when the browser ends), and the pods with it ([browser.md](browser.md),
+"Where the pods are kept in Safari").
+
 ## Not checked on a device yet
 
 Emulation (Playwright's iPhone and iPad profiles, Chromium and WebKit) shows the layout; these need a phone or the iOS
