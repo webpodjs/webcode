@@ -2,7 +2,8 @@
 # name of its own under one domain ({{uuid}}), each commit's frame files as static assets (dist/public, build.sh),
 # the image proxy (/_img) in the Worker. The top level deploys to any account (workers.dev: one name, enough to
 # try it); env.production is *.webpodjs.com's, a wildcard route (deploy.sh, README.md "Deploy").
-name = "webcode-cdn"
+# Not production's name: a deploy of the top level in WebCode's account leaves the frames' Worker alone.
+name = "webcode-cdn-dev"
 main = "src/worker.js"
 compatibility_date = "2026-08-01"
 
@@ -15,4 +16,5 @@ html_handling = "none"
 # www.webpodjs.com/* to webpod-home, more specific, made once (README.md "Deploy").
 [env.production]
 name = "webcode-cdn"
+workers_dev = false
 routes = [{ pattern = "*.webpodjs.com/*", zone_name = "webpodjs.com" }]

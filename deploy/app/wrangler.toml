@@ -1,7 +1,8 @@
 # The WebCode app origin (README.md): the workbench and the embed page as static assets (dist/public, build.sh),
 # the Open VSX proxy (/_gallery) in the Worker. The top level deploys to any account (workers.dev); env.production
 # is webpod.top's (deploy.sh, README.md "Deploy").
-name = "webcode-app"
+# Not production's name: a deploy of the top level in WebCode's account leaves webpod.top's Worker alone.
+name = "webcode-app-dev"
 main = "src/worker.js"
 compatibility_date = "2026-08-01"
 
@@ -31,9 +32,22 @@ GITHUB_CLIENT_ID = "Ov23limKQr0p5Njf9He6"
 # webpod.top. Variables are not inherited by an environment: the same ones, with the execution origin's Origin.
 [env.production]
 name = "webcode-app"
+workers_dev = false
 routes = [{ pattern = "webpod.top", custom_domain = true }]
 
 [env.production.vars]
+GALLERY_UPSTREAM = "https://open-vsx.org"
+PROXY_GIT_HOSTS = "github.com,gitlab.com,bitbucket.org"
+PROXY_ORIGINS = "https://webpodexec.top"
+GITHUB_CLIENT_ID = "Ov23limKQr0p5Njf9He6"
+
+# Staging: a Worker of its own on workers.dev (webcode-app-staging.<account>.workers.dev), production's variables. It
+# shares the cdn with production: its frames are those of the commit the cdn was last deployed with.
+[env.staging]
+name = "webcode-app-staging"
+workers_dev = true
+
+[env.staging.vars]
 GALLERY_UPSTREAM = "https://open-vsx.org"
 PROXY_GIT_HOSTS = "github.com,gitlab.com,bitbucket.org"
 PROXY_ORIGINS = "https://webpodexec.top"

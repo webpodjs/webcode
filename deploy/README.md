@@ -100,9 +100,15 @@ artifact unpacked into `dist/` of a checkout of its commit (`tar -xzf webcode-di
 
 ```sh
 sh deploy/deploy.sh --env production cdn # the frames on *.webpodjs.com (touches no app)
-sh deploy/deploy.sh app                  # the app on workers.dev (wrangler.toml's top level), to try it first
+sh deploy/deploy.sh --env staging app    # webcode-app-staging on workers.dev, to try a build first
 sh deploy/deploy.sh --env production     # both: webpod.top and *.webpodjs.com
 ```
+
+Staging is the app alone, a Worker of its own (`webcode-app-staging`, production's variables); it uses production's
+cdn, whose files are those of the build the cdn was last deployed with: deploy the cdn from the same build first. The
+top levels of the two `wrangler.toml` (any account's, the Deploy to Cloudflare button's) have names of their own,
+`webcode-app-dev` and `webcode-cdn-dev`, so that deploying one in WebCode's account touches neither production nor
+staging.
 
 It builds the page again with the deployment's addresses (`VITE_WEBCODE_FRAMES`, by default
 `https://{{uuid}}.webpodjs.com/{{quality}}/{{commit}}`; `WEBCODE_EXEC_URL`, by default webpodexec.top's files of
