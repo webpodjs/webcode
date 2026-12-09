@@ -17,7 +17,8 @@
 // Checks, on the warm load: the explorer lists /workspace, the remote connection is up, the Node extension
 // host is not started before a Node extension needs it and starts when one does, a terminal runs a command,
 // search finds a file's text, a Node program stops on a debugger statement, still stops 30 s later (WebPod closes
-// idle connections between host processes and the guest) and runs on to its end. Then a third load, with ?repo=: the repository's folder opens in Restricted Mode and
+// idle connections between host processes and the guest) and runs on to its end; on a phone's screen (another browser,
+// emulating one), the narrow layout: the side bar in the editor area's place, and back. Then a third load, with ?repo=: the repository's folder opens in Restricted Mode and
 // the clone's files come into the explorer. Timings are milliseconds from the navigation's start, in the page.
 import { spawn } from "node:child_process";
 import { createHash, X509Certificate } from "node:crypto";
@@ -26,7 +27,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { chromium, webkit } from "playwright";
+import { chromium, devices, webkit } from "playwright";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const { values: opt } = parseArgs({
@@ -184,6 +185,33 @@ async function checkDebug(page) {
   return { pausedMs, continuedMs: Date.now() - t };
 }
 
+// The narrow layout (contrib/webcode/browser/narrowLayout.ts) on an emulated phone, in a browser of its own: the editor
+// area alone, the side bar in its place (Explorer), the editor area back when a file opens.
+async function checkPhone(type) {
+  const phone = await type.launch({ timeout: 120000 });
+  try {
+    const page = await (await phone.newContext({ ...devices["iPhone 15"] })).newPage();
+    await page.goto(opt.url + "?pod=" + POD + "-phone&e2e");
+    await waitFor(page, "the pod", () => !!globalThis.webcodePod, TIMEOUT);
+    await page.evaluate(async () => (await globalThis.webcodePod).fs.writeFile("/workspace/phone.txt", "on a phone\n"));
+    const widths = () => page.evaluate(() => {
+      const width = (part) => Math.round(document.querySelector(".monaco-workbench .part." + part)?.getBoundingClientRect().width ?? 0);
+      return { window: innerWidth, sidebar: width("sidebar"), editor: width("editor") };
+    });
+    await waitFor(page, "the narrow layout, the editor area alone", () => !!document.querySelector(".monaco-workbench.webcode-narrow.nosidebar .part.editor"), TIMEOUT);
+    const start = await widths();
+    await page.locator(".activitybar .codicon-explorer-view-icon").first().tap();
+    await waitFor(page, "the side bar in the editor area's place", () => !!document.querySelector(".monaco-workbench.webcode-narrow.nomaineditorarea .part.sidebar"), 30000);
+    const explorer = await widths();
+    if (explorer.editor !== 0 || explorer.sidebar < explorer.window / 2) throw new Error("the side bar is not in the editor area's place: " + JSON.stringify(explorer));
+    await page.locator(".explorer-folders-view .monaco-list-row", { hasText: "phone.txt" }).first().tap({ timeout: 60000 });
+    await waitFor(page, "the editor area back", () => !!document.querySelector(".monaco-workbench.webcode-narrow.nosidebar:not(.nomaineditorarea) .part.editor .monaco-editor"), 30000);
+    return { start, explorer, file: await widths() };
+  } finally {
+    await phone.close();
+  }
+}
+
 // ?repo= of a small public repository (through the preview's /_proxy): the page opens its folder (?folder=), the
 // workbench clones it there, under Workspace Trust.
 const REPO = { query: "repo=github.com/octocat/Hello-World", folder: "/workspace/Hello-World", file: "README" };
@@ -275,6 +303,7 @@ async function main() {
   await step("terminal", () => checkTerminal(page));
   await step("search", () => checkSearch(page));
   await step("debug", () => checkDebug(page));
+  await step("phone", () => checkPhone(type));
   await step("openFromUrl", () => checkOpenFromUrl(page));
   await finish();
 
