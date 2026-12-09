@@ -47,7 +47,7 @@ directory); the other two are webpod's, shared with every webpod app.
   github.com's endpoints send no CORS headers, so the app's Worker proxies the two of them under `/_auth/github`
   (`app/src/auth.js`: those two paths, the device grant only, WebCode's client id in place of the one the
   extension sends). `GITHUB_CLIENT_ID` in `wrangler.toml` is WebCode's app (the dev server uses the same one;
-  `WEBCODE_GITHUB_CLIENT_ID` overrides it); empty, the proxy answers 503.
+  `WEBCODE_GITHUB_CLIENT_ID` overrides it); empty, the proxy answers 503. GitHub answers some of these requests 429 ("Access to this site has been restricted") when they come from the Worker's addresses, which many share: the proxy asks again, twice at most (on webpod.top, 1 of 8 device code requests in a row was turned down so, and a sign-in failed on it).
 
 - **No cookies.** The app's Worker neither reads nor sets a cookie, and its proxies drop the client's cookies and the
   upstreams' `Set-Cookie` (their tests check it); it must stay so. A pod's code is on another site than the app, but

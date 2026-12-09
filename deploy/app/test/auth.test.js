@@ -59,3 +59,21 @@ test("access token: device grant only; form and JSON bodies; GitHub's status kep
   const down = await handleGitHubAuth(req("/_auth/github/login/device/code", { method: "POST" }), { clientId: "c", fetch: async () => { throw new Error("x"); } });
   assert.equal(down.status, 502);
 });
+
+test("GitHub's 429 (its rate, from the Worker's shared addresses): asked again, twice at most, with the same body", async () => {
+  const statuses = [429, 429, 200];
+  const calls = [];
+  const fetch = async (url, init) => {
+    calls.push(init.body);
+    const status = statuses.shift() ?? 429;
+    return new Response(status === 200 ? '{"device_code":"d","user_code":"U-1"}' : '{"code":"429","message":"Access to this site has been restricted."}', { status, headers: { "Content-Type": "application/json; charset=utf-8" } });
+  };
+  const r = await handleGitHubAuth(req("/_auth/github/login/device/code?client_id=x&scope=repo", { method: "POST" }), { fetch, clientId: "webcode-id" });
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).user_code, "U-1");
+  assert.equal(calls.length, 3);
+  assert.equal(new Set(calls).size, 1);
+  const always = await handleGitHubAuth(req("/_auth/github/login/oauth/access_token?client_id=x&device_code=d&grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code", { method: "POST" }), { fetch, clientId: "webcode-id" });
+  assert.equal(always.status, 429);
+  assert.equal(calls.length, 6);
+});
