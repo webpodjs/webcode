@@ -12,7 +12,7 @@ Use it at [webpod.top](https://webpod.top).
 
 - **Debugging**: the programs you debug run in the pod (the Linux of the browser tab), not on your computer; debugging a browser (`chrome`, `msedge` launch configurations) is not supported: use the browser's developer tools ([docs/debugging.md](docs/debugging.md)).
 - **Python**: no Pylance, which is not on Open VSX: language features come from basedpyright (or ty) ([docs/python.md](docs/python.md)).
-- **Extensions** come from [Open VSX](https://open-vsx.org) only, not from the Visual Studio Marketplace. Some do not work in the pod yet (Tailwind CSS v4's IntelliSense, Vue's Volar, GitLens' inline blame are being looked into) ([docs/extensions.md](docs/extensions.md)).
+- **Extensions** come from [Open VSX](https://open-vsx.org) only, not from the Visual Studio Marketplace. Some may not work in the pod yet ([docs/extensions.md](docs/extensions.md)).
 - **Full-text search** is slow in large repositories (tens of thousands of files).
 - **Files written right before a crash**: a file written less than a second before the tab closes or crashes can be left empty.
 - **Phones and tablets** have a layout of their own ([docs/phone.md](docs/phone.md)), not yet verified on real devices.
