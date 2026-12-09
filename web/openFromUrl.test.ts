@@ -43,5 +43,8 @@ test("the sign-in for a private repository asks for the GitHub extension's scope
   };
   const workbench = join(import.meta.dirname, "..", "src", "vs", "workbench", "contrib", "webcode", "browser", "webcodeOpenFromUrl.ts");
   assert.deepEqual(scopes(workbench, "GITHUB_SCOPES"), scopes(GITHUB_EXTENSION_AUTH, "scopes"));
-  assert.match(readFileSync(workbench, "utf8"), /updateAllowedExtensions\('github', session\.account\.label, \[\{ \.\.\.GITHUB_EXTENSION, allowed: true \}\]\)/);
+  const code = readFileSync(workbench, "utf8");
+  assert.match(code, /updateAllowedExtensions\('github', session\.account\.label, \[\{ \.\.\.GITHUB_EXTENSION, allowed: true \}\]\)/);
+  // The account is the extension's choice too: GitHub's sign-in takes several accounts (the account picker otherwise).
+  assert.match(code, /updateAccountPreference\(GITHUB_EXTENSION\.id, 'github', session\.account\)/);
 });
