@@ -30,6 +30,10 @@
 	"trustedExtensionAuthAccess": {},
 	"voiceWsUrl": null,
 	"extensionKind": {
+		"amazonwebservices.amazon-q-vscode": [
+			"workspace",
+			"-web"
+		],
 		"cweijan.vscode-office": [
 			"workspace",
 			"-web"

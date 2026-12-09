@@ -959,11 +959,10 @@
         "browser",
         "main"
       ],
-      "location": "web",
-      "reason": "Browser entry point",
+      "location": "host",
+      "reason": "Its browser build reads and watches its global storage as file: URIs (file:///vscode-userdata:/User/...), which the web worker extension host has not; its Node one works",
       "knownIssues": [
-        "Native Node modules have no host-mode build: resources/language-server/servers/crypt32-x64.node, resources/language-server/servers/registry.node",
-        "Its file watcher on its global storage fails in the web worker (No file system handle registered for vscode-userdata, to investigate)"
+        "Native Node modules have no host-mode build: resources/language-server/servers/crypt32-x64.node, resources/language-server/servers/registry.node"
       ],
       "checkedVersion": "2.11.0",
       "status": "tested"
