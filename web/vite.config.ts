@@ -9,6 +9,7 @@ import { handleGallery } from "../deploy/app/src/gallery.js";
 import { handleCorsProxy, listOf } from "../deploy/app/src/proxy/cors-proxy.js";
 import { gitRequests, hostsOf } from "../deploy/app/src/proxy/git.js";
 import { releaseDownloads } from "../deploy/app/src/proxy/github-releases.js";
+import { alpinePackages } from "../deploy/app/src/proxy/alpine.js";
 import { handleImage } from "../deploy/cdn/src/image.js";
 
 const WEBPOD = resolve(import.meta.dirname, ".webpod");
@@ -166,7 +167,7 @@ function webcodeServer(): Plugin {
 
 /**
  * The Open VSX proxy under /_gallery and the pods' CORS proxy under /_proxy (git's smart HTTP, GitHub release
- * downloads), as the app origin's Worker serves them (deploy/app/src/gallery.js, proxy/; WEBCODE_PROXY_GIT_HOSTS and
+ * downloads, Alpine's packages), as the app origin's Worker serves them (deploy/app/src/gallery.js, proxy/; WEBCODE_PROXY_GIT_HOSTS and
  * WEBCODE_PROXY_ORIGINS: the Worker's PROXY_GIT_HOSTS and PROXY_ORIGINS, by default the dev execution origin: the
  * port two above the server's, on either loopback name), and the image proxy under /_img, as the frames' origin
  * serves it (deploy/cdn/src/image.js): under the dev server the frames are on names under localhost of the same
@@ -195,7 +196,7 @@ function proxies(): Plugin {
         const response = (isGallery
           ? await handleGallery(request, { upstream: process.env.WEBCODE_GALLERY_UPSTREAM })
           : isProxy
-            ? await handleCorsProxy(request, { kinds: [gitRequests(hostsOf(process.env.WEBCODE_PROXY_GIT_HOSTS)), releaseDownloads], origins: proxyOrigins })
+            ? await handleCorsProxy(request, { kinds: [gitRequests(hostsOf(process.env.WEBCODE_PROXY_GIT_HOSTS)), releaseDownloads, alpinePackages], origins: proxyOrigins })
             : isAuth
               ? await handleGitHubAuth(request, { clientId: process.env.WEBCODE_GITHUB_CLIENT_ID ?? WEBCODE_GITHUB_CLIENT_ID })
               : await handleImage(request)) ?? new Response("not found\n", { status: 404 });
