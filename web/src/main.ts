@@ -116,6 +116,9 @@ if (execution.sameSite) {
 	(globalThis as { webcodeExecSameSite?: boolean }).webcodeExecSameSite = true;
 }
 if (import.meta.env.DEV || params.has("e2e")) (globalThis as { webcodeExecution?: unknown }).webcodeExecution = execution;
+/** The host of the execution origin the pods run in, which the page's notices about their storage name. */
+const executionFrame = execution.frame ?? executionOrigin;
+const executionHost = executionFrame ? new URL(executionFrame).host : undefined;
 if (withPod) {
 	// ?podLog: all of WebPod's log (engine, FS and net Workers, host processes) on the console, not only warnings.
 	const onLog = params.has("podLog") ? { onLog: (level: string, text: string) => console.info("[webpod " + level + "] " + text) } : {};
@@ -139,8 +142,7 @@ if (withPod) {
 			if (isStorageError(e)) {
 				const newPod = new URL(location.pathname + (embed ? query : ""), location.href);
 				newPod.searchParams.set("pod", podParam && podParam !== "off" ? podParam.slice(0, 32) + "-" + Math.random().toString(36).slice(2, 6) : "pod-" + Math.random().toString(36).slice(2, 6));
-				const frame = execution.frame ?? executionOrigin;
-				showStorageError(podId, e, { newPod: newPod.href, executionHost: frame ? new URL(frame).host : undefined });
+				showStorageError(podId, e, { newPod: newPod.href, executionHost });
 			}
 		},
 	);
@@ -258,7 +260,7 @@ async function main(): Promise<void> {
 		},
 		...(embed?.themeType ? { initialColorTheme: { themeType: embed.themeType } } : {}),
 		// Read by the workbench's IWebCodeService (src/vs/workbench/services/webcode).
-		webcode: workbenchPod ? { pod: workbenchPod, podId, workspaceRoot: opened, readOnlyTrees: serverFiles ? [serverFiles] : [], remoteEnvironment: { appRoot: SERVER_APP_ROOT }, openFromUrl: project, env: terminalEnv(), previewPage: new URL("preview.html", document.baseURI).href, storage: workbenchPod.then((p) => test?.podStorage ?? podStorage(p)), constrainedDevice: constrainedDevice(), embed: embed && { files: embed.files.map((f) => opened + "/" + f), sidebar: embed.sidebar, terminal: embed.terminal, onPreview: (p: { port: number; url: string }) => embedSession.onPreview(p) } } : undefined,
+		webcode: workbenchPod ? { pod: workbenchPod, podId, workspaceRoot: opened, readOnlyTrees: serverFiles ? [serverFiles] : [], remoteEnvironment: { appRoot: SERVER_APP_ROOT }, openFromUrl: project, env: terminalEnv(), previewPage: new URL("preview.html", document.baseURI).href, storage: workbenchPod.then((p) => test?.podStorage ?? podStorage(p, executionHost)), constrainedDevice: constrainedDevice(), embed: embed && { files: embed.files.map((f) => opened + "/" + f), sidebar: embed.sidebar, terminal: embed.terminal, onPreview: (p: { port: number; url: string }) => embedSession.onPreview(p) } } : undefined,
 	};
 	workbench.create(document.body, options);
 	// The embed's SDK drives the pod and the workbench from now on (embedChannel.ts).

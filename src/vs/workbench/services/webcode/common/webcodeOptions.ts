@@ -175,6 +175,11 @@ export interface IWebCodeOptions {
 export interface IWebCodePodStorage {
 	readonly workspace: '' | 'locked' | 'no-opfs' | 'shared' | 'stalled' | string;
 	readonly data: '' | 'locked' | 'memory' | 'stalled' | string;
+	/**
+	 * The pod had storage in its execution origin (`executionHost`) and this boot found none: the browser deleted it (ms
+	 * since the epoch: when the page first saw it, and when a boot last found it).
+	 */
+	readonly lost?: { readonly since: number; readonly seen: number; readonly executionHost?: string };
 }
 
 /** What an embed's URL asks of the workbench (`?file=`, `?sidebar=`, `?terminal=`). */

@@ -11,12 +11,19 @@
 export interface PodStorage {
 	readonly workspace: string;
 	readonly data: string;
+	/**
+	 * The pod had storage in the execution origin and this boot found none (WebPod 0.4.4): the browser deleted it, and
+	 * the pod starts empty. When the page first saw that storage and when a boot last found it (ms since the epoch).
+	 */
+	readonly lost?: { readonly since: number; readonly seen: number; readonly executionHost?: string };
 }
 
-/** The pod's `backend.storage`, or null when WebPod does not say. */
-export function podStorage(pod: { readonly backend?: unknown }): PodStorage | null {
+/** The pod's `backend.storage`, or null when WebPod does not say; executionHost: where the pod runs (its storage's site). */
+export function podStorage(pod: { readonly backend?: unknown }, executionHost?: string): PodStorage | null {
 	const storage = (pod.backend as { storage?: Partial<PodStorage> | null } | undefined)?.storage;
-	return storage && typeof storage.workspace === "string" && typeof storage.data === "string" ? { workspace: storage.workspace, data: storage.data } : null;
+	if (!storage || typeof storage.workspace !== "string" || typeof storage.data !== "string") return null;
+	const lost = typeof storage.lost?.since === "number" && typeof storage.lost.seen === "number" ? { since: storage.lost.since, seen: storage.lost.seen, ...(executionHost ? { executionHost } : {}) } : undefined;
+	return { workspace: storage.workspace, data: storage.data, ...(lost ? { lost } : {}) };
 }
 
 /** Whether the pod did not boot because WebPod could not confirm its storage. */

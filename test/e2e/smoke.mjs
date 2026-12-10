@@ -279,6 +279,14 @@ const storageNotice = (page) => waitFor(page, "the notice that /workspace is not
   return /\/workspace not saved/.test(status) && /This tab's \/workspace is not saved: the browser gives this page no file storage/.test(notification) && /Download \/workspace as Zip/.test(notification);
 }, TIMEOUT);
 
+// A pod whose storage the browser deleted since a boot found it (WebPod's lost): a notification says so, and no status bar
+// entry (what this boot writes is kept).
+const storageDeleted = (page) => waitFor(page, "the notice that the browser deleted the pod's files", () => {
+  const status = document.querySelector(".monaco-workbench .part.statusbar")?.textContent ?? "";
+  const notification = [...document.querySelectorAll(".notification-list-item")].map((n) => n.textContent).join(" ");
+  return /The browser deleted this pod's files \(last opened .*ago\)/.test(notification) && !/not saved/.test(status);
+}, TIMEOUT);
+
 const storageError = (page) => waitFor(page, "the page that the pod's storage could not be opened", () => {
   const text = document.querySelector(".webcode-storage-error")?.textContent ?? "";
   return /could not open this pod's storage/.test(text) && /Nothing was deleted/.test(text) && /Try again/.test(text) && !/Open a new pod/.test(text);
@@ -455,6 +463,7 @@ async function main() {
   await step("debug", () => checkDebug(page));
   await step("phone", () => checkPhone(type));
   await step("storageNotice", () => checkStorage(context, POD + "-storage", { podStorage: { workspace: "no-opfs", data: "" } }, storageNotice));
+  await step("storageDeleted", () => checkStorage(context, POD + "-deleted", { podStorage: { workspace: "", data: "", lost: { since: Date.now() - 9 * 86400000, seen: Date.now() - 8 * 86400000 } } }, storageDeleted));
   await step("storageError", () => checkStorage(context, POD + "-storage-error", { podBootError: { code: "EIO", message: "the pod's storage could not be confirmed (a test)" } }, storageError));
   await step("unreadablePod", () => checkStorage(context, POD + "-unreadable", { podBootError: { code: "EIO", message: "EUCLEAN: " + POD + "-unreadable: its metadata log cannot be read, but there is data in it: not opened, and nothing in it changed or deleted (a test)" } }, unreadablePod));
   await step("openFromUrl", () => checkOpenFromUrl(page), { network: true });

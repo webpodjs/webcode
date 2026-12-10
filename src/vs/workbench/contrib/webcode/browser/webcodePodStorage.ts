@@ -3,6 +3,7 @@
  *  Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { fromNow } from '../../../../base/common/date.js';
 import { Disposable } from '../../../../base/common/lifecycle.js';
 import { URI } from '../../../../base/common/uri.js';
 import { localize } from '../../../../nls.js';
@@ -57,6 +58,9 @@ class WebCodePodStorageContribution extends Disposable implements IWorkbenchCont
 	}
 
 	private show(storage: IWebCodePodStorage, workspace: URI): void {
+		if (storage.lost) {
+			this.showDeleted(storage.lost);
+		}
 		const lost = storage.workspace && storage.workspace !== 'shared' ? 'workspace' : storage.data ? 'data' : undefined;
 		if (!lost) {
 			return;
@@ -81,6 +85,16 @@ class WebCodePodStorageContribution extends Disposable implements IWorkbenchCont
 			kind: 'warning',
 		}, 'webcode.podStorage', StatusbarAlignment.LEFT, 10000));
 		notify();
+	}
+
+	/**
+	 * The pod's storage was there at an earlier boot and is gone (WebPod's `lost`, kept by execution origin): the browser
+	 * deleted it, the user clearing the site's data or Safari's tracking prevention (an execution origin on another site
+	 * than WebCode's). The pod starts empty, and what this boot keeps is kept: a notification, no status bar entry.
+	 */
+	private showDeleted(lost: NonNullable<IWebCodePodStorage['lost']>): void {
+		const host = lost.executionHost ?? localize('webcode.podStorage.executionSite', "the site the pod runs on");
+		this.notificationService.prompt(Severity.Warning, localize('webcode.podStorage.deleted', "The browser deleted this pod's files (last opened {0}): /workspace and the rest of the pod start empty. Its site's data was cleared, or Safari's tracking prevention deleted the storage of {1}, a site you do not visit directly. To keep your work, push it to a remote or download it as a zip.", fromNow(lost.seen, true), host), [], { sticky: true });
 	}
 }
 
