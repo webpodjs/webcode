@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<!-- WebCode's handoff page (src/handoff.ts, docs/embedding.md): takes a project of files from the page that opened it,
+     then opens WebCode with it. Not cross-origin isolated (its opener must reach it), not framed. -->
+<html>
+	<head>
+		<meta charset="utf-8" />
+		<!-- The app's root. -->
+		<base href="../" />
+		<title>WebCode</title>
+		<meta name="robots" content="noindex" />
+		<style>
+			body { max-width: 640px; margin: 40px; font: 14px/1.5 system-ui, sans-serif; color: #ccc; background: #1f1f1f; }
+			button { margin-right: 8px; padding: 6px 14px; border: 1px solid #555; border-radius: 2px; background: none; color: #ccc; font: inherit; cursor: pointer; }
+			button.primary { border-color: #0e639c; background: #0e639c; color: #fff; }
+		</style>
+	</head>
+	<body>
+		<p id="message">Waiting for the project…</p>
+		<script type="module" src="/src/handoff.ts"></script>
+	</body>
+</html>

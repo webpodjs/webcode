@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<!-- WebCode's embed page (docs/embedding.md): the one page of the app that other sites may frame. src/embed.ts shows
+     a placeholder, then loads the workbench as the app's page does (src/main.ts), with the embed's options. -->
+<html data-webcode-embed class="webcode-embed-waiting">
+	<head>
+		<meta charset="utf-8" />
+		<!-- The app's root: the page's relative URLs (the workbench, the server, the icons) are the app's. -->
+		<base href="../" />
+		<title>WebCode</title>
+		<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, interactive-widget=resizes-content" />
+		<meta name="robots" content="noindex" />
+		<link rel="icon" href="/vscode/favicon.ico" type="image/x-icon" />
+		<style>
+			html.webcode-embed-waiting, html.webcode-embed-waiting body { height: 100%; margin: 0; background: #1f1f1f; color: #ccc; }
+			html.webcode-embed-waiting.light, html.webcode-embed-waiting.light body { background: #f8f8f8; color: #3b3b3b; }
+			.webcode-embed { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font: 13px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+			.webcode-embed > div { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 360px; padding: 24px; text-align: center; }
+			.webcode-embed h1 { margin: 0; font-size: 16px; font-weight: 600; color: #fff; overflow-wrap: anywhere; }
+			.light .webcode-embed h1 { color: #1f1f1f; }
+			.webcode-embed p { margin: 0; }
+			.webcode-embed .primary { padding: 6px 16px; border: 0; border-radius: 2px; background: #0e639c; color: #fff; font: inherit; text-decoration: none; cursor: pointer; }
+			.webcode-embed .primary:hover { background: #1177bb; }
+			.webcode-embed .secondary { color: #3794ff; }
+			.webcode-embed button.secondary { padding: 0; border: 0; background: none; font: inherit; text-decoration: underline; cursor: pointer; }
+			.light .webcode-embed .secondary { color: #005fb8; }
+		</style>
+	</head>
+	<body aria-label="">
+		<script type="module" src="/src/embed.ts"></script>
+	</body>
+</html>

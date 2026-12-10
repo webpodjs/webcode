@@ -1,7 +1,7 @@
-import { cpSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { extname, join, resolve, sep } from "node:path";
 import type { Connect, Plugin } from "vite";
-import { defineConfig } from "vite";
+import { defineConfig, transformWithOxc } from "vite";
 import webpod from "@webpodjs/vite-plugin";
 import { vscodeSources } from "./vscode-sources.ts";
 import { displayLanguages, languages } from "./languages.ts";
@@ -53,7 +53,7 @@ const MIME: Record<string, string> = {
 export function cacheControl(path: string): string {
   if (/^\/vscode\/[0-9a-f]{40}\/|^\/assets\/|^\/webcode-server\/server-tree\.[0-9a-f]+\.gz$/.test(path)) return "public, max-age=31536000, immutable";
   // The pages are not stored (no back-forward cache in WebKit, which would keep a page frozen with its pod open).
-  return path === "/" || path.endsWith(".html") ? "no-store" : "no-cache";
+  return path.endsWith("/") || path.endsWith(".html") ? "no-store" : "no-cache";
 }
 
 function serveDir(prefix: string, dir: string): Connect.NextHandleFunction {
@@ -239,6 +239,63 @@ function proxies(): Plugin {
   };
 }
 
+/**
+ * Framing, as deployed (deploy/app/_headers, worker.js): the embed page (/embed/) is the one page of the app that other
+ * sites may frame (their isolated pages: Cross-Origin-Resource-Policy), and other sites import the SDK from there; the
+ * app's other pages refuse it. Their HTML only: under the dev server and vite preview the workbench's frames are served
+ * from this server too, on names under localhost. The handoff page is not isolated: its opener, another site's page,
+ * must reach it (handoff.ts).
+ */
+function framing(): Plugin {
+  const ISOLATION = /^cross-origin-(opener|embedder)-policy$/i;
+  const middleware: Connect.NextHandleFunction = (req, res, next) => {
+    const path = (req.url ?? "/").split("?")[0];
+    if (path === "/embed/handoff.html") {
+      const setHeader = res.setHeader.bind(res);
+      res.setHeader = (name, value) => (ISOLATION.test(name) ? res : setHeader(name, value));
+      res.setHeader("Content-Security-Policy", "frame-ancestors 'none'");
+    } else if (path.startsWith("/embed/")) {
+      res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+      res.setHeader("Access-Control-Allow-Origin", "*");
+    } else if (path === "/" || /^\/[^/]+\.html$/.test(path)) {
+      res.setHeader("Content-Security-Policy", "frame-ancestors 'none'");
+    }
+    next();
+  };
+  return {
+    name: "webcode:framing",
+    configureServer: (server) => void server.middlewares.use(middleware),
+    configurePreviewServer: (server) => void server.middlewares.use(middleware),
+  };
+}
+
+/**
+ * The SDK (sdk/src/index.ts, one module without imports) at /embed/sdk.js, for sites that import it from WebCode: as
+ * JavaScript, served by vite dev and vite preview, written into the build.
+ */
+function sdk(): Plugin {
+  const SOURCE = join(ROOT, "sdk", "src", "index.ts");
+  const javascript = async () => (await transformWithOxc(readFileSync(SOURCE, "utf8"), SOURCE, { lang: "ts" })).code;
+  let outDir = "dist";
+  const send = (res: import("node:http").ServerResponse, code: string) => {
+    res.setHeader("Content-Type", "text/javascript");
+    res.end(code);
+  };
+  return {
+    name: "webcode:sdk",
+    configResolved(config) {
+      outDir = resolve(config.root, config.build.outDir);
+    },
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => ((req.url ?? "").split("?")[0] === "/embed/sdk.js" ? void javascript().then((code) => send(res, code), next) : next()));
+    },
+    async closeBundle() {
+      mkdirSync(join(outDir, "embed"), { recursive: true });
+      writeFileSync(join(outDir, "embed", "sdk.js"), await javascript());
+    },
+  };
+}
+
 /** vite preview sends a build's files with the Cache-Control they have when deployed. */
 function cacheHeaders(): Plugin {
   return {
@@ -255,7 +312,11 @@ function cacheHeaders(): Plugin {
 export default defineConfig(({ command }) => ({
   server: { port: 8080 },
   preview: { port: 8080 },
-  build: { target: "es2022" },
+  build: {
+    target: "es2022",
+    // The app's page, the embed page and the handoff page (embed/, docs/embedding.md).
+    rolldownOptions: { input: { main: resolve(import.meta.dirname, "index.html"), embed: resolve(import.meta.dirname, "embed", "index.html"), handoff: resolve(import.meta.dirname, "embed", "handoff.html") } },
+  },
   define: {
     __WEBCODE_VSCODE_PATH__: JSON.stringify(command === "build" ? VSCODE_PATH : "vscode/"),
     // A deployment's execution origin on WebCode's own site (deploy/README.md, src/execOrigin.ts; set by deploy.sh):
@@ -266,6 +327,7 @@ export default defineConfig(({ command }) => ({
   },
   plugins: [
     cacheHeaders(),
+    framing(),
     // First: its middleware sends the isolation headers, for vscodeWeb's files too.
     webpod({
       engine: join(WEBPOD, "engine"),
@@ -280,6 +342,7 @@ export default defineConfig(({ command }) => ({
     languages({ root: ROOT, web: VSCODE_WEB, path: VSCODE_PATH, build: workbenchBuild }),
     webcodeServer(),
     webcodeIcons(),
+    sdk(),
     proxies(),
   ],
 }));

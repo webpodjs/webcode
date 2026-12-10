@@ -1,0 +1,98 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) WebCode contributors.
+ *  Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { inFolder } from "./src/embedChannel.ts";
+import { embedOptions, embedPodId, filesPodName, openInWebCodeUrl } from "./src/embedOptions.ts";
+
+const SITE = "https://docs.example";
+const options = (query: string, embedder = SITE) => embedOptions(new URLSearchParams(query), embedder);
+
+test("an embed's pod: the project's own, the same from visit to visit, unless ?pod= names one", () => {
+  const a = options("repo=github.com/o/r");
+  assert.match(a.podId, /^embed-[0-9a-z]+-[0-9a-z]+$/);
+  assert.equal(a.podId, embedPodId(SITE, a.podName));
+  assert.equal(options("repo=github.com/o/r&theme=light&autostart=1").podId, a.podId);
+  // What the page puts into ?pod= when it starts: the same pod at the next load.
+  assert.equal(options("folder=/workspace/r&pod=" + a.podName).podId, a.podId);
+  assert.notEqual(options("repo=github.com/o/other").podId, a.podId);
+  assert.notEqual(options("repo=github.com/o/r&ref=dev").podId, a.podId);
+  assert.notEqual(options("template=vite-react").podId, options("template=vite-vue").podId);
+  assert.equal(options("repo=github.com/o/r&pod=demo-1").podName, "demo-1");
+  // Not a name the page takes (its storage, its remote authority).
+  assert.equal(options("repo=github.com/o/r&pod=a%20b").podId, a.podId);
+  assert.equal(options("repo=github.com/o/r&pod=" + "x".repeat(41)).podId, a.podId);
+});
+
+test("an embed's pod is the embedding site's: never the app's own, never another site's", () => {
+  for (const name of ["default", "embed-x", "demo"]) {
+    const id = options("pod=" + name).podId;
+    assert.ok(id.startsWith("embed-") && id.endsWith("-" + name) && id !== name, id);
+    assert.notEqual(options("pod=" + name, "https://other.example").podId, id);
+  }
+  assert.notEqual(options("repo=github.com/o/r", "https://other.example").podId, options("repo=github.com/o/r").podId);
+});
+
+test("files: relative to the project's folder, in order, never above it", () => {
+  assert.deepEqual(options("file=src/main.ts&file=/README.md&file=./a/b.js").files, ["src/main.ts", "README.md", "a/b.js"]);
+  assert.deepEqual(options("file=../x&file=a/../../b&file=a//b&file=&file=ok").files, ["ok"]);
+  assert.deepEqual(options("").files, []);
+});
+
+test("the layout: side bar, terminal, view", () => {
+  assert.equal(options("").sidebar, true);
+  assert.equal(options("sidebar=0").sidebar, false);
+  assert.equal(options("sidebar=0").configurationDefaults["workbench.activityBar.location"], "hidden");
+  assert.equal(options("view=preview").sidebar, false);
+  assert.equal(options("view=preview&sidebar=1").sidebar, true);
+  assert.equal(options("").terminal, undefined);
+  assert.equal(options("terminal=0").terminal, false);
+  assert.equal(options("terminal=1").terminal, true);
+  assert.equal(options("terminal=npm%20run%20dev").terminal, "npm run dev");
+  assert.deepEqual(options("view=both").configurationDefaults["remote.otherPortsAttributes"], { onAutoForward: "openPreview" });
+  assert.equal(options("view=editor").configurationDefaults["remote.otherPortsAttributes"], undefined);
+});
+
+test("settings: theme, read-only, installing; always the embed's own", () => {
+  assert.equal(options("theme=light").configurationDefaults["workbench.colorTheme"], "Light 2026");
+  assert.equal(options("theme=light").themeType, "light");
+  assert.equal(options("theme=hc").themeType, "hcDark");
+  assert.equal(options("theme=Solarized%20Dark").configurationDefaults["workbench.colorTheme"], "Solarized Dark");
+  assert.equal(options("theme=Solarized%20Dark").themeType, undefined);
+  assert.deepEqual(options("readonly=1").configurationDefaults["files.readonlyInclude"], { "**": true });
+  assert.equal(options("readonly=0").configurationDefaults["files.readonlyInclude"], undefined);
+  assert.equal(options("install=auto").configurationDefaults["webcode.openFromUrl.installDependencies"], "auto");
+  assert.equal(options("install=yes").configurationDefaults["webcode.openFromUrl.installDependencies"], undefined);
+  assert.equal(options("").configurationDefaults["webcode.welcome.showOnStartup"], false);
+  assert.equal(options("").autostart, false);
+  assert.equal(options("autostart=1").autostart, true);
+});
+
+test("Open in WebCode: the project by URL in the app", () => {
+  assert.equal(openInWebCodeUrl(new URLSearchParams("repo=github.com/o/r&ref=dev&theme=light&file=a.js&pod=x"), "https://app.example/"), "https://app.example/?repo=github.com%2Fo%2Fr&ref=dev");
+  assert.equal(openInWebCodeUrl(new URLSearchParams("template=vite-react&name=app&autostart=1"), "https://app.example/"), "https://app.example/?template=vite-react&name=app");
+  assert.equal(openInWebCodeUrl(new URLSearchParams("folder=/workspace/x"), "https://app.example/"), "https://app.example/");
+});
+
+test("a project of files: its pod's name from its name and files, whatever their order", () => {
+  const a = filesPodName("demo", { "a.js": "1", "b.js": new Uint8Array([2]) });
+  assert.match(a, /^files-[0-9a-z]+$/);
+  assert.equal(options("files=1&pod=" + a).podName, a);
+  assert.equal(filesPodName("demo", { "b.js": new Uint8Array([2]), "a.js": "1" }), a);
+  assert.notEqual(filesPodName("demo", { "a.js": "1", "b.js": new Uint8Array([3]) }), a);
+  assert.notEqual(filesPodName("other", { "a.js": "1", "b.js": new Uint8Array([2]) }), a);
+  // A path and its contents are told apart.
+  assert.notEqual(filesPodName("demo", { a: "bc" }), filesPodName("demo", { ab: "c" }));
+});
+
+test("the SDK's paths: in the project's folder only", () => {
+  assert.equal(inFolder("/workspace/p", "src/a.js"), "/workspace/p/src/a.js");
+  assert.equal(inFolder("/workspace/p", "./src//a.js"), "/workspace/p/src/a.js");
+  assert.equal(inFolder("/workspace/p", "."), "/workspace/p");
+  assert.equal(inFolder("/workspace/p", "/workspace/p/b"), "/workspace/p/b");
+  for (const bad of ["../q", "a/../../q", "/workspace/q", "/workspace/pq", "/etc/passwd", "/"]) {
+    assert.throws(() => inFolder("/workspace/p", bad), (e: { code?: string }) => e.code === "EACCES", bad);
+  }
+});

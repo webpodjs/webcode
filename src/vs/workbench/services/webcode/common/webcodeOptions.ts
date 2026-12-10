@@ -164,6 +164,8 @@ export interface IWebCodeOptions {
 	 * on its own there (a repository folder's git extension: once the Source Control view opens, webcodeGit.ts).
 	 */
 	readonly constrainedDevice?: boolean;
+	/** The page is WebCode's embed page (`/embed/`), in another site's frame: what its URL asks for (docs/embedding.md). */
+	readonly embed?: IWebCodeEmbed;
 }
 
 /**
@@ -180,10 +182,29 @@ export interface IWebCodePodStorage {
 	readonly lost?: { readonly since: number; readonly seen: number; readonly executionHost?: string };
 }
 
-/** `?repo=` (a git repository to clone into `dir`) or `?template=` (a template to make in `dir`); `folder` is opened. */
+/** What an embed's URL asks of the workbench (`?file=`, `?sidebar=`, `?terminal=`). */
+export interface IWebCodeEmbed {
+	/** Files to open (absolute paths in the pod) once the project is there; the first one is focused. */
+	readonly files: readonly string[];
+	/** `false`: the side bar hidden. */
+	readonly sidebar: boolean;
+	/**
+	 * `false`: the panel closed; `true`: a terminal of the folder shown; a command: run in a terminal of the folder
+	 * once the project is there and the folder is trusted, in place of the offer to install the project's dependencies.
+	 */
+	readonly terminal?: boolean | string;
+	/** Called with each port the workbench forwards as a preview (the embed's SDK, `vm.onPreview`). */
+	readonly onPreview?: (preview: { readonly port: number; readonly url: string }) => void;
+}
+
+/**
+ * `?repo=` (a git repository to clone into `dir`) or `?template=` (a template to make in `dir`); `folder` is opened.
+ * `files`: a project of files that the page has written into `dir` already (the embed's SDK, a handoff).
+ */
 export type IWebCodeOpenFromUrl =
 	| { readonly kind: 'repo'; readonly url: string; readonly host: string; readonly owner: string; readonly name: string; readonly ref?: string; readonly path?: string; readonly dir: string; readonly folder: string }
-	| { readonly kind: 'template'; readonly template: string; readonly name: string; readonly dir: string; readonly folder: string };
+	| { readonly kind: 'template'; readonly template: string; readonly name: string; readonly dir: string; readonly folder: string }
+	| { readonly kind: 'files'; readonly name: string; readonly dir: string; readonly folder: string };
 
 /**
  * ripgrep as WebPod's tool package (`wpm install rg`) through host node: its launcher run by

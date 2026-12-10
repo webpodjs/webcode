@@ -8,6 +8,19 @@
   Cross-Origin-Resource-Policy: cross-origin
   Access-Control-Allow-Origin: *
   X-Content-Type-Options: nosniff
+  # No site frames the app's pages (clickjacking): the embed page is the one meant for that (docs/embedding.md).
+  Content-Security-Policy: frame-ancestors 'none'
+/embed/*
+  ! Content-Security-Policy
+  # Chromium isolates the embed in any page with it (the execution origin's frame isolates itself the same way).
+  Document-Isolation-Policy: isolate-and-require-corp
+# The handoff page takes a project from the page that opened it, another site's: not isolated, so that its opener
+# reaches it (web/src/handoff.ts); not framed.
+/embed/handoff.html
+  ! Cross-Origin-Opener-Policy
+  ! Cross-Origin-Embedder-Policy
+  ! Document-Isolation-Policy
+  Content-Security-Policy: frame-ancestors 'none'
 # What these paths name never changes (a commit or a content hash in them: web/vite.config.ts, cacheControl); the rest,
 # the page and the small indexes it reads first, is revalidated.
 /*
@@ -22,7 +35,8 @@
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
 # The pages are not stored: WebKit then keeps no page in its back-forward cache, frozen with its pod open (iOS's Safari:
-# a page of the same pod that follows in the tab could not open it). / is the Worker's (fileHeaders), with the same.
+# a page of the same pod that follows in the tab could not open it). / and /embed/ are the Worker's (fileHeaders), with the
+# same.
 /index.html
   ! Cache-Control
   Cache-Control: no-store
@@ -30,5 +44,11 @@
   ! Cache-Control
   Cache-Control: no-store
 /preview.html
+  ! Cache-Control
+  Cache-Control: no-store
+/embed/index.html
+  ! Cache-Control
+  Cache-Control: no-store
+/embed/handoff.html
   ! Cache-Control
   Cache-Control: no-store

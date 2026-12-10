@@ -12,13 +12,17 @@ import { ILogService } from '../../../../platform/log/common/log.js';
 import { INotificationService, Severity } from '../../../../platform/notification/common/notification.js';
 import { IProgress, IProgressService, IProgressStep, ProgressLocation } from '../../../../platform/progress/common/progress.js';
 import { Registry } from '../../../../platform/registry/common/platform.js';
+import { IStorageService, StorageScope, StorageTarget } from '../../../../platform/storage/common/storage.js';
 import { IUriIdentityService } from '../../../../platform/uriIdentity/common/uriIdentity.js';
 import { IWorkspaceTrustManagementService, IWorkspaceTrustRequestService } from '../../../../platform/workspace/common/workspaceTrust.js';
+import { AccountsActivityActionViewItem } from '../../../browser/parts/globalCompositeBar.js';
 import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
 import { IAuthenticationAccessService } from '../../../services/authentication/browser/authenticationAccessService.js';
 import { IAuthenticationExtensionsService, IAuthenticationService } from '../../../services/authentication/common/authentication.js';
+import { IEditorService } from '../../../services/editor/common/editorService.js';
 import { IBrowserWorkbenchEnvironmentService } from '../../../services/environment/browser/environmentService.js';
-import { DEFAULT_GIT_COMMAND, getWebCodeOptions, IWebCodeOpenFromUrl, IWebPod, webPodAuthority } from '../../../services/webcode/common/webcodeOptions.js';
+import { IWorkbenchLayoutService, Parts } from '../../../services/layout/browser/layoutService.js';
+import { DEFAULT_GIT_COMMAND, getWebCodeOptions, IWebCodeEmbed, IWebCodeOpenFromUrl, IWebPod, webPodAuthority } from '../../../services/webcode/common/webcodeOptions.js';
 import { ITerminalInstance, ITerminalService } from '../../terminal/browser/terminal.js';
 
 const INSTALL = 'webcode.openFromUrl.installDependencies';
@@ -139,7 +143,8 @@ async function clear(pod: IWebPod, dir: string, path: readonly string[]): Promis
  * of `?repo=` into its folder, or makes the project of `?template=` there, with its progress and errors in a
  * notification; then offers to install its dependencies and run its dev script in a terminal (forwarded ports do the
  * rest). The workbench has the folder open from the start (the page makes it before the workbench reads it), and its
- * files come in as they are written.
+ * files come in as they are written. On the embed page (`options.webcode.embed`, docs/embedding.md), also what the
+ * embed's URL asks for: its layout, and once the project is there its files and its terminal.
  */
 class WebCodeOpenFromUrlContribution extends Disposable implements IWorkbenchContribution {
 
@@ -157,26 +162,83 @@ class WebCodeOpenFromUrlContribution extends Disposable implements IWorkbenchCon
 		@ILogService private readonly logService: ILogService,
 		@IWorkspaceTrustManagementService private readonly workspaceTrustManagementService: IWorkspaceTrustManagementService,
 		@IWorkspaceTrustRequestService private readonly workspaceTrustRequestService: IWorkspaceTrustRequestService,
+		@IEditorService private readonly editorService: IEditorService,
+		@IWorkbenchLayoutService private readonly layoutService: IWorkbenchLayoutService,
 	) {
 		super();
 		const options = getWebCodeOptions(environmentService.options);
 		const project = options?.openFromUrl;
-		if (!options || !project) {
+		const embed = options?.embed;
+		if (!options || (!project && !embed)) {
 			return;
 		}
 		const authority = webPodAuthority(options.podId);
-		options.pod.then(pod => this.open(pod, project, authority, DEFAULT_GIT_COMMAND)).catch(e => {
-			this.logService.error('[webcode] opening ' + project.folder + ':', e);
+		const folder = project?.folder ?? options.workspaceRoot;
+		if (embed) {
+			this.layOut(embed, folder, authority);
+		}
+		options.pod.then(pod => project ? this.open(pod, project, authority, DEFAULT_GIT_COMMAND, embed) : this.startEmbed(pod, embed!, folder, authority)).catch(e => {
+			this.logService.error('[webcode] opening ' + folder + ':', e);
 			this.notificationService.error(localize('webcode.open.failed', "Could not open the project: {0}", String(e?.message ?? e)));
 		});
 	}
 
-	private async open(pod: IWebPod, project: IWebCodeOpenFromUrl, authority: string, git: { command: string; args?: readonly string[] }): Promise<void> {
-		// (Its trust: WebCodeOpenFromUrlTrustContribution.)
-		const made = project.kind === 'repo' ? await this.clone(pod, project, git) : await this.fromTemplate(pod, project);
-		if (made) {
+	private async open(pod: IWebPod, project: IWebCodeOpenFromUrl, authority: string, git: { command: string; args?: readonly string[] }, embed: IWebCodeEmbed | undefined): Promise<void> {
+		// (Its trust: WebCodeOpenFromUrlTrustContribution.) No sign-in in an embed (docs/embedding.md): a repository from
+		// GitHub is neither cloned with a sign-in nor offered one. A project of files is there already (the page wrote them:
+		// a handoff, the embed's SDK).
+		const made = project.kind === 'repo' ? await this.clone(pod, project, git, !embed) : project.kind === 'template' ? await this.fromTemplate(pod, project) : true;
+		if (made && embed) {
+			await this.startEmbed(pod, embed, project.folder, authority, project);
+		} else if (made) {
 			await this.offerToStart(pod, project, authority);
 		}
+	}
+
+	/** An embed's layout, at once: the side bar hidden (`?sidebar=0`), the panel closed (`?terminal=0`) or a terminal of the folder shown (`?terminal=1`). */
+	private layOut(embed: IWebCodeEmbed, folder: string, authority: string): void {
+		if (!embed.sidebar) {
+			this.layoutService.setPartHidden(true, Parts.SIDEBAR_PART);
+		}
+		if (embed.terminal === false) {
+			this.layoutService.setPartHidden(true, Parts.PANEL_PART);
+		} else if (embed.terminal === true) {
+			void this.terminalService.createTerminal({ cwd: URI.from({ scheme: 'vscode-remote', authority, path: folder }) }).then(t => this.terminalService.revealTerminal(t));
+		}
+	}
+
+	/**
+	 * An embed's project is there: its files open (the first one focused; one that is not there is left out), and its
+	 * command runs in a terminal of the folder once the folder is trusted; without a command, the offer to install the
+	 * project's dependencies, as for any project from a URL.
+	 */
+	private async startEmbed(pod: IWebPod, embed: IWebCodeEmbed, folder: string, authority: string, project?: IWebCodeOpenFromUrl): Promise<void> {
+		const files: string[] = [];
+		for (const path of embed.files) {
+			if (await pod.fs.stat(path).then(s => s.type === 'file', () => false)) {
+				files.push(path);
+			}
+		}
+		if (files.length) {
+			await this.editorService.openEditors(files.map((path, i) => ({ resource: URI.from({ scheme: 'vscode-remote', authority, path }), options: { pinned: true, inactive: i > 0, preserveFocus: i > 0 } })));
+		}
+		const command = embed.terminal;
+		if (typeof command === 'string') {
+			const name = folder.split('/').pop();
+			if (await this.trusted(localize('webcode.embed.trust', "This page runs {0} in a terminal of {1}: that runs the project's own code. Trust its authors to run it.", command, name))) {
+				const terminal = await this.terminalService.createTerminal({ cwd: URI.from({ scheme: 'vscode-remote', authority, path: folder }) });
+				await this.terminalService.revealTerminal(terminal);
+				await terminal.sendText(command, true);
+			}
+		} else if (project) {
+			await this.offerToStart(pod, project, authority);
+		}
+	}
+
+	/** Whether the folder is trusted: at once, or once the user trusts it when asked (with `message`). */
+	private async trusted(message: string): Promise<boolean> {
+		await this.workspaceTrustManagementService.workspaceTrustInitialized;
+		return this.workspaceTrustManagementService.isWorkspaceTrusted() || !!await this.workspaceTrustRequestService.requestWorkspaceTrust({ message });
 	}
 
 	/**
@@ -193,7 +255,7 @@ class WebCodeOpenFromUrlContribution extends Disposable implements IWorkbenchCon
 		return await hasFiles(pod, project.dir) ? 'other' : 'empty';
 	}
 
-	private async clone(pod: IWebPod, project: IWebCodeOpenFromUrl & { kind: 'repo' }, git: { command: string; args?: readonly string[] }): Promise<boolean> {
+	private async clone(pod: IWebPod, project: IWebCodeOpenFromUrl & { kind: 'repo' }, git: { command: string; args?: readonly string[] }, signIn: boolean): Promise<boolean> {
 		const state = await this.existing(pod, project);
 		if (state === 'clone') {
 			return true;
@@ -208,10 +270,10 @@ class WebCodeOpenFromUrlContribution extends Disposable implements IWorkbenchCon
 		const title = project.owner + '/' + project.name + (project.ref ? '@' + project.ref : '');
 		// Signed in with GitHub already (sign-ins last, web/src/secrets.ts): the clone goes with it at once, never
 		// without credentials, which GitHub limits (RATE_LIMITED).
-		const signedIn = project.host === 'github.com' ? await this.gitHubSession() : undefined;
+		const signedIn = signIn && project.host === 'github.com' ? await this.gitHubSession() : undefined;
 		let result = await this.cloneOnce(pod, project, git, title, signedIn);
 		const rateLimited = RATE_LIMITED.test(result.output);
-		if (!signedIn && result.code !== 0 && !result.cancelled && (AUTH_FAILURE.test(result.output) || rateLimited) && project.host === 'github.com') {
+		if (signIn && !signedIn && result.code !== 0 && !result.cancelled && (AUTH_FAILURE.test(result.output) || rateLimited) && project.host === 'github.com') {
 			const token = await this.askGitHub(title, rateLimited);
 			if (token) {
 				result = await this.cloneOnce(pod, project, git, title, token);
@@ -374,8 +436,7 @@ class WebCodeOpenFromUrlContribution extends Disposable implements IWorkbenchCon
 		const dev = manifest.scripts?.dev ? (install.startsWith('npm') ? 'npm run dev' : install.split(' ')[0] + ' dev') : undefined;
 		const name = project.folder.split('/').pop();
 		await this.workspaceTrustManagementService.workspaceTrustInitialized;
-		const trust = async () => this.workspaceTrustManagementService.isWorkspaceTrusted()
-			|| !!await this.workspaceTrustRequestService.requestWorkspaceTrust({ message: localize('webcode.start.trust', "Installing {0}'s dependencies runs its install scripts, and its dev script is its own code. Trust its authors to run them.", name) });
+		const trust = () => this.trusted(localize('webcode.start.trust', "Installing {0}'s dependencies runs its install scripts, and its dev script is its own code. Trust its authors to run them.", name));
 		let terminal: ITerminalInstance | undefined;
 		// One terminal: a command sent while the one before runs waits for it, as typed ahead.
 		const send = async (commands: string[]) => {
@@ -437,3 +498,20 @@ class WebCodeOpenFromUrlTrustContribution implements IWorkbenchContribution {
 }
 
 registerWorkbenchContribution2(WebCodeOpenFromUrlTrustContribution.ID, WebCodeOpenFromUrlTrustContribution, WorkbenchPhase.BlockStartup);
+
+/** No Accounts menu in an embed: it signs in to nothing (docs/embedding.md). Before the activity bar is made. */
+class WebCodeEmbedAccountsContribution implements IWorkbenchContribution {
+
+	static readonly ID = 'workbench.contrib.webcodeEmbedAccounts';
+
+	constructor(
+		@IBrowserWorkbenchEnvironmentService environmentService: IBrowserWorkbenchEnvironmentService,
+		@IStorageService storageService: IStorageService,
+	) {
+		if (getWebCodeOptions(environmentService.options)?.embed) {
+			storageService.store(AccountsActivityActionViewItem.ACCOUNTS_VISIBILITY_PREFERENCE_KEY, false, StorageScope.PROFILE, StorageTarget.USER);
+		}
+	}
+}
+
+registerWorkbenchContribution2(WebCodeEmbedAccountsContribution.ID, WebCodeEmbedAccountsContribution, WorkbenchPhase.BlockStartup);

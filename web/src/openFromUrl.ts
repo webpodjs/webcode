@@ -8,10 +8,11 @@
 // folder's (?folder=), so a reload opens the folder as it is. Like every folder, it opens in Restricted Mode until the
 // user trusts it (docs/workspace-trust.md).
 
-/** What the workbench does: `options.webcode.openFromUrl`. */
+/** What the workbench does: `options.webcode.openFromUrl`. A project of files the page has written already (`files`). */
 export type OpenFromUrl =
 	| { kind: "repo"; url: string; host: string; owner: string; name: string; ref?: string; path?: string; dir: string; folder: string }
-	| { kind: "template"; template: string; name: string; dir: string; folder: string };
+	| { kind: "template"; template: string; name: string; dir: string; folder: string }
+	| { kind: "files"; name: string; dir: string; folder: string };
 
 /** A name of a folder (an owner, a repository, a project): not `.` or `..`. */
 const NAME = /^(?!\.\.?$)[\w.-]+$/;
@@ -68,10 +69,19 @@ export function openFromUrl(params: URLSearchParams, workspaceRoot: string): Ope
 	return undefined;
 }
 
-/** The page's URL once the project is asked for: its folder's, without ?repo, ?ref, ?template and ?name. */
+/**
+ * A project of files that a page gave (the embed's SDK, a handoff: projectFiles.ts), in `<workspace>/<name>`, or
+ * `<name>-<suffix>` beside the user's other folders.
+ */
+export function filesProject(name: string, workspaceRoot: string, suffix?: string): OpenFromUrl & { kind: "files" } {
+	const dir = workspaceRoot + "/" + name + (suffix ? "-" + suffix : "");
+	return { kind: "files", name, dir, folder: dir };
+}
+
+/** The page's URL once the project is asked for: its folder's, without ?repo, ?ref, ?template, ?name, ?files and ?import. */
 export function urlWithFolder(current: URL, folder: string): string {
 	const url = new URL(current.href);
-	for (const key of ["repo", "ref", "template", "name"]) url.searchParams.delete(key);
+	for (const key of ["repo", "ref", "template", "name", "files", "import"]) url.searchParams.delete(key);
 	url.searchParams.set("folder", folder);
 	return url.href;
 }

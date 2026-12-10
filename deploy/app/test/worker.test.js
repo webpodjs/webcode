@@ -191,7 +191,25 @@ test("worker: / is the page, index.html, with the page's headers", async () => {
   assert.equal(r.headers.get("Cross-Origin-Opener-Policy"), "same-origin");
   assert.equal(r.headers.get("Cross-Origin-Embedder-Policy"), "require-corp");
   assert.equal(r.headers.get("Cache-Control"), "no-store");
+  assert.equal(r.headers.get("Content-Security-Policy"), "frame-ancestors 'none'");
   assert.equal((await worker.fetch(req("/other"), { ASSETS })).status, 404);
+});
+
+test("worker: /embed/ is the embed page, which other sites may frame; /embed goes there", async () => {
+  const asked = [];
+  const ASSETS = { fetch: async (r) => (asked.push(new URL(r.url).pathname), new Response("<!doctype html>", { headers: { "Content-Type": "text/html" } })) };
+  const r = await worker.fetch(req("/embed/?repo=github.com/a/b"), { ASSETS });
+  assert.deepEqual(asked, ["/embed/index.html"]);
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get("Cross-Origin-Embedder-Policy"), "require-corp");
+  assert.equal(r.headers.get("Cross-Origin-Resource-Policy"), "cross-origin");
+  assert.equal(r.headers.get("Content-Security-Policy"), null);
+  assert.equal(r.headers.get("Document-Isolation-Policy"), "isolate-and-require-corp");
+  assert.equal(r.headers.get("Cache-Control"), "no-store");
+  const moved = await worker.fetch(req("/embed?repo=github.com/a/b"), { ASSETS });
+  assert.equal(moved.status, 308);
+  assert.equal(moved.headers.get("Location"), "/embed/?repo=github.com/a/b");
+  assert.equal((await worker.fetch(req("/embed/other"), { ASSETS })).status, 404);
 });
 
 test("worker: gallery under /_gallery, 404 / 405 otherwise, isolated", async () => {
@@ -205,8 +223,9 @@ test("worker: gallery under /_gallery, 404 / 405 otherwise, isolated", async () 
 test("_headers: every page of the build is not stored, as fileHeaders says", () => {
   const rules = readFileSync(new URL("../_headers", import.meta.url), "utf8");
   const web = new URL("../../../web/", import.meta.url);
-  const pages = ["/index.html", ...readdirSync(new URL("public/", web)).filter((f) => f.endsWith(".html")).map((f) => "/" + f)];
-  assert.ok(pages.length >= 3, pages.join());
+  const html = (dir, prefix) => readdirSync(new URL(dir, web)).filter((f) => f.endsWith(".html")).map((f) => prefix + f);
+  const pages = ["/index.html", ...html("embed/", "/embed/"), ...html("public/", "/")];
+  assert.ok(pages.length >= 5, pages.join());
   for (const page of pages) {
     assert.match(rules, new RegExp("^" + page.replace(/\./g, "\\.") + "\\n  ! Cache-Control\\n  Cache-Control: no-store$", "m"), page);
     assert.equal(fileHeaders(page)["Cache-Control"], "no-store", page);
