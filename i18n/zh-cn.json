@@ -62,6 +62,11 @@
 		"webcode.podStorage.reload": "重新加载",
 		"webcode.podStorage.statusWorkspace": "/workspace 未保存",
 		"webcode.podStorage.statusData": "pod 未保存",
-		"webcode.podStorage.statusName": "Pod 存储"
+		"webcode.podStorage.statusName": "Pod 存储",
+		"webcode.podStorage.deleted": "浏览器删除了这个 pod 的文件（上次打开于 {0}）：/workspace 和 pod 的其他内容都从空开始。原因可能是清除了网站数据，也可能是 Safari 的防跟踪机制删除了 {1}（你没有直接访问过的网站）的存储。要保留工作，请推送到远程仓库或下载为 Zip。",
+		"webcode.podStorage.executionSite": "pod 运行所在的网站"
+	},
+	"vs/workbench/contrib/webcode/browser/webcodeOpenFromUrl": {
+		"webcode.embed.trust": "此页面要在 {1} 的终端中运行 {0}，这会运行项目自己的代码。信任其作者后才会运行。"
 	}
 }

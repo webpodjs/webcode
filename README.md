@@ -6,7 +6,7 @@ The editor (the VS Code web workbench) runs in the browser page; the workspace i
 
 Use it at [webpod.top](https://webpod.top).
 
-> **Public preview (0.1.0).** WebCode works for everyday web projects (Node, TypeScript, Vite, git, extensions from Open VSX), but it is an early release: some things work differently from VS Code on the desktop, some do not work yet, and data in a pod should be backed up (pushed, or downloaded as a zip). See the [release notes](docs/release-notes/0.1.0.md) ([中文](docs/release-notes/0.1.0.zh-CN.md)) and the known limitations below. Please [report issues](https://github.com/webpodjs/webcode/issues/new).
+> **Public preview (0.2.0).** WebCode works for everyday web projects (Node, TypeScript, Vite, git, extensions from Open VSX), but it is an early release: some things work differently from VS Code on the desktop, some do not work yet, and data in a pod should be backed up (pushed, or downloaded as a zip). See the [release notes](docs/release-notes/0.2.0.md) ([中文](docs/release-notes/0.2.0.zh-CN.md); [0.1.0](docs/release-notes/0.1.0.md)) and the known limitations below. Please [report issues](https://github.com/webpodjs/webcode/issues/new).
 
 ## Known limitations
 
@@ -43,7 +43,7 @@ node scripts/build.mjs prepare install web   # lib/vscode-web
 cd web && npm install && npm run dev         # http://localhost:8080
 ```
 
-`?pod=off` opens the workbench without a pod; `?pod=<id>` picks the pod. `?repo=github.com/owner/name` clones a repository into the pod and opens it, `?template=vite-react` creates a project ([docs/open-from-url.md](docs/open-from-url.md)). `npm run dev:sources` runs the workbench from VS Code's sources instead, recompiled as they change.
+`?pod=off` opens the workbench without a pod; `?pod=<id>` picks the pod. `?repo=github.com/owner/name` clones a repository into the pod and opens it, `?template=vite-react` creates a project ([docs/open-from-url.md](docs/open-from-url.md)). Other sites can show a project in WebCode in an iframe of `/embed/` ([docs/embedding.md](docs/embedding.md)). `npm run dev:sources` runs the workbench from VS Code's sources instead, recompiled as they change.
 
 See [docs/development.md](docs/development.md) for the prerequisites, the whole build and how to change the workbench, [docs/architecture.md](docs/architecture.md) for how the pieces fit together, [docs/debugging.md](docs/debugging.md) for what the debugger can do in WebCode, [docs/browser.md](docs/browser.md) for installing WebCode as an app and its keyboard shortcuts in a browser, [docs/phone.md](docs/phone.md) for phones and touch, [docs/workspace-trust.md](docs/workspace-trust.md) for Restricted Mode (every folder opens in it until trusted), and [docs/python.md](docs/python.md) for Python (language features from basedpyright: Pylance is not on Open VSX). Releases: [docs/contributing/release.md](docs/contributing/release.md).
 

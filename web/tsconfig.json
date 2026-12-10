@@ -20,6 +20,7 @@
   },
   "include": [
     "src",
+    "../sdk/src",
     "vite.config.ts",
     "vscode-sources.ts"
   ]

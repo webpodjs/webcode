@@ -14,3 +14,4 @@ node_modules/
 /test/e2e/bigrepo-results.json
 /test/e2e/bigrepo-final.png
 /test/e2e/*-failure.png
+/sdk/dist/

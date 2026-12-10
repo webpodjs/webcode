@@ -18,15 +18,17 @@ export interface ExtensionOptions {
 	webcodeExtensions: { builtinExtensionsUrl: string };
 }
 
-export function extensionOptions(): ExtensionOptions {
-	const gallery = location.origin + "/_gallery";
+/** `gallery: false`: none (the workbench merges these over product.json's: its URLs are emptied, not left out). */
+export function extensionOptions({ gallery = true }: { gallery?: boolean } = {}): ExtensionOptions {
+	const proxy = location.origin + "/_gallery";
+	const url = (path: string) => (gallery ? proxy + path : "");
 	return {
 		productConfiguration: {
 			extensionsGallery: {
-				serviceUrl: gallery + "/vscode/gallery",
-				itemUrl: gallery + "/vscode/item",
-				resourceUrlTemplate: gallery + "/vscode/unpkg/{publisher}/{name}/{version}/{path}",
-				extensionUrlTemplate: gallery + "/vscode/gallery/{publisher}/{name}/latest",
+				serviceUrl: url("/vscode/gallery"),
+				itemUrl: url("/vscode/item"),
+				resourceUrlTemplate: url("/vscode/unpkg/{publisher}/{name}/{version}/{path}"),
+				extensionUrlTemplate: url("/vscode/gallery/{publisher}/{name}/latest"),
 				controlUrl: "",
 				nlsBaseUrl: nlsBaseUrl(new URL(__WEBCODE_VSCODE_PATH__, document.baseURI).href),
 			},

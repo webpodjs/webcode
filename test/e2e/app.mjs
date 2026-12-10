@@ -4,7 +4,8 @@
  *  Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 // The page as an installable app (Chromium): its web manifest, that the browser finds it installable, its icons and
-// the install command, and WebCode's start page. Serves dist/web with vite preview (serve.mjs) unless --no-serve.
+// the install command, and WebCode's start page; the workbench's script loaded once more when its import fails.
+// Serves dist/web with vite preview (serve.mjs) unless --no-serve.
 //
 //   node test/e2e/app.mjs [--no-serve --url <page>] [--executable <chromium>]
 import { mkdtempSync, rmSync } from "node:fs";
@@ -86,6 +87,17 @@ try {
     }
   });
   check("install command", ran === "ran", ran);
+
+  // The workbench's script once more when its import fails: where the HTTP cache cannot keep the script (an in-memory
+  // one: incognito windows), one of the page's fetch and the import that read the same download fails.
+  const again = await context.newPage();
+  const warned = [];
+  again.on("console", (m) => m.text().includes("the workbench's script, once more") && warned.push(m.text()));
+  await again.route(/\/workbench\.web\.main\.internal\.js$/, (route) => (route.request().resourceType() === "script" ? route.abort() : route.continue()));
+  await again.goto(url.href, { waitUntil: "domcontentloaded" });
+  const loaded = await again.waitForSelector(".monaco-workbench", { timeout: 120000 }).then(() => true, () => false);
+  check("the workbench's script once more when its import fails", loaded && warned.length > 0, (warned[0] ?? "no warning").slice(0, 120));
+  await again.close();
 } finally {
   await context.close();
   rmSync(profile, { recursive: true, force: true });
