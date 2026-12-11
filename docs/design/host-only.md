@@ -1,6 +1,6 @@
 # WebCode on a host-only pod (design draft)
 
-Status: **proposed**, for review. An optional mode in which WebCode's pod boots no Linux guest: everything runs as WebPod's host processes, as on WebContainers. It depends on WebPod's host-only pods (WebPod's `docs/design/host-only.md`, built) and on its host terminals and host shell (WebPod's `docs/design/host-terminal.md`, proposed). WebCode does not patch WebPod for it: what is missing there is WebPod's work.
+Status: **accepted**; built in phases ("Phases", below). An optional mode in which WebCode's pod boots no Linux guest: everything runs as WebPod's host processes, as on WebContainers. It depends on WebPod's host-only pods (WebPod's `docs/design/host-only.md`, built) and on its host terminals and host shell (WebPod's `docs/design/host-terminal.md`). WebCode does not patch WebPod for it: what is missing there is WebPod's work.
 
 ## Goals
 
@@ -30,7 +30,7 @@ The guest's memory (its RAM, the engine's Worker) is not taken either; on iOS, w
 |---|---|
 | Setting | `webcode.pod.linux` (boolean, default `true`): "Boot Linux in the pod". Off: host-only. Copied to the page's `localStorage` by the workbench, as `webcode.pod.keepSystemChanges` is (`contrib/webcode/browser/webcodePodSettings.ts`), read before the pod boots; a change applies at the next load (the workbench offers to reload). |
 | URL | `?linux=0` / `?linux=1` for one load (over the setting). |
-| Embed | the embed page's `linux` parameter and the SDK's `embed(el, { linux: false })`; an embed's default is a question for review (below). |
+| Embed | the embed page's `linux` parameter and the SDK's `embed(el, { linux: false })`; an embed boots Linux unless it asks for host-only (below). |
 | When something needs Linux | a spawn that WebPod refuses with `UNSUPPORTED` (a native program in a terminal, a guest-only git command, an extension's native binary) shows a notification once per session: "<command> needs Linux, which this pod does not boot. Reopen with Linux?", whose action reloads the page with `?linux=1` (same pod, same folder). |
 
 The pod's id does not change with the mode: the workspace (`webpod-ws/<podId>`) and the home (`/root`: settings, extensions, tools, git's settings) are the same stores. What a host-only pod never has is the guest's root file system; nothing WebCode keeps is there (architecture.md, "Reopening a pod").
@@ -56,12 +56,7 @@ The pod's id does not change with the mode: the workspace (`webpod-ws/<podId>`) 
 
 ## Embeds
 
-An embed is what host-only serves best: half the download, no engine, a project of JavaScript in most cases. Two options for review:
-
-1. Embeds default to host-only, `linux=1` (or `embed({ linux: true })`) for a project that needs Linux.
-2. Embeds keep Linux by default; sites ask for host-only.
-
-The first changes what an existing embed gets; the second leaves the gain to sites that know of it.
+An embed is what host-only serves best: half the download, no engine, a project of JavaScript in most cases. Embeds keep Linux by default, so that an existing embed gets what it got; a site asks for host-only with `linux=0` (`embed({ linux: false })`), which its documentation recommends for JavaScript projects.
 
 ## WebPod dependencies
 
@@ -77,11 +72,10 @@ What WebCode needs from WebPod, none of which WebCode works around:
 
 1. The switch (setting, URL, the notification's action), boot options, the server's download, the files of `/root` through `pod.fs`: a host-only WebCode without terminals (they say they need Linux). Search and git need WebPod's (2.).
 2. Terminals and tasks on host terminals once WebPod has them (1., 4.); shell integration (5.).
-3. Extensions' terminals (3.); the embed's default.
+3. Extensions' terminals (3.); the embed's `linux` parameter and the SDK's option.
 4. Tests: the e2e suites (`test/e2e`) in both modes: explorer, search, git, a terminal's `npm install && npm run dev` and its preview, a task, the notification for a native program; cold-start numbers (`coldstart.mjs`) for host-only.
 
 ## Open questions
 
-- The embed's default (above).
 - The setting's name and default for the app itself: Linux stays the default here; host-only first, with Linux on demand, is the other way to go once terminals and tools are there.
 - Booting Linux into a running host-only pod without a reload (WebPod's `pod.attachGuest()`, an open question of its host-only design) would make the notification's action seamless: the terminals and the server keep running.
