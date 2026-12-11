@@ -94,7 +94,22 @@
 		"webcode.pods.newPrompt": "新 pod 的名字：它会在新标签页中打开。",
 		"webcode.pods.newInvalid": "只能使用字母、数字、“.”、“_”和“-”，最多 40 个字符。",
 		"webcode.pods.deleted": "pod {0} 的本地数据已删除。",
-		"webcode.pods.busy": "pod {0} 已在其他标签页中打开：请先在那里关闭它。"
+		"webcode.pods.busy": "pod {0} 已在其他标签页中打开：请先在那里关闭它。",
+		"webcode.pods.deleteToolsMessage": "删除没有 pod 在用的共享工具包？",
+		"webcode.pods.deleteToolMessage": "删除共享工具包 {0}？",
+		"webcode.pods.deleteToolsDetail": "此浏览器中的 pod 共享每个工具包（git、ripgrep、Python……）。pod 下次运行其中的命令时会重新下载。",
+		"webcode.pods.toolsDeletedInUse": "已删除 {0} 个共享工具包；保留了 {1} 个正在使用的。",
+		"webcode.pods.toolsDeleted": "已删除 {0} 个共享工具包。",
+		"webcode.pods.toolsDeleteFailed": "共享工具包未能删除：{0}",
+		"webcode.pods.deleteTool": "删除...",
+		"webcode.pods.deleteUnused": "删除未使用的工具包...",
+		"webcode.pods.toolInUse": "使用中",
+		"webcode.pods.toolLastUsed": "上次使用于 {0}",
+		"webcode.pods.toolsTitle": "共享工具包",
+		"webcode.pods.toolsPlaceholder": "此浏览器中的 pod 共享的工具包",
+		"webcode.pods.sharedSeparator": "由 pod 共享",
+		"webcode.pods.sharedTools": "共享工具包",
+		"webcode.pods.sharedToolsDescription": "{0} 个包 · {1}"
 	},
 	"vs/workbench/contrib/webcode/browser/webcodePodSettings": {
 		"webcode": "WebCode",
@@ -107,6 +122,7 @@
 		"webcode.needsLinux.program": "在此 pod 中找不到 {0}：此 pod 不带 Linux 运行。Linux 的程序（apk、原生可执行文件）需要 Linux。",
 		"webcode.needsLinux.task": "任务 {0} 在此 pod 中找不到某个程序：此 pod 不带 Linux 运行。Linux 的程序（apk、原生可执行文件）需要 Linux。",
 		"webcode.needsLinux.reopen": "要带 Linux 重新打开 pod 吗？",
-		"webcode.needsLinux.reopenButton": "带 Linux 重新打开"
+		"webcode.needsLinux.reopenButton": "带 Linux 重新打开",
+		"webcode.needsLinux.needs": "{0} 需要 Linux（{1}），而此 pod 不启动 Linux。"
 	}
 }
