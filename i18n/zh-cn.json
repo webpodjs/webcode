@@ -2,6 +2,7 @@
 	"vs/workbench/contrib/webcode/browser/webcodeWelcome": {
 		"webcode.welcome.title": "WebCode",
 		"webcode.welcome.tagline": "浏览器里的 VS Code。代码在本页的 Linux pod 中运行，不需要服务器。",
+		"webcode.welcome.taglineNoLinux": "浏览器里的 VS Code。代码在本页的 pod 中运行，不带 Linux，不需要服务器。",
 		"webcode.welcome.openRepository": "打开仓库",
 		"webcode.welcome.repositoryPlaceholder": "粘贴 GitHub 仓库地址，例如 github.com/vitejs/vite",
 		"webcode.welcome.open": "打开",
@@ -19,6 +20,7 @@
 		"webcode.welcome.about": "这是什么、代码在哪里运行、数据存在哪里",
 		"webcode.welcome.whatTitle": "这是什么",
 		"webcode.welcome.what": "VS Code 的 Web 版，配一个在浏览器里运行的 Linux 环境（WebPod 的 pod）：终端、Node、git 和扩展都在其中运行。",
+		"webcode.welcome.whatNoLinux": "VS Code 的 Web 版，配一个在浏览器里运行、不带 Linux 的环境（WebPod 的 pod）：终端、Node、npm、git 和扩展都在其中运行；需要 Linux 的程序不能运行。设置 webcode.pod.linux 可在 pod 中启动 Linux。",
 		"webcode.welcome.whereTitle": "代码在哪里运行",
 		"webcode.welcome.where": "都在这个浏览器标签页里。你启动的服务器在单独的预览源上打开，访问不到 WebCode 的存储。",
 		"webcode.welcome.trustTitle": "受限模式",
@@ -93,5 +95,18 @@
 		"webcode.pods.newInvalid": "只能使用字母、数字、“.”、“_”和“-”，最多 40 个字符。",
 		"webcode.pods.deleted": "pod {0} 的本地数据已删除。",
 		"webcode.pods.busy": "pod {0} 已在其他标签页中打开：请先在那里关闭它。"
+	},
+	"vs/workbench/contrib/webcode/browser/webcodePodSettings": {
+		"webcode": "WebCode",
+		"webcode.pod.linux": "在 pod 中启动 Linux。关闭后 pod 不带 Linux：node、npm、npx 和工具（git、ripgrep、Python）在浏览器中运行，pod 打开更快，首次下载量减半；需要 Linux 的程序（`apk`、原生可执行文件）不可用。两种方式下 pod 的文件相同。下次加载页面时生效；URL 参数 `linux`（`0` 或 `1`）可为单次加载选择。",
+		"webcode.pod.keepSystemChanges": "再次打开 pod 时，保留对 pod 系统中 `/workspace`、`/root` 和 `/tmp` 之外所做的更改（用 `apk` 安装的软件包、全局 npm 包、`/etc` 中的文件……）。无论如何，pod 打开时都会恢复镜像的启动快照；关闭时，系统每次都恢复为镜像的状态，这些更改会丢失。下次加载页面时生效；URL 参数 `keepSystem` 可为单次加载开启。",
+		"webcode.pod.reload": "下次加载页面时，pod 将以此设置打开。",
+		"webcode.pod.reloadNow": "重新加载"
+	},
+	"vs/workbench/contrib/webcode/browser/webcodeNeedsLinux": {
+		"webcode.needsLinux.program": "在此 pod 中找不到 {0}：此 pod 不带 Linux 运行。Linux 的程序（apk、原生可执行文件）需要 Linux。",
+		"webcode.needsLinux.task": "任务 {0} 在此 pod 中找不到某个程序：此 pod 不带 Linux 运行。Linux 的程序（apk、原生可执行文件）需要 Linux。",
+		"webcode.needsLinux.reopen": "要带 Linux 重新打开 pod 吗？",
+		"webcode.needsLinux.reopenButton": "带 Linux 重新打开"
 	}
 }
