@@ -789,8 +789,8 @@
       "checkedVersion": "1.140.1",
       "status": "tested",
       "knownIssues": [
-        "The program being debugged runs in the guest (emulated): host mode has no inspector. Node launch configurations attach through an inspector port, which the built-in webcode-js-debug extension sets; child processes are not debugged",
-        "No JavaScript Debug Terminal, auto attach or browser debugging (docs/debugging.md)"
+        "The program being debugged runs in the guest (emulated): host mode has no inspector. It starts more slowly than on the desktop, its child processes too (debugged as there)",
+        "No browser debugging (docs/debugging.md)"
       ],
       "apiProposals": [
         "browser",
