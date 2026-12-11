@@ -18,11 +18,13 @@ import { IProgressService, ProgressLocation } from '../../../../platform/progres
 import { IQuickInputButton, IQuickInputService, IQuickPickItem, IQuickPickSeparator } from '../../../../platform/quickinput/common/quickInput.js';
 import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
 import { IBrowserWorkbenchEnvironmentService } from '../../../services/environment/browser/environmentService.js';
-import { getWebCodeOptions, IWebCodeOptions, IWebCodePodInfo, IWebCodePods } from '../../../services/webcode/common/webcodeOptions.js';
+import { getWebCodeOptions, IWebCodeOptions, IWebCodePodInfo, IWebCodePods, IWebCodeSharedTool } from '../../../services/webcode/common/webcodeOptions.js';
 
 // The pods this browser keeps where WebCode's pods run (WebPod's Pod.listStorage and Pod.deleteStorage, through the
 // page: IWebCodeOptions.pods): Manage Pods lists them, opens one in a tab of its own, makes a new one and deletes one;
-// Delete This Pod's Local Data deletes this tab's. Not in an embed (the page gives no pods there).
+// Delete This Pod's Local Data deletes this tab's. Not in an embed (the page gives no pods there). With WebPod 0.6 it
+// lists the tool packages the pods share too (Pod.listSharedStorage: each kept once for every pod), and deletes those no
+// pod uses (a pod downloads one again when it next runs a command of it).
 
 const HasPods = new RawContextKey<boolean>('webcode.podStorage', false);
 
@@ -55,10 +57,8 @@ async function confirmDelete(dialogService: IDialogService, id: string, current:
 	return confirmed;
 }
 
-async function deleteThis(accessor: ServicesAccessor, webcode: { readonly options: IWebCodeOptions; readonly pods: IWebCodePods }): Promise<void> {
-	const dialogService = accessor.get(IDialogService);
-	const progressService = accessor.get(IProgressService);
-	const notificationService = accessor.get(INotificationService);
+/** (its services taken while the command runs: an accessor is not valid after it) */
+async function deleteThis({ dialogService, progressService, notificationService }: { readonly dialogService: IDialogService; readonly progressService: IProgressService; readonly notificationService: INotificationService }, webcode: { readonly options: IWebCodeOptions; readonly pods: IWebCodePods }): Promise<void> {
 	if (!await confirmDelete(dialogService, webcode.options.podId, true)) {
 		return;
 	}
@@ -84,7 +84,7 @@ registerAction2(class DeleteThisPod extends Action2 {
 	async run(accessor: ServicesAccessor): Promise<void> {
 		const webcode = webcodeOf(accessor);
 		if (webcode) {
-			await deleteThis(accessor, webcode);
+			await deleteThis({ dialogService: accessor.get(IDialogService), progressService: accessor.get(IProgressService), notificationService: accessor.get(INotificationService) }, webcode);
 		}
 	}
 });
@@ -92,6 +92,77 @@ registerAction2(class DeleteThisPod extends Action2 {
 interface IPodItem extends IQuickPickItem {
 	readonly pod?: IWebCodePodInfo;
 	readonly create?: true;
+	readonly shared?: readonly IWebCodeSharedTool[];
+}
+
+interface IToolItem extends IQuickPickItem {
+	readonly tool?: IWebCodeSharedTool;
+	readonly unused?: true;
+}
+
+/** The services the shared tools' pickers use, taken while the command runs (an accessor is not valid after it). */
+interface IToolServices {
+	readonly quickInputService: IQuickInputService;
+	readonly dialogService: IDialogService;
+	readonly notificationService: INotificationService;
+}
+
+/** Deletes shared tool packages (true: every one no pod uses), after asking; says what went. */
+async function deleteSharedTools({ dialogService, notificationService }: IToolServices, pods: IWebCodePods, tools: readonly IWebCodeSharedTool[] | true): Promise<void> {
+	if (!pods.deleteSharedTools) {
+		return;
+	}
+	const { confirmed } = await dialogService.confirm({
+		type: 'warning',
+		message: tools === true
+			? localize('webcode.pods.deleteToolsMessage', "Delete the shared tool packages that no pod uses?")
+			: localize('webcode.pods.deleteToolMessage', "Delete the shared tool package {0}?", tools.map(t => t.name + ' ' + t.version).join(', ')),
+		detail: localize('webcode.pods.deleteToolsDetail', "The pods in this browser share each tool package (git, ripgrep, Python, ...). A pod downloads one again the next time it runs a command of it."),
+		primaryButton: localize({ key: 'webcode.pods.deleteButton', comment: ['&& denotes a mnemonic'] }, "&&Delete"),
+	});
+	if (!confirmed) {
+		return;
+	}
+	try {
+		const r = await pods.deleteSharedTools(tools === true ? true : tools.map(t => t.integrity));
+		notificationService.info(r.inUse.length
+			? localize('webcode.pods.toolsDeletedInUse', "{0} shared tool packages were deleted; {1} in use were kept.", r.removed.length, r.inUse.length)
+			: localize('webcode.pods.toolsDeleted', "{0} shared tool packages were deleted.", r.removed.length));
+	} catch (error) {
+		notificationService.error(localize('webcode.pods.toolsDeleteFailed', "The shared tool packages were not deleted: {0}", errorText(error)));
+	}
+}
+
+/** The shared tool packages, each with its size and whether a pod uses it; deletes one, or every unused one. */
+async function manageSharedTools(services: IToolServices, pods: IWebCodePods, tools: readonly IWebCodeSharedTool[]): Promise<void> {
+	const { quickInputService } = services;
+	const remove: IQuickInputButton = { iconClass: ThemeIcon.asClassName(Codicon.trash), tooltip: localize('webcode.pods.deleteTool', "Delete...") };
+	const unused = tools.filter(t => !t.inUse);
+	const items: (IToolItem | IQuickPickSeparator)[] = [
+		...(unused.length ? [{ label: localize('webcode.pods.deleteUnused', "Delete Unused Tool Packages..."), description: ByteSize.formatSize(unused.reduce((n, t) => n + t.bytes, 0)), iconClass: ThemeIcon.asClassName(Codicon.trash), unused: true as const }, { type: 'separator' as const }] : []),
+		...[...tools].sort((a, b) => b.bytes - a.bytes).map(tool => ({
+			tool,
+			label: tool.name + ' ' + tool.version,
+			description: [ByteSize.formatSize(tool.bytes), tool.inUse ? localize('webcode.pods.toolInUse', "in use") : tool.lastUsed ? localize('webcode.pods.toolLastUsed', "last used {0}", new Date(tool.lastUsed).toLocaleDateString()) : undefined].filter(Boolean).join(' · '),
+			buttons: tool.inUse ? [] : [remove],
+		})),
+	];
+	const picked = await new Promise<{ tool?: IWebCodeSharedTool; unused?: true } | undefined>(resolve => {
+		const picker = quickInputService.createQuickPick<IToolItem>({ useSeparators: true });
+		picker.title = localize('webcode.pods.toolsTitle', "Shared Tool Packages");
+		picker.placeholder = localize('webcode.pods.toolsPlaceholder', "The tool packages the pods in this browser share");
+		picker.items = items;
+		let result: { tool?: IWebCodeSharedTool; unused?: true } | undefined;
+		picker.onDidAccept(() => { const item = picker.selectedItems[0]; if (item?.unused) { result = { unused: true }; } picker.hide(); });
+		picker.onDidTriggerItemButton(({ item }) => { if (item.tool) { result = { tool: item.tool }; } picker.hide(); });
+		picker.onDidHide(() => { picker.dispose(); resolve(result); });
+		picker.show();
+	});
+	if (picked?.unused) {
+		await deleteSharedTools(services, pods, true);
+	} else if (picked?.tool) {
+		await deleteSharedTools(services, pods, [picked.tool]);
+	}
 }
 
 registerAction2(class ManagePods extends Action2 {
@@ -115,6 +186,7 @@ registerAction2(class ManagePods extends Action2 {
 		const quickInputService = accessor.get(IQuickInputService);
 		const dialogService = accessor.get(IDialogService);
 		const notificationService = accessor.get(INotificationService);
+		const progressService = accessor.get(IProgressService);
 		const open: IQuickInputButton = { iconClass: ThemeIcon.asClassName(Codicon.linkExternal), tooltip: localize('webcode.pods.open', "Open in a New Tab") };
 		const remove: IQuickInputButton = { iconClass: ThemeIcon.asClassName(Codicon.trash), tooltip: localize('webcode.pods.delete', "Delete Local Data...") };
 		const openPod = (id: string) => windowOpenNoOpener(pods.urlOf(id));
@@ -130,6 +202,7 @@ registerAction2(class ManagePods extends Action2 {
 				if (!list.some(p => p.id === options.podId)) {
 					list.unshift({ id: options.podId, inUse: true });
 				}
+				const shared = pods.sharedTools ? await pods.sharedTools().catch(() => []) : [];
 				const items: (IPodItem | IQuickPickSeparator)[] = [{ label: localize('webcode.pods.new', "New Pod..."), iconClass: ThemeIcon.asClassName(Codicon.add), create: true }, { type: 'separator' }];
 				for (const pod of list) {
 					const current = pod.id === options.podId;
@@ -140,6 +213,14 @@ registerAction2(class ManagePods extends Action2 {
 						iconClass: ThemeIcon.asClassName(current ? Codicon.check : Codicon.vm),
 						description: [pod.bytes !== undefined ? ByteSize.formatSize(pod.bytes) : undefined, where].filter(Boolean).join(' · '),
 						buttons: current ? [remove] : pod.inUse ? [open] : [open, remove],
+					});
+				}
+				if (shared.length) {
+					items.push({ type: 'separator', label: localize('webcode.pods.sharedSeparator', "shared by the pods") }, {
+						shared,
+						label: localize('webcode.pods.sharedTools', "Shared Tool Packages"),
+						iconClass: ThemeIcon.asClassName(Codicon.tools),
+						description: localize('webcode.pods.sharedToolsDescription', "{0} packages · {1}", shared.length, ByteSize.formatSize(shared.reduce((n, t) => n + t.bytes, 0))),
 					});
 				}
 				picker.items = items;
@@ -163,6 +244,8 @@ registerAction2(class ManagePods extends Action2 {
 					if (name) {
 						openPod(name);
 					}
+				} else if (item?.shared) {
+					await manageSharedTools({ quickInputService, dialogService, notificationService }, pods, item.shared);
 				} else if (item?.pod && item.pod.id !== options.podId) {
 					openPod(item.pod.id);
 				}
@@ -177,7 +260,7 @@ registerAction2(class ManagePods extends Action2 {
 				}
 				if (item.pod.id === options.podId) {
 					picker.hide();
-					await deleteThis(accessor, webcode);
+					await deleteThis({ dialogService, progressService, notificationService }, webcode);
 					return;
 				}
 				picker.hide();

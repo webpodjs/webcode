@@ -41,9 +41,21 @@ export function podUrl(id: string): string {
 	return url.href;
 }
 
+/** WebPod 0.6's shared storage (the tool packages its pods share), where the SDK has it. */
+type SharedStorage = {
+	listSharedStorage?(options: { executionOrigin: string | false }): Promise<{ tools: { name: string; version: string; integrity: string; bytes: number; lastUsed: number; inUse: boolean }[] }>;
+	deleteSharedStorage?(options: { executionOrigin: string | false; tools: true | string[] }): Promise<{ removed: string[]; inUse: string[] }>;
+};
+const shared = Pod as unknown as SharedStorage;
+
 /** The workbench's pods (IWebCodeOptions.pods): this tab's is `current`. */
 export function podsOf(current: { readonly id: string; readonly pod: Promise<Pod> }) {
 	return {
+		...(shared.listSharedStorage && shared.deleteSharedStorage ? {
+			// (an execution origin before WebPod 0.6 answers UNSUPPORTED: none to show)
+			sharedTools: async () => (await shared.listSharedStorage!(where).catch((e) => { if (e?.code === "UNSUPPORTED") return { tools: [] }; throw e; })).tools,
+			deleteSharedTools: (tools: readonly string[] | true) => shared.deleteSharedStorage!({ ...where, tools: tools === true ? true : [...tools] }),
+		} : {}),
 		list: async () => (await Pod.listStorage({ ...where, sizes: true })).map((p) => ({ id: p.id, inUse: p.inUse, ...(p.bytes !== undefined ? { bytes: p.bytes } : {}) })),
 		delete: (id: string) => deletePodStorage(id),
 		deleteThis: async () => {
