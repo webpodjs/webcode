@@ -68,5 +68,30 @@
 	},
 	"vs/workbench/contrib/webcode/browser/webcodeOpenFromUrl": {
 		"webcode.embed.trust": "此页面要在 {1} 的终端中运行 {0}，这会运行项目自己的代码。信任其作者后才会运行。"
+	},
+	"vs/workbench/contrib/webcode/browser/webcodePods": {
+		"webcode.pods.deleteThisMessage": "删除此 pod（{0}）的本地数据？",
+		"webcode.pods.deleteMessage": "删除 pod {0} 的本地数据？",
+		"webcode.pods.deleteDetail": "它的 /workspace、主文件夹（设置、扩展、工具）以及其中的其他所有内容都会从此浏览器中删除，并且无法恢复。请先推送到远程仓库或下载为 Zip。",
+		"webcode.pods.deleteThisDetail": "随后页面会重新加载，pod 为空。",
+		"webcode.pods.deleteButton": "删除(&&D)",
+		"webcode.pods.deleting": "正在删除 pod {0} 的本地数据...",
+		"webcode.pods.deleteFailed": "pod {0} 的本地数据未被删除：{1}",
+		"webcode.pods.deleteThis": "删除此 pod 的本地数据...",
+		"webcode.category": "WebCode",
+		"webcode.pods.manage": "管理 Pod...",
+		"webcode.pods.open": "在新标签页中打开",
+		"webcode.pods.delete": "删除本地数据...",
+		"webcode.pods.title": "此浏览器中的 Pod",
+		"webcode.pods.placeholder": "在新标签页中打开 pod，或删除某个 pod 的本地数据",
+		"webcode.pods.new": "新建 Pod...",
+		"webcode.pods.thisTab": "此标签页",
+		"webcode.pods.otherTab": "已在其他标签页中打开",
+		"webcode.pods.listFailed": "无法列出 pod：{0}",
+		"webcode.pods.newTitle": "新建 Pod",
+		"webcode.pods.newPrompt": "新 pod 的名字：它会在新标签页中打开。",
+		"webcode.pods.newInvalid": "只能使用字母、数字、“.”、“_”和“-”，最多 40 个字符。",
+		"webcode.pods.deleted": "pod {0} 的本地数据已删除。",
+		"webcode.pods.busy": "pod {0} 已在其他标签页中打开：请先在那里关闭它。"
 	}
 }
