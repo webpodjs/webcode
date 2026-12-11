@@ -11,14 +11,17 @@
 // Serves dist/web with vite preview (serve.mjs).
 //
 //   node test/e2e/embed-sdk.mjs [--executable <chromium>]
-import { rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { chromium } from "playwright";
 import { servePreview } from "./serve.mjs";
 
-const { values: opt } = parseArgs({ options: { executable: { type: "string" } } });
+const { values: opt } = parseArgs({ options: { executable: { type: "string" }, "any-webpod": { type: "boolean", default: false } } });
+// linux: false needs WebPod 0.6.0 (web/webpod.json; --any-webpod: a newer WebPod's packages in place of that version's).
+const [major, minor] = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "..", "web", "webpod.json"), "utf8")).version.split(".").map(Number);
+const hostOnly = opt["any-webpod"] || major > 0 || minor >= 6;
 
 const failures = [];
 const check = (name, ok, detail = "") => {
@@ -189,6 +192,18 @@ try {
     check("ephemeral: after a reload, the project's files only", after.scratch === "ENOENT" && after.index === FILES["index.js"], JSON.stringify(after));
     const notice = await again.locator(".statusbar-item", { hasText: /not saved/ }).count();
     check("ephemeral: no notice that the pod is not saved", notice === 0, String(notice));
+    await page.evaluate(() => window.vm.destroy());
+  }
+
+  // linux: false: a pod without Linux (no apk), the same project's pod; vm.run there (node, and sh: the host shell).
+  if (hostOnly) {
+    const f = await embedAgain({ project: { files: FILES, name: "demo" }, linux: false });
+    const run = await page.evaluate(async () => {
+      const out = async (r) => { let output = ""; for await (const text of r.output) output += text; return { output, code: await r.exit.catch((e) => e.code ?? String(e)) }; };
+      return { sh: await out(window.vm.run("sh", ["-c", "node index.js && echo shell-$((6*7))"])), apk: await out(window.vm.run("sh", ["-c", "apk --version"])) };
+    });
+    const linux = new URL(f.url()).searchParams.get("linux");
+    check("linux: false: linux=0, no apk; vm.run there", linux === "0" && run.sh.code === 0 && run.sh.output.includes("hello from the pod") && run.sh.output.includes("shell-42") && run.apk.code === 127, JSON.stringify(run));
     await page.evaluate(() => window.vm.destroy());
   }
 
