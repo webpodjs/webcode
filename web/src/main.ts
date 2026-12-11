@@ -1,14 +1,14 @@
 // The WebCode page: boots the pod and the web workbench in parallel.
 //
 // Query parameters: ?pod=<id> picks the pod (default "default"); ?pod=off opens the plain web
-// workbench without a pod; ?folder=<path>, ?workspace=<path> or ?ew=true what it opens (workspace.ts); ?repo=<git
+// workbench without a pod; ?linux=0 / ?linux=1 a pod without Linux or with it, for this load (podMode.ts); ?folder=<path>, ?workspace=<path> or ?ew=true what it opens (workspace.ts); ?repo=<git
 // repository> or ?template=<name> a project to clone or create, then open (openFromUrl.ts). The embed page (embed.ts)
 // loads this module too, with the embed's own parameters (embedOptions.ts).
 import type { Pod } from "@webpodjs/sdk";
 import { bootPod } from "virtual:webpod";
 import { createRemoteResourceProvider } from "./remoteResources";
 import { contributeRemoteServicesBootOptions } from "./remoteServices";
-import { SERVER_APP_ROOT, constrainedDevice, contributeBootOptions, createWebSocketFactory, downloadServerWhen, terminalEnv } from "./server";
+import { LINUX, SERVER_APP_ROOT, constrainedDevice, contributeBootOptions, createWebSocketFactory, downloadServerWhen, terminalEnv } from "./server";
 import { authOptions } from "./auth";
 import { browserCommands, setUpBrowserIntegration } from "./browser";
 import { extensionOptions } from "./extensions";
@@ -110,13 +110,13 @@ let pod: Promise<Pod> | undefined;
 if (withPod) {
 	// ?podLog: all of WebPod's log (engine, FS and net Workers, host processes) on the console, not only warnings.
 	const onLog = params.has("podLog") ? { onLog: (level: string, text: string) => console.info("[webpod " + level + "] " + text) } : {};
-	const options = contributeNetworkBootOptions(contributeToolsBootOptions(contributeRemoteServicesBootOptions(contributeBootOptions({ image: "node-fast", id: podId, hostExec: { node: true, ...onLog }, ...onLog, ...(execution.frame ? { executionOrigin: execution.frame } : {}), ...(embed?.ephemeral ? { ephemeral: embed.ephemeral } : {}) }))));
+	const options = contributeNetworkBootOptions(contributeToolsBootOptions(contributeRemoteServicesBootOptions(contributeBootOptions({ id: podId, hostExec: { node: true, ...onLog }, ...onLog, ...(execution.frame ? { executionOrigin: execution.frame } : {}), ...(embed?.ephemeral ? { ephemeral: embed.ephemeral } : {}) }))));
 	const boot = test?.podBootError ? () => Promise.reject(Object.assign(new Error(test.podBootError!.message), { code: test.podBootError!.code })) : () => bootPod(options);
 	pod = fastNetwork.then((fast) => (fast ? undefined : workbenchModule.catch(() => undefined))).then(boot);
 	// The server's tree (25 MB): on a fast network at once, on a slow one after the pod's assets (the files and a
-	// terminal show sooner, Node extensions come a little later).
+	// terminal show sooner, Node extensions come a little later). A host-only pod's are host-exec's: then at once.
 	const started = pod;
-	downloadServerWhen(fastNetwork.then((fast) => (fast ? undefined : started.then((p) => p.ready.guest))));
+	downloadServerWhen(fastNetwork.then((fast) => (fast ? undefined : started.then((p) => (LINUX ? p.ready.guest : p.ready.host)))));
 	// For tests (?e2e) and the console under vite dev.
 	if (import.meta.env.DEV || params.has("e2e")) (globalThis as { webcodePod?: Promise<Pod> }).webcodePod = pod;
 	const booting = pod;
@@ -248,7 +248,7 @@ async function main(): Promise<void> {
 		},
 		...(embed?.themeType ? { initialColorTheme: { themeType: embed.themeType } } : {}),
 		// Read by the workbench's IWebCodeService (src/vs/workbench/services/webcode).
-		webcode: workbenchPod ? { pod: workbenchPod, podId, workspaceRoot: opened, readOnlyTrees: serverFiles ? [serverFiles] : [], remoteEnvironment: { appRoot: SERVER_APP_ROOT }, openFromUrl: project, env: terminalEnv(), previewPage: new URL("preview.html", document.baseURI).href, storage: workbenchPod.then((p) => test?.podStorage ?? podStorage(p, executionHost)), constrainedDevice: constrainedDevice(), embed: embed && { files: embed.files.map((f) => opened + "/" + f), sidebar: embed.sidebar, terminal: embed.terminal, onPreview: (p: { port: number; url: string }) => embedSession.onPreview(p), ephemeral: !!embed.ephemeral }, ...(embed ? {} : { pods: podsOf({ id: podId, pod: workbenchPod }) }) } : undefined,
+		webcode: workbenchPod ? { pod: workbenchPod, podId, workspaceRoot: opened, readOnlyTrees: serverFiles ? [serverFiles] : [], remoteEnvironment: { appRoot: SERVER_APP_ROOT }, openFromUrl: project, env: terminalEnv(), previewPage: new URL("preview.html", document.baseURI).href, storage: workbenchPod.then((p) => test?.podStorage ?? podStorage(p, executionHost)), constrainedDevice: constrainedDevice(), linux: LINUX, embed: embed && { files: embed.files.map((f) => opened + "/" + f), sidebar: embed.sidebar, terminal: embed.terminal, onPreview: (p: { port: number; url: string }) => embedSession.onPreview(p), ephemeral: !!embed.ephemeral }, ...(embed ? {} : { pods: podsOf({ id: podId, pod: workbenchPod }) }) } : undefined,
 	};
 	workbench.create(document.body, options);
 	// The embed's SDK drives the pod and the workbench from now on (embedChannel.ts).

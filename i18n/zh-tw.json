@@ -2,6 +2,7 @@
 	"vs/workbench/contrib/webcode/browser/webcodeWelcome": {
 		"webcode.welcome.title": "WebCode",
 		"webcode.welcome.tagline": "瀏覽器裡的 VS Code。程式碼在本頁的 Linux pod 中執行，不需要伺服器。",
+		"webcode.welcome.taglineNoLinux": "瀏覽器裡的 VS Code。程式碼在本頁的 pod 中執行，不帶 Linux，不需要伺服器。",
 		"webcode.welcome.openRepository": "開啟存放庫",
 		"webcode.welcome.repositoryPlaceholder": "貼上 GitHub 存放庫網址，例如 github.com/vitejs/vite",
 		"webcode.welcome.open": "開啟",
@@ -19,6 +20,7 @@
 		"webcode.welcome.about": "這是什麼、程式碼在哪裡執行、資料存在哪裡",
 		"webcode.welcome.whatTitle": "這是什麼",
 		"webcode.welcome.what": "VS Code 的 Web 版，搭配一個在瀏覽器裡執行的 Linux 環境（WebPod 的 pod）：終端機、Node、git 和延伸模組都在其中執行。",
+		"webcode.welcome.whatNoLinux": "VS Code 的 Web 版，搭配一個在瀏覽器裡執行、不帶 Linux 的環境（WebPod 的 pod）：終端機、Node、npm、git 和延伸模組都在其中執行；需要 Linux 的程式無法執行。設定 webcode.pod.linux 可在 pod 中啟動 Linux。",
 		"webcode.welcome.whereTitle": "程式碼在哪裡執行",
 		"webcode.welcome.where": "都在這個瀏覽器分頁裡。你啟動的伺服器在獨立的預覽來源上開啟，存取不到 WebCode 的儲存空間。",
 		"webcode.welcome.trustTitle": "限制模式",
@@ -93,5 +95,18 @@
 		"webcode.pods.newInvalid": "只能使用字母、數字、「.」、「_」和「-」，最多 40 個字元。",
 		"webcode.pods.deleted": "pod {0} 的本機資料已刪除。",
 		"webcode.pods.busy": "pod {0} 已在其他分頁中開啟：請先在那裡關閉它。"
+	},
+	"vs/workbench/contrib/webcode/browser/webcodePodSettings": {
+		"webcode": "WebCode",
+		"webcode.pod.linux": "在 pod 中啟動 Linux。關閉後 pod 不帶 Linux：node、npm、npx 和工具（git、ripgrep、Python）在瀏覽器中執行，pod 開啟更快，首次下載量減半；需要 Linux 的程式（`apk`、原生可執行檔）無法使用。兩種方式下 pod 的檔案相同。下次載入頁面時生效；URL 參數 `linux`（`0` 或 `1`）可為單次載入選擇。",
+		"webcode.pod.keepSystemChanges": "再次開啟 pod 時，保留對 pod 系統中 `/workspace`、`/root` 和 `/tmp` 之外所做的變更（用 `apk` 安裝的套件、全域 npm 套件、`/etc` 中的檔案……）。無論如何，pod 開啟時都會還原映像的開機快照；關閉時，系統每次都還原為映像的狀態，這些變更會遺失。下次載入頁面時生效；URL 參數 `keepSystem` 可為單次載入開啟。",
+		"webcode.pod.reload": "下次載入頁面時，pod 將以此設定開啟。",
+		"webcode.pod.reloadNow": "重新載入"
+	},
+	"vs/workbench/contrib/webcode/browser/webcodeNeedsLinux": {
+		"webcode.needsLinux.program": "在此 pod 中找不到 {0}：此 pod 不帶 Linux 執行。Linux 的程式（apk、原生可執行檔）需要 Linux。",
+		"webcode.needsLinux.task": "工作 {0} 在此 pod 中找不到某個程式：此 pod 不帶 Linux 執行。Linux 的程式（apk、原生可執行檔）需要 Linux。",
+		"webcode.needsLinux.reopen": "要帶 Linux 重新開啟 pod 嗎？",
+		"webcode.needsLinux.reopenButton": "帶 Linux 重新開啟"
 	}
 }
