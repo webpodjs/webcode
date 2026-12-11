@@ -14,7 +14,7 @@ Use it at [webpod.top](https://webpod.top).
 - **Python**: no Pylance, which is not on Open VSX: language features come from basedpyright (or ty) ([docs/python.md](docs/python.md)).
 - **Extensions** come from [Open VSX](https://open-vsx.org) only, not from the Visual Studio Marketplace. Some may not work in the pod yet ([docs/extensions.md](docs/extensions.md)).
 - **Full-text search** is slow in large repositories (tens of thousands of files).
-- **Files written right before a crash**: a file written in the last tenth of a second or so before the tab closes or crashes can be left empty.
+- **Files created right before a crash**: a new file written in the last tenth of a second or so before the tab crashes or the browser is killed (or still open for less than 5 s then) is not there afterwards (whole or absent, never empty).
 - **Phones and tablets** have a layout of their own ([docs/phone.md](docs/phone.md)), not yet verified on real devices.
 - **Execution origin**: pods run on an execution origin on another site than WebCode's (`webpodexec.top`); the same-site execution origin is off by default ([deploy/README.md](deploy/README.md)).
 

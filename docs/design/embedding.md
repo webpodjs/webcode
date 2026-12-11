@@ -124,7 +124,7 @@ When the iframe cannot be isolated, or the site prefers it, `open(project)` open
 
 ## Open questions
 
-- Document-Isolation-Policy: answered. The execution origin, a cross-origin frame of the embed, needs it too: WebPod's execution origins send it (all versions); its Workers inherit the isolation. The Vite plugin's local execution origin does not yet.
+- Document-Isolation-Policy: answered. The execution origin, a cross-origin frame of the embed, needs it too: WebPod's execution origins send it (all versions); its Workers inherit the isolation. The Vite plugin's local execution origin does too, from WebPod 0.5.
 - WebPod: an ephemeral pod (no persistence, removed on `destroy()`) for embeds, instead of ids that leave partitions behind.
 - Memory: one running embed a page is a guess; measure two.
 - Whether the full app should stay frameable for sites that are isolated and want everything (with sign-in off).
