@@ -9,6 +9,8 @@ import { isStorageError, isUnreadablePod, podStorage } from "./src/podStorage.ts
 test("the pod's storage, as WebPod reports it", () => {
   assert.deepEqual(podStorage({ backend: { storage: { workspace: "no-opfs", data: "", other: 1 } } }), { workspace: "no-opfs", data: "" });
   assert.deepEqual(podStorage({ backend: { storage: { workspace: "", data: "" } } }), { workspace: "", data: "" });
+  // An ephemeral pod: nothing kept, as asked.
+  assert.deepEqual(podStorage({ backend: { storage: { workspace: "memory", data: "memory", pod: true } } }), { workspace: "memory", data: "memory", ephemeral: true });
   // WebPod does not say (another backend, an older WebPod).
   for (const pod of [{}, { backend: {} }, { backend: { storage: null } }, { backend: { storage: { workspace: 1 } } }]) assert.equal(podStorage(pod), null);
 });

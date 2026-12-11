@@ -13,6 +13,11 @@ export interface EmbedOptions {
 	readonly podName: string;
 	/** `?autostart=1`: start without the click. */
 	readonly autostart: boolean;
+	/**
+	 * `?ephemeral=1`: a pod that keeps nothing (WebPod's ephemeral pod: in memory, gone with the page, each tab its own);
+	 * `?ephemeral=<n>M`: with at most n MiB in the workspace and in the home folder each.
+	 */
+	readonly ephemeral?: true | { readonly maxBytes: number };
 	/** `?file=` (repeated): files to open, relative to the project's folder; the first one is focused. */
 	readonly files: readonly string[];
 	/** `?sidebar=0` (and `?view=preview` without `?sidebar=1`): no activity bar, no side bar. */
@@ -71,10 +76,13 @@ export function embedOptions(params: URLSearchParams, embedder: string): EmbedOp
 	const theme = params.get("theme");
 	const known = theme ? THEMES[theme] : undefined;
 	const install = params.get("install");
+	const ephemeral = params.get("ephemeral");
+	const mib = Number(/^([1-9]\d{0,5})M$/.exec(ephemeral ?? "")?.[1] ?? 0);
 	return {
 		podId: embedPodId(embedder, podName),
 		podName,
 		autostart: params.get("autostart") === "1",
+		...(mib ? { ephemeral: { maxBytes: mib * 1048576 } } : ephemeral === "1" ? { ephemeral: true as const } : {}),
 		files: params.getAll("file").map(relativePath).filter((f): f is string => f !== undefined).slice(0, 20),
 		sidebar,
 		...(terminal === null || terminal === "" ? {} : { terminal: terminal === "0" ? false : terminal === "1" ? true : terminal }),
