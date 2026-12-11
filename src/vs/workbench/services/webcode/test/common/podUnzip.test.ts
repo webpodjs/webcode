@@ -55,4 +55,16 @@ suite('WebCode unzip in the pod', () => {
 		await assert.rejects(unzipInPod(failed.pod, new Uint8Array([1]), '/workspace/app'), /exited with 1: boom/);
 		assert.deepStrictEqual(failed.removed, failed.written);
 	});
+
+	test('spawns once host processes can run (a pod handed out with its workspace first)', async () => {
+		const { pod, spawns } = fakePod('host', '{"files":1,"size":1}');
+		let hostUp!: () => void;
+		(pod as { ready?: { host: Promise<void> } }).ready = { host: new Promise<void>(resolve => hostUp = resolve) };
+		const unzipped = unzipInPod(pod, new Uint8Array([1]), '/workspace/app');
+		await new Promise(resolve => setTimeout(resolve, 0));
+		assert.strictEqual(spawns.length, 0);
+		hostUp();
+		assert.deepStrictEqual(await unzipped, { files: 1, size: 1 });
+		assert.strictEqual(spawns.length, 1);
+	});
 });
