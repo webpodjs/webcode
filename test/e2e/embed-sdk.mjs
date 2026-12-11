@@ -146,6 +146,52 @@ try {
   await page.evaluate(() => window.vm.destroy());
   check("destroy() removes the iframe", !(await page.locator("iframe").count()));
 
+  // A new embed of an element of its own; resolves with the embed's frame once its workbench is there.
+  const embedAgain = async (options) => {
+    await page.evaluate(async ({ options, app }) => {
+      const element = document.createElement("div");
+      document.body.prepend(element);
+      window.vm = await window.sdk.embed(element, { clickToStart: false, terminal: false, origin: app, height: 760, ...options });
+    }, { options, app: APP });
+    const f = page.frames().find((x) => x.url().startsWith(APP + "/embed/"));
+    await f.waitForSelector(".monaco-workbench", { timeout: 120000 });
+    return f;
+  };
+  const podLabel = async (f) => {
+    const item = f.locator(".statusbar-item", { hasText: /^\s*pod / }).first();
+    await item.waitFor({ timeout: 60000 }).catch(() => {});
+    return ((await item.textContent().catch(() => "")) ?? "").trim();
+  };
+
+  // destroy({ deleteStorage: true }): the pod's files go with it; the same project's embed then starts from its files.
+  {
+    await embedAgain({ project: { files: FILES, name: "demo" } });
+    await page.evaluate(() => window.vm.fs.writeFile("kept.txt", "kept until deleted"));
+    const destroyed = await page.evaluate(() => window.vm.destroy({ deleteStorage: true }).then(() => "done", (e) => "error: " + e.message));
+    check("destroy({ deleteStorage: true }) resolves, the iframe gone", destroyed === "done" && !(await page.locator("iframe").count()), destroyed);
+    await embedAgain({ project: { files: FILES, name: "demo" } });
+    const after = await page.evaluate(async () => ({ kept: await window.vm.fs.readFile("kept.txt").then(() => "there", (e) => e.code), index: await window.vm.fs.readFile("index.js").catch((e) => e.code) }));
+    check("after it, the project's pod starts again from its files", after.kept === "ENOENT" && after.index === FILES["index.js"], JSON.stringify(after));
+    await page.evaluate(() => window.vm.destroy());
+  }
+
+  // ephemeral: a temporary pod, which keeps nothing: what was written is gone after a reload of the frame.
+  {
+    const f = await embedAgain({ project: { files: FILES, name: "demo" }, ephemeral: true });
+    const label = await podLabel(f);
+    check("ephemeral: the pod says it is temporary", /\(temporary\)$/.test(label), label);
+    await page.evaluate(() => window.vm.fs.writeFile("scratch.txt", "gone after a reload"));
+    await f.evaluate(() => location.reload());
+    await page.waitForTimeout(3000);
+    const again = page.frames().find((x) => x.url().startsWith(APP + "/embed/"));
+    await again.waitForSelector(".monaco-workbench", { timeout: 120000 });
+    const after = await page.evaluate(async () => ({ scratch: await window.vm.fs.readFile("scratch.txt").then(() => "there", (e) => e.code), index: await window.vm.fs.readFile("index.js").catch((e) => e.code) }));
+    check("ephemeral: after a reload, the project's files only", after.scratch === "ENOENT" && after.index === FILES["index.js"], JSON.stringify(after));
+    const notice = await again.locator(".statusbar-item", { hasText: /not saved/ }).count();
+    check("ephemeral: no notice that the pod is not saved", notice === 0, String(notice));
+    await page.evaluate(() => window.vm.destroy());
+  }
+
   // open(): a project of files in WebCode, in a tab of its own (from a page that is not isolated: its tab reaches it).
   await page.goto(HOST + "?plain", { waitUntil: "load" });
   await page.waitForFunction(() => window.sdk, null, { timeout: 30000 });

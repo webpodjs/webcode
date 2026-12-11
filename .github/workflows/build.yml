@@ -157,6 +157,11 @@ jobs:
         timeout-minutes: 8
         run: node preview.mjs
 
+      - name: Pods test (Manage Pods, Delete This Pod's Local Data)
+        working-directory: test/e2e
+        timeout-minutes: 8
+        run: node pods.mjs
+
       - name: Files test (Download as Zip, Import Zip)
         working-directory: test/e2e
         timeout-minutes: 5
