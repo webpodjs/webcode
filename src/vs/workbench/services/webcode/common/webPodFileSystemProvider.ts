@@ -353,12 +353,16 @@ export class WebPodFileSystemProvider extends Disposable implements IFileSystemP
 		}, WATCH_EVENTS_DELAY);
 		(async () => {
 			const fs = await this.fs(request.path);
-			const w = await fs.watch(request.path, events => {
+			const listener = (events: IWebPodFsEvent[]) => {
 				pending.push(...this.toFileChanges(request, events));
 				if (pending.length && !report.isScheduled()) {
 					report.schedule();
 				}
-			}, { recursive: request.recursive });
+			};
+			// The pod leaves the excluded changes out itself (WebPod 0.5); a glob it cannot take (a user's
+			// files.watcherExclude) leaves them to toFileChanges.
+			const w = await fs.watch(request.path, listener, { recursive: request.recursive, exclude: opts.excludes })
+				.catch(() => fs.watch(request.path, listener, { recursive: request.recursive }));
 			if (disposed) {
 				await w.close();
 			} else {
