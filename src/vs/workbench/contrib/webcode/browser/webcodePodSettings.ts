@@ -27,7 +27,7 @@ Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).regis
 			type: 'boolean',
 			default: false,
 			scope: ConfigurationScope.APPLICATION,
-			markdownDescription: localize('webcode.pod.keepSystemChanges', "Keep the changes made to the pod's system outside `/workspace`, `/root` and `/tmp` (packages installed with `apk`, global npm packages, files in `/etc`...) when the pod opens again. Off, a pod resumes the image's boot snapshot each time it opens, which is faster, and those changes are gone. Takes effect the next time the page loads; the URL parameter `keepSystem` turns it on for one load."),
+			markdownDescription: localize('webcode.pod.keepSystemChanges', "Keep the changes made to the pod's system outside `/workspace`, `/root` and `/tmp` (packages installed with `apk`, global npm packages, files in `/etc`...) when the pod opens again. Either way the pod resumes the image's boot snapshot when it opens; off, its system is the image's again each time, and those changes are gone. Takes effect the next time the page loads; the URL parameter `keepSystem` turns it on for one load."),
 		},
 	},
 });
