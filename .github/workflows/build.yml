@@ -100,8 +100,13 @@ jobs:
       - name: Page tests
         run: npm test --prefix web
 
-      - name: SDK tests
-        run: npm test --prefix sdk
+      # The SDK's tests, and its npm package as the Publish SDK workflow packs it (publish-sdk.yml).
+      - name: SDK tests and package
+        working-directory: sdk
+        run: |
+          npm ci
+          npm test
+          npm pack --dry-run
 
       - name: Server package and page
         run: |

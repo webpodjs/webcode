@@ -2,7 +2,23 @@
   "name": "@webpodjs/webcode-sdk",
   "version": "0.1.0",
   "description": "Embed WebCode (VS Code with a Linux pod, in the browser) in a page, and drive it",
+  "keywords": [
+    "webcode",
+    "webpod",
+    "vscode",
+    "embed",
+    "iframe",
+    "ide",
+    "browser"
+  ],
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/webpodjs/webcode.git",
+    "directory": "sdk"
+  },
+  "homepage": "https://github.com/webpodjs/webcode/blob/main/docs/embedding.md",
+  "bugs": "https://github.com/webpodjs/webcode/issues",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -13,15 +29,19 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "CHANGELOG.md"
   ],
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "prepack": "npm run build",
     "test": "node --test test/*.test.ts"
   },
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/webpodjs/webcode.git",
-    "directory": "sdk"
+  "devDependencies": {
+    "typescript": "^5.9.3"
   }
 }

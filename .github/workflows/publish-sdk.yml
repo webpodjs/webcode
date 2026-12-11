@@ -1,0 +1,80 @@
+name: Publish SDK
+# Publishes the embedding SDK, sdk/ (@webpodjs/webcode-sdk), to npm: by hand, from its tag sdk-v<version>
+# (docs/contributing/release.md, "The SDK on npm"). npm trusted publishing (OIDC): the package on npmjs.com trusts this
+# workflow, no token. A dry run (npm publish --dry-run) unless publish is set; a dry run may run from any branch.
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish (otherwise npm publish --dry-run); run from the tag sdk-v<version>"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write # npm trusted publishing
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: sdk
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # Trusted publishing needs npm 11.5.1 or later.
+      - name: npm
+        run: |
+          npm install -g npm@^11.5.1
+          npm --version
+
+      # The version is sdk/package.json's; publishing it needs its tag, and a version npm does not have yet.
+      - id: v
+        name: Version
+        env:
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          # A version with a pre-release part (0.2.0-rc.1) goes to the next tag.
+          case "$version" in *-*) echo "tag=next" >> "$GITHUB_OUTPUT" ;; *) echo "tag=latest" >> "$GITHUB_OUTPUT" ;; esac
+          if [ "$PUBLISH" = true ] && [ "$GITHUB_REF" != "refs/tags/sdk-v$version" ]; then
+            echo "::error title=Version::publishing runs from the tag sdk-v$version (sdk/package.json's version), not $GITHUB_REF"
+            exit 1
+          fi
+          if [ -n "$(npm view "@webpodjs/webcode-sdk@$version" version 2>/dev/null)" ]; then
+            [ "$PUBLISH" = true ] || { echo "::warning title=Version::@webpodjs/webcode-sdk@$version is on npm already"; exit 0; }
+            echo "::error title=Version::@webpodjs/webcode-sdk@$version is on npm already"
+            exit 1
+          fi
+
+      - name: Install
+        run: npm ci
+
+      - name: Test
+        run: npm test
+
+      # npm pack builds it (prepack): dist/, with its types.
+      - name: Pack
+        run: |
+          npm pack
+          tar -tzf "webpodjs-webcode-sdk-${{ steps.v.outputs.version }}.tgz"
+
+      - name: npm publish
+        env:
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          set -- --access public --tag "${{ steps.v.outputs.tag }}" --provenance
+          [ "$PUBLISH" = true ] || set -- "$@" --dry-run
+          npm publish "./webpodjs-webcode-sdk-${{ steps.v.outputs.version }}.tgz" "$@"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: webcode-sdk
+          path: sdk/webpodjs-webcode-sdk-*.tgz
+          retention-days: 7

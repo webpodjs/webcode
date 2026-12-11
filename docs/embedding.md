@@ -57,10 +57,14 @@ The page is `web/embed/index.html` with `web/src/embed.ts` (the isolation check,
 
 ## The SDK
 
-`sdk/` (`@webpodjs/webcode-sdk`, not on npm yet) is one ES module without dependencies; WebCode serves the same at `/embed/sdk.js`, of the same version as its embed page:
+The SDK is one ES module without dependencies, with its types: [`@webpodjs/webcode-sdk`](https://www.npmjs.com/package/@webpodjs/webcode-sdk) on npm (`sdk/`):
+
+```sh
+npm install @webpodjs/webcode-sdk
+```
 
 ```js
-import { embed, open } from "https://webpod.top/embed/sdk.js";
+import { embed, open } from "@webpodjs/webcode-sdk";
 
 const vm = await embed(document.getElementById("demo"), {
   project: { files: { "package.json": "...", "src/main.ts": "..." }, name: "demo" },  // or { repo, ref }, { template, name }, { folder }
@@ -74,6 +78,8 @@ const problems = await vm.diagnostics();                        // [{ path, line
 await vm.editor.open("README.md", { line: 3 });
 vm.destroy();
 ```
+
+A page without a bundler imports it from WebCode, which serves the same module at `/embed/sdk.js`, of the same version as its embed page: `import { embed, open } from "https://webpod.top/embed/sdk.js"`. The package has its own version, apart from WebCode's, and needs WebCode 0.2.0 or later at `origin`; an embed page answers the SDKs published before it ([sdk/CHANGELOG.md](../sdk/CHANGELOG.md) says when a version needs a newer one).
 
 - **`embed(element, options)`** puts the iframe in the element's place (`allow="cross-origin-isolated; clipboard-read; clipboard-write"`) and resolves once the embed is connected. Its options are the parameters above: `project`, `openFile`, `view`, `theme`, `sidebar`, `terminal`, `readonly`, `install`, `clickToStart` (default `true`), `pod`; and `origin` (WebCode's, default `https://webpod.top`), `width`, `height`. `embedUrl(options)` is the iframe's URL, for a page that writes the iframe itself.
 - **The VM's calls wait until the embed has started** (Start, or `clickToStart: false`): the pod and the editor are there then. Paths are relative to the project's folder (an absolute one must be in it); nothing outside it is read or written. Errors are `EmbedError`s, with the pod's errno name as `code` (`ENOENT`, `EACCES` for a path outside the folder). `run` starts a process of the pod (`pod.spawn`) in the folder (or `cwd`); a shell command is `run("sh", ["-c", "..."])`. Its output is the page's only: the workbench finds servers to forward (`onPreview`) in its terminals' output, so a server to preview runs in a terminal (the `terminal` option), or its port is forwarded in the Ports view.
