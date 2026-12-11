@@ -90,6 +90,52 @@ webpodjs/webcode`), or of its `staging` environment; without them it deploys not
 
 Run workflow with `deploy: production` uses the same secrets.
 
+## The SDK on npm
+
+The embedding SDK, `sdk/` ([embedding.md](../embedding.md), "The SDK"), is also the npm package `@webpodjs/webcode-sdk`. Its
+version is its own, `version` in `sdk/package.json`, apart from WebCode's: it changes when the SDK does
+([semver](https://semver.org); before 1.0, a change that breaks a page using it is a new minor version, `0.2.0`).
+WebCode serves the SDK of its own commit at `/embed/sdk.js`, whatever the package's version.
+
+Its users talk to a deployed WebCode, production's by default: a release of WebCode keeps its embed page answering the
+SDKs published before it (the messages of `web/src/embedChannel.ts` and `handoff.ts`, with their `version`). A
+version of the SDK that needs a newer embed page is published once that WebCode is in production, and
+`sdk/CHANGELOG.md` says which version it needs.
+
+To publish a version:
+
+1. On `develop`: `version` in `sdk/package.json` (and `npm install` in `sdk/`, for its `package-lock.json`), and
+   its entry in `sdk/CHANGELOG.md`. CI's "SDK tests and package" step packs it as it will be published.
+2. Once it is on `main` (with a WebCode release, or a pull request from `develop` to `main` of its own), tag it:
+
+   ```sh
+   git checkout main && git pull --ff-only origin main
+   git tag -a sdk-v0.1.0 -m "WebCode SDK 0.1.0"
+   git push origin sdk-v0.1.0
+   ```
+
+   The tag does not start a build (the build workflow's tags are `v*`).
+3. Actions, the Publish SDK workflow (`.github/workflows/publish-sdk.yml`), Run workflow from the tag (Use workflow
+   from: Tags, `sdk-v0.1.0`): first without `publish` (a dry run: the tests, the package's files, `npm publish
+   --dry-run`), then with it. It publishes only from the tag `sdk-v` + `sdk/package.json`'s version, a version npm does
+   not have yet; one with a pre-release part (`0.2.0-rc.1`) under the dist-tag `next`, otherwise `latest`. The
+   package is the run's `webcode-sdk` artifact too.
+
+It publishes with npm trusted publishing (OIDC, npm 11.5.1 or later, with provenance), no token: the package has, in
+its settings on npmjs.com (Settings, Trusted Publisher), a trusted publisher of GitHub Actions with the organization
+`webpodjs`, the repository `webcode` and the workflow `publish-sdk.yml` (no environment). Its `repository.url` must
+stay `github.com/webpodjs/webcode`. A package that is not on npm yet has no settings: if npmjs.com does not let the
+`@webpodjs` organization add the trusted publisher before the first version, that version is published by hand by
+one of the organization's owners (`npm login`), from the dry run's artifact:
+
+```sh
+gh run download <run id> -R webpodjs/webcode -n webcode-sdk
+npm publish ./webpodjs-webcode-sdk-0.1.0.tgz --access public
+```
+
+then the trusted publisher is added, and the package's Publishing access set to "Require two-factor authentication and
+disallow tokens": the next versions go through the workflow, with provenance.
+
 ## Roll back
 
 A deploy replaces each site's files, and the app's page asks the cdn for the frames of its own commit: the app and the

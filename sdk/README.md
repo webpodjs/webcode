@@ -1,9 +1,13 @@
 # WebCode SDK
 
-Shows a project in WebCode on a page: an iframe of WebCode's embed page, driven over a `MessagePort` (its files, commands, previews, problems), or a project opened in WebCode in a tab of its own. No dependencies. WebCode serves the same module at `https://webpod.top/embed/sdk.js`.
+Shows a project in [WebCode](https://webpod.top) on a page: an iframe of WebCode's embed page, driven over a `MessagePort` (its files, commands, previews, problems), or a project opened in WebCode in a tab of its own. One ES module, no dependencies, with its types.
+
+```sh
+npm install @webpodjs/webcode-sdk
+```
 
 ```js
-import { embed, open } from "https://webpod.top/embed/sdk.js";
+import { embed, open } from "@webpodjs/webcode-sdk";
 
 const vm = await embed("demo", {
   project: { files: { "package.json": '{"scripts":{"start":"node index.js"}}', "index.js": "console.log('hello')" }, name: "demo" },
@@ -16,4 +20,14 @@ for await (const text of run.output) console.log(text);
 console.log("exit", await run.exit);
 ```
 
-See [docs/embedding.md](../docs/embedding.md) for the options, what an embed is, and what the embedding page needs (cross-origin isolation, outside Chromium).
+Without a bundler, WebCode serves the same module at `https://webpod.top/embed/sdk.js`, of the same version as its embed page:
+
+```js
+import { embed, open } from "https://webpod.top/embed/sdk.js";
+```
+
+See [Embedding WebCode](https://github.com/webpodjs/webcode/blob/main/docs/embedding.md) for the options, what an embed is, and what the embedding page needs (cross-origin isolation, outside Chromium).
+
+## Versions
+
+The package has its own version, apart from WebCode's: it changes when the SDK does. It talks to the embed page of the WebCode at `origin` (`https://webpod.top` by default, which is always WebCode's latest release), and needs WebCode 0.2.0 or later there. A WebCode release keeps the embed page answering the SDKs published before it; a version of the SDK that needs a newer embed page says so in [CHANGELOG.md](https://github.com/webpodjs/webcode/blob/main/sdk/CHANGELOG.md), with the WebCode version it needs.
