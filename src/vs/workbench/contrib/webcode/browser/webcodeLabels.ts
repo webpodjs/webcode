@@ -16,7 +16,7 @@ import { getWebCodeOptions, parseWebPodAuthority } from '../../../services/webco
 /**
  * Labels of the folders of pods: "workspace [pod default]". Every pod has a /workspace, so without the pod's name
  * the recently opened folders of different pods look alike. Registered for this window's pod and for each pod in
- * the recently opened list. An embed's temporary pod (`ephemeral`) says so: "pod demo (temporary)".
+ * the recently opened list. An embed's temporary pod (`ephemeral`) says so: "temporary pod demo".
  */
 class WebCodeLabelsContribution extends Disposable implements IWorkbenchContribution {
 
@@ -63,7 +63,7 @@ class WebCodeLabelsContribution extends Disposable implements IWorkbenchContribu
 				separator: '/',
 				tildify: true,
 				normalizeDriveLetter: false,
-				workspaceSuffix: authority === this.temporary ? localize('webcode.podSuffixTemporary', "pod {0} (temporary)", podId) : localize('webcode.podSuffix', "pod {0}", podId),
+				workspaceSuffix: authority === this.temporary ? localize('webcode.podSuffixTemporary', "temporary pod {0}", podId) : localize('webcode.podSuffix', "pod {0}", podId),
 			},
 		}));
 	}

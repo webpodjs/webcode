@@ -65,7 +65,8 @@ const importId = withPod && !embed ? params.get("import") : null;
 const given = embed ? embedSession.files : importId ? await takeHandoff(importId).catch(() => undefined) : undefined;
 const project = !withPod ? undefined : given ? filesProject(given.name, WORKSPACE_ROOT, importId?.slice(0, 4)) : openFromUrl(params, WORKSPACE_ROOT);
 if (project) {
-	history.replaceState(history.state, "", urlWithFolder(new URL(location.href), project.folder));
+	// An embed's temporary pod has nothing of it at the next load: its URL keeps the project, made again then.
+	if (!embed?.ephemeral) history.replaceState(history.state, "", urlWithFolder(new URL(location.href), project.folder));
 	params.set("folder", project.folder);
 }
 

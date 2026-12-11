@@ -56,12 +56,11 @@ const fileThere = (page, file) => page.evaluate(async (file) => {
 
 const command = (page, id) => page.evaluate((id) => { void globalThis.webcodeWorkbench.commands.executeCommand(id); }, id);
 
-/** Manage Pods' rows: their labels and descriptions, once it lists the pods. */
-async function managePods(page) {
+/** Manage Pods' rows, once it lists the pods (this tab's among them). */
+async function managePods(page, current) {
   await command(page, "webcode.pods.manage");
   const rows = page.locator(".quick-input-widget .monaco-list-row");
-  await page.waitForFunction(() => [...document.querySelectorAll(".quick-input-widget .monaco-list-row")].length > 1 && !document.querySelector(".quick-input-widget .quick-input-progress.active"), null, { timeout: 60000 }).catch(() => {});
-  await page.waitForTimeout(500);
+  await rows.filter({ hasText: current }).first().waitFor({ timeout: 60000 }).catch(() => {});
   return rows;
 }
 
@@ -82,7 +81,7 @@ try {
   const page = await context.newPage();
   await openWithFile(page, A, "a.txt");
 
-  let rows = await managePods(page);
+  let rows = await managePods(page, A);
   const listed = await rows.allTextContents();
   check("Manage Pods lists this tab's pod and another one", listed.some((t) => t.includes(A) && t.includes("this tab")) && listed.some((t) => t.includes(B)), JSON.stringify(listed));
 
@@ -93,7 +92,7 @@ try {
   await confirmDelete(page);
   const deleted = await page.locator(".notifications-toasts .notification-toast", { hasText: "was deleted" }).first().waitFor({ timeout: 30000 }).then(() => true, () => false);
   check("Delete Local Data of another pod: done", deleted);
-  rows = await managePods(page);
+  rows = await managePods(page, A);
   const after = await rows.allTextContents();
   check("the deleted pod is no longer listed", !after.some((t) => t.includes(B)), JSON.stringify(after));
   await page.keyboard.press("Escape");

@@ -158,7 +158,7 @@ try {
     return f;
   };
   const podLabel = async (f) => {
-    const item = f.locator(".statusbar-item", { hasText: /^\s*pod / }).first();
+    const item = f.locator(".statusbar-item", { hasText: /^\s*(temporary )?pod / }).first();
     await item.waitFor({ timeout: 60000 }).catch(() => {});
     return ((await item.textContent().catch(() => "")) ?? "").trim();
   };
@@ -179,7 +179,7 @@ try {
   {
     const f = await embedAgain({ project: { files: FILES, name: "demo" }, ephemeral: true });
     const label = await podLabel(f);
-    check("ephemeral: the pod says it is temporary", /\(temporary\)$/.test(label), label);
+    check("ephemeral: the pod says it is temporary", /^temporary pod embed-/.test(label), label);
     await page.evaluate(() => window.vm.fs.writeFile("scratch.txt", "gone after a reload"));
     await f.evaluate(() => location.reload());
     await page.waitForTimeout(3000);
