@@ -38,6 +38,12 @@ export interface EmbedOptions {
 	 * workspace and its home folder may each hold (whole MiB). Needs WebCode 0.3.0 at `origin` (an older one keeps it).
 	 */
 	readonly ephemeral?: boolean | { readonly maxBytes?: number };
+	/**
+	 * `false`: a pod without Linux (WebPod's host-only pod): node, npm and the tools run in the browser, with no engine
+	 * or image to download; a native program needs Linux. Default `true`. Needs WebCode 0.3.0 at `origin` (an older
+	 * one boots Linux).
+	 */
+	readonly linux?: boolean;
 	/** WebCode's origin. Default `https://webpod.top`. */
 	readonly origin?: string;
 	/** The iframe's size (CSS: a number is pixels). Default 100% by 600px. */
@@ -159,6 +165,7 @@ export function embedUrl(options: EmbedOptions = {}): string {
 	set("pod", options.pod);
 	const maxBytes = typeof options.ephemeral === "object" ? options.ephemeral.maxBytes : undefined;
 	set("ephemeral", !options.ephemeral ? undefined : maxBytes ? Math.ceil(maxBytes / 1048576) + "M" : "1");
+	set("linux", options.linux === false ? "0" : undefined);
 	return url.href;
 }
 
