@@ -4,7 +4,8 @@
  *  Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 // The embed page (/embed/, docs/embedding.md) in another origin's page: in a page that is not cross-origin isolated, or
-// that does not let the frame be, a placeholder with Open in WebCode; in one that is and does, click to start, then the
+// that does not let the frame be, the embed isolated by Document-Isolation-Policy in Chromium (its pod runs host
+// processes there), a placeholder with Open in WebCode in WebKit; in one that is and does, click to start, then the
 // workbench with what the URL asks (files, side bar, theme, panel, a command in a terminal once trusted) in the pod of
 // the embed's project, the same from load to load, without sign-in; the app's own page refuses to be framed.
 // The embedding page is http://localhost:<port> (the other loopback name than the app's): vite preview's execution
@@ -67,14 +68,35 @@ try {
     return ((await item.textContent().catch(() => "")) ?? "").trim().replace(/^pod /, "");
   };
 
-  // Not isolated: the placeholder, and Open in WebCode with the project.
+  // Not isolated: in Chromium the embed isolates itself (Document-Isolation-Policy, as deployed), and so does the
+  // execution origin's frame: click to start, then the pod with host processes. Elsewhere the placeholder, and Open in
+  // WebCode with the project.
   for (const [name, h] of [["a page that is not isolated", { isolated: false }], ["an isolated page that does not let the frame be", { allow: false }]]) {
     const frame = await open({ ...h, src: embed("repo=github.com/octocat/Hello-World&ref=master&theme=light") });
+    if (opt.browser !== "webkit") {
+      const start = frame.locator(".webcode-embed button");
+      await start.waitFor({ timeout: 30000 });
+      check("in " + name + ": isolated by Document-Isolation-Policy, click to start", await frame.evaluate(() => crossOriginIsolated));
+      continue;
+    }
     const link = frame.locator(".webcode-embed a.primary");
     await link.waitFor({ timeout: 30000 });
     const state = await frame.evaluate(() => ({ isolated: crossOriginIsolated, start: !!document.querySelector(".webcode-embed button"), title: document.querySelector(".webcode-embed h1")?.textContent }));
     const href = await link.getAttribute("href");
     check("in " + name + ": a placeholder with Open in WebCode", !state.isolated && !state.start && href === APP + "/?repo=github.com%2Foctocat%2FHello-World&ref=master" && state.title === "octocat/Hello-World", JSON.stringify({ ...state, href }));
+  }
+
+  // Chromium, a page that is not isolated: the pod runs host processes there.
+  if (opt.browser !== "webkit") {
+    const frame = await open({ isolated: false, src: embed("folder=/workspace/dip&e2e&autostart=1") });
+    await frame.waitForSelector(".monaco-workbench", { timeout: 120000 });
+    const r = await frame.evaluate(async () => {
+      const pod = await globalThis.webcodePod;
+      const p = pod.spawn("node", ["-e", "console.log(process.version)"], { cwd: "/workspace" });
+      const [out, exit] = await Promise.all([new Response(p.stdout).text(), p.exit]);
+      return { code: exit.code, out: out.trim(), runner: p.runner };
+    }).catch((e) => ({ error: String(e) }));
+    check("in a page that is not isolated: host processes run in the embed's pod", r.code === 0 && r.runner === "host" && /^v\d+/.test(r.out ?? ""), JSON.stringify(r));
   }
 
   // The app's own page: not framed.
