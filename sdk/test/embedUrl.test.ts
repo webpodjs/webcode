@@ -35,3 +35,8 @@ test("a pod that keeps nothing, with a cap in whole MiB", () => {
   assert.deepEqual(query({ ephemeral: { maxBytes: 1000 } }), { ephemeral: "1M" });
   assert.deepEqual(query({ ephemeral: false }), {});
 });
+
+test("a pod without Linux", () => {
+  assert.deepEqual(query({ linux: false }), { linux: "0" });
+  assert.deepEqual(query({ linux: true }), {});
+});

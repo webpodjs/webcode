@@ -7,6 +7,7 @@ The versions of `@webpodjs/webcode-sdk`, and the WebCode each needs at `origin`.
 Needs WebCode 0.3.0 for what is new; the rest works with WebCode 0.2.0.
 
 - `embed(element, { ephemeral })`: a temporary pod, which keeps nothing in the site's storage (`true`, or `{ maxBytes }`: at most that much, in whole MiB, in its workspace and its home folder each). An embed page of WebCode 0.2.0 keeps the pod as any other.
+- `embed(element, { linux: false })`: a pod without Linux (WebPod's host-only pod): node, npm and the tools run in the browser, and no engine or image downloads; a program that needs Linux says so. An embed page of WebCode 0.2.0 boots Linux.
 - `vm.destroy({ deleteStorage: true })`: the embed closes its pod and deletes what it keeps in the site's storage (before Start too: what an earlier visit kept), then the iframe goes. `vm.destroy()` now returns a promise; without `deleteStorage` it removes the iframe at once, as before. An embed page of WebCode 0.2.0 answers `deleteStorage` with an `EmbedError` of code `ENOSYS`.
 
 ## 0.1.0

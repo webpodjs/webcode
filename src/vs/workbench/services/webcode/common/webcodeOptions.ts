@@ -177,6 +177,12 @@ export interface IWebCodeOptions {
 	readonly embed?: IWebCodeEmbed;
 	/** The pods kept where this page's pods run (WebPod's storage), for Manage Pods; not in an embed. */
 	readonly pods?: IWebCodePods;
+	/**
+	 * `false`: the pod boots no Linux (WebPod's host-only pod: `webcode.pod.linux`, `?linux=0`); everything in it runs as
+	 * host processes, and a program that needs Linux is not there (contrib/webcode/browser/webcodeNeedsLinux.ts).
+	 * Default `true`.
+	 */
+	readonly linux?: boolean;
 }
 
 /** A pod that has storage where this page's pods run (WebPod's `Pod.listStorage`). */

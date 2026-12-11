@@ -9,6 +9,7 @@
 // (its spawn waits for them), and does not wait for the guest.
 import type { Pod } from "@webpodjs/sdk";
 import { createPodWebSocketFactory } from "./pod-socket";
+import { bootsLinux, LINUX_STORAGE_KEY } from "./podMode";
 import type { WebSocketFactory } from "./workbench";
 
 /** Where the page serves the packed server (server-tree.json, its chunks). */
@@ -71,6 +72,13 @@ export function chunkOffsets(manifest: ServerManifest): number[] {
 }
 
 const params = new URL(location.href).searchParams;
+
+/**
+ * Whether the pod boots Linux (podMode.ts): else it is a host-only pod, with no engine, image or boot snapshot, whose
+ * terminals are WebPod's host terminals and host shell.
+ */
+export const LINUX = bootsLinux(params, document.documentElement.hasAttribute("data-webcode-embed"), localStorage.getItem(LINUX_STORAGE_KEY));
+
 const log = (...args: unknown[]) => console.info("[webcode] server:", ...args);
 
 async function sha256(buf: ArrayBuffer): Promise<string> {
@@ -168,6 +176,8 @@ export function constrainedDevice(nav: Navigator & { deviceMemory?: number; user
  * boots the pod before the workbench reads its settings).
  */
 export function keepSystemChanges(): boolean {
+	// A host-only pod has no system of its own.
+	if (!LINUX) return false;
 	return params.has("keepSystem") || localStorage.getItem("webcode.pod.keepSystemChanges") === "1";
 }
 
@@ -175,16 +185,16 @@ export function keepSystemChanges(): boolean {
  * The server's boot options. The pod is handed out once its workspace is served (the server, a host process, starts
  * once host processes can run: pod.ready.host). It resumes its boot snapshot at each boot (WebPod 0.5's are taken
  * before the data disk), and, unless it keeps its system's changes, with the snapshot's data disk again: what WebCode
- * keeps is in /workspace, $HOME and /tmp. On constrained devices no host Worker is booted ahead (hostExec.pool 0): each idle one holds a booted
- * node, and on an iPhone the page's process is already close to what the system lets a tab have; a process then starts
- * a little later.
+ * keeps is in /workspace, $HOME and /tmp. A host-only pod (LINUX false) has neither image nor snapshot: `guest: false`. On
+ * constrained devices no host Worker is booted ahead (hostExec.pool 0): each idle one holds a booted node, and on an
+ * iPhone the page's process is already close to what the system lets a tab have; a process then starts a little later.
  */
 export function contributeBootOptions(options: Record<string, unknown>): Record<string, unknown> {
 	const hostExec = (options.hostExec ?? {}) as Record<string, unknown>;
 	return {
 		...options,
+		...(LINUX ? { image: "node-fast", bootSnapshotResume: keepSystemChanges() ? "first" : "always" } : { guest: false }),
 		waitFor: "workspace",
-		bootSnapshotResume: keepSystemChanges() ? "first" : "always",
 		hostExec: { ...(constrainedDevice() ? { pool: 0, poolBurst: 0 } : {}), ...hostExec },
 	};
 }
@@ -207,15 +217,18 @@ apk() {
 
 /**
  * The terminals' environment. Corepack downloads the package manager a project names (pnpm, yarn) without asking: its
- * prompt would wait for a key in Install's terminal, which looks stuck. ENV: when the pod does not keep its system's changes.
+ * prompt would wait for a key in Install's terminal, which looks stuck. ENV: when the pod does not keep its system's
+ * changes. A host-only pod's shell (WebPod's host shell) has no apk to warn of; it marks its prompts and commands for
+ * the terminals' shell integration when asked to (WEBPOD_SHELL_INTEGRATION).
  */
 export function terminalEnv(): Record<string, string> {
+	if (!LINUX) return { COREPACK_ENABLE_DOWNLOAD_PROMPT: "0", WEBPOD_SHELL_INTEGRATION: "1" };
 	return { COREPACK_ENABLE_DOWNLOAD_PROMPT: "0", ...(keepSystemChanges() ? {} : { ENV: SHELL_ENV_FILE }) };
 }
 
 /** Writes the terminals' shell startup file (in the pod's home: the guest's, once it is up). */
 async function writeShellEnv(pod: Pod): Promise<void> {
-	if (keepSystemChanges()) return;
+	if (!LINUX || keepSystemChanges()) return;
 	await pod.fs.mkdir(SERVER_DATA_DIR + "/shell", { recursive: true });
 	await pod.fs.writeFile(SHELL_ENV_FILE, SHELL_ENV);
 }
@@ -314,7 +327,7 @@ export function createWebSocketFactory(pod: Promise<Pod>): WebSocketFactory | un
 	// up: the pod's assets first), on constrained devices once the server is needed. The tree goes to the pod as soon
 	// as both are there: the page's copy goes then.
 	if (lazy) void needed.then(allowDownload);
-	else if (!downloadWhenSet) void pod.then((p) => p.ready.guest).then(allowDownload, allowDownload);
+	else if (!downloadWhenSet) void pod.then((p) => (LINUX ? p.ready.guest : p.ready.host)).then(allowDownload, allowDownload);
 	const tree = pod.then(addServerTree);
 	tree.catch(() => {});
 	void pod.then(writeShellEnv).catch((e) => console.warn("[webcode] terminals' shell startup file:", e));

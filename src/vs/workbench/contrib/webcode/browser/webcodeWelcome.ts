@@ -117,7 +117,11 @@ class WebCodeWelcomePage extends EditorPane {
 		const page = append(this.root, $('.page'));
 		const title = append(page, $('h1', undefined, 'WebCode'));
 		append(title, $('span.badge', undefined, localize('webcode.welcome.preview', "Preview")));
-		append(page, $('.tagline', undefined, localize('webcode.welcome.tagline', "VS Code in your browser. Your code runs in a Linux pod in this page: no server.")));
+		// A pod without Linux (webcode.pod.linux off, ?linux=0) says so.
+		const linux = this.webCodeService.options?.linux !== false;
+		append(page, $('.tagline', undefined, linux
+			? localize('webcode.welcome.tagline', "VS Code in your browser. Your code runs in a Linux pod in this page: no server.")
+			: localize('webcode.welcome.taglineNoLinux', "VS Code in your browser. Your code runs in a pod in this page, without Linux: no server.")));
 
 		// A public preview: what does not work (yet), as the release notes say.
 		const notice = append(page, $<HTMLDetailsElement>('details.preview'));
@@ -208,7 +212,9 @@ class WebCodeWelcomePage extends EditorPane {
 		append(about, $('summary', undefined, localize('webcode.welcome.about', "What this is, where your code runs, where your data is")));
 		const host = mainWindow.location.host;
 		for (const [title, text] of [
-			[localize('webcode.welcome.whatTitle', "What this is"), localize('webcode.welcome.what', "VS Code for the Web with a Linux environment that runs in the browser (a WebPod pod): terminals, Node, git and extensions run in it.")],
+			[localize('webcode.welcome.whatTitle', "What this is"), linux
+				? localize('webcode.welcome.what', "VS Code for the Web with a Linux environment that runs in the browser (a WebPod pod): terminals, Node, git and extensions run in it.")
+				: localize('webcode.welcome.whatNoLinux', "VS Code for the Web with an environment that runs in the browser without Linux (a WebPod pod): terminals, Node, npm, git and extensions run in it; programs that need Linux do not. The setting webcode.pod.linux boots Linux in the pod.")],
 			[localize('webcode.welcome.whereTitle', "Where your code runs"), localize('webcode.welcome.where', "In this browser tab. Servers you start open on preview origins of their own, which cannot reach WebCode's storage.")],
 			[localize('webcode.welcome.trustTitle', "Restricted Mode"), localize('webcode.welcome.trust', "A folder opens in Restricted Mode: WebCode runs none of its code (tasks, debugging, git, extensions that need trust) until you trust it, from Restricted Mode in the status bar or Manage in the banner. A terminal asks first.")],
 			[localize('webcode.welcome.dataTitle', "Where your data is"), localize('webcode.welcome.data', "In this site's browser storage, one store a pod. WebCode has no server that keeps your projects; git and the extension gallery go through WebCode's proxies, which keep nothing.")],

@@ -1,6 +1,6 @@
 # WebCode on a host-only pod (design draft)
 
-Status: **accepted**; built in phases ("Phases", below). An optional mode in which WebCode's pod boots no Linux guest: everything runs as WebPod's host processes, as on WebContainers. It depends on WebPod's host-only pods (WebPod's `docs/design/host-only.md`, built) and on its host terminals and host shell (WebPod's `docs/design/host-terminal.md`). WebCode does not patch WebPod for it: what is missing there is WebPod's work.
+Status: **accepted**; built for WebCode 0.3.0 on WebPod 0.6.0 ("Phases", below): phases 1 and 2, the embed's parameter and the SDK's option of 3, and `test/e2e/hostonly.mjs` of 4 (Chromium). Not tested yet: extensions' own terminals (node-pty, which WebPod's host terminals run), WebKit, the cold-start numbers. An optional mode in which WebCode's pod boots no Linux guest: everything runs as WebPod's host processes, as on WebContainers. It depends on WebPod's host-only pods (WebPod's `docs/design/host-only.md`, built) and on its host terminals and host shell (WebPod's `docs/design/host-terminal.md`). WebCode does not patch WebPod for it: what is missing there is WebPod's work.
 
 ## Goals
 
@@ -31,7 +31,7 @@ The guest's memory (its RAM, the engine's Worker) is not taken either; on iOS, w
 | Setting | `webcode.pod.linux` (boolean, default `true`): "Boot Linux in the pod". Off: host-only. Copied to the page's `localStorage` by the workbench, as `webcode.pod.keepSystemChanges` is (`contrib/webcode/browser/webcodePodSettings.ts`), read before the pod boots; a change applies at the next load (the workbench offers to reload). |
 | URL | `?linux=0` / `?linux=1` for one load (over the setting). |
 | Embed | the embed page's `linux` parameter and the SDK's `embed(el, { linux: false })`; an embed boots Linux unless it asks for host-only (below). |
-| When something needs Linux | a spawn that WebPod refuses with `UNSUPPORTED` (a native program in a terminal, a guest-only git command, an extension's native binary) shows a notification once per session: "<command> needs Linux, which this pod does not boot. Reopen with Linux?", whose action reloads the page with `?linux=1` (same pod, same folder). |
+| When something needs Linux | a host-only pod cannot tell a program of Linux from a typo: the host shell says "not found" (127) of both. So a terminal's command or a task that ends with 127 (the host shell's command marks), or a terminal's program that WebPod refuses with `UNSUPPORTED`, shows a notification once per page: "<command> is not found in this pod, which runs without Linux. Programs of Linux (apk, native executables) need it. Reopen the pod with Linux?", whose action reloads the page with `?linux=1` (same pod, same folder). In an embed it says why only: the site chose the mode, and a reload would end its SDK's session. An extension's native executable (its spawn in the extension host is `ENOENT`) shows none: WebCode does not see it. |
 
 The pod's id does not change with the mode: the workspace (`webpod-ws/<podId>`) and the home (`/root`: settings, extensions, tools, git's settings) are the same stores. What a host-only pod never has is the guest's root file system; nothing WebCode keeps is there (architecture.md, "Reopening a pod").
 
