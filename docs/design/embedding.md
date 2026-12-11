@@ -120,12 +120,12 @@ When the iframe cannot be isolated, or the site prefers it, `open(project)` open
 
 **2. The SDK** (section 2): the package, `embed()`, the MessagePort channel and `web/src/embed.ts` (`vm.fs`, `vm.run`, `vm.onPreview`, `vm.diagnostics`, `vm.editor`), projects from `files`, `open()` and the handoff page (section 3). As built: a project of files has the pod of a hash of its name and files (the same files, the same pod, with the user's changes); `open()` puts the files into a new folder of the user's own pod (as `?repo=` does), not a new pod; the handoff needs an opener without `Cross-Origin-Opener-Policy: same-origin`.
 
-**3. With WebPod 0.5**: temporary pods (no persistence, removed by `destroy()` with `Pod.deleteStorage`), one running embed a page (measured), `pod` partitions listed and cleared.
+**3. With WebPod 0.5**: temporary pods (`ephemeral`: WebPod's ephemeral pods, nothing kept), `destroy({ deleteStorage })` (`pod.dispose({ deleteStorage: true })`, or `Pod.deleteStorage` before Start), done; in the app, Manage Pods lists the pods of the execution origin and deletes one (`Pod.listStorage`, `Pod.deleteStorage`). To come: one running embed a page (measured), a site's embed pods listed and cleared from the SDK.
 
 ## Open questions
 
 - Document-Isolation-Policy: answered. The execution origin, a cross-origin frame of the embed, needs it too: WebPod's execution origins send it (all versions); its Workers inherit the isolation. The Vite plugin's local execution origin does too, from WebPod 0.5.
-- WebPod: an ephemeral pod (no persistence, removed on `destroy()`) for embeds, instead of ids that leave partitions behind.
+- WebPod: an ephemeral pod (no persistence, removed on `destroy()`) for embeds, instead of ids that leave partitions behind: answered, `ephemeral` (WebPod 0.5).
 - Memory: one running embed a page is a guess; measure two.
 - Whether the full app should stay frameable for sites that are isolated and want everything (with sign-in off).
 - The SDK's package name and where it lives: answered. `@webpodjs/webcode-sdk` in `sdk/`, also served by WebCode at `/embed/sdk.js`.

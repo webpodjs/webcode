@@ -68,5 +68,30 @@
 	},
 	"vs/workbench/contrib/webcode/browser/webcodeOpenFromUrl": {
 		"webcode.embed.trust": "此頁面要在 {1} 的終端機中執行 {0}，這會執行專案自己的程式碼。信任其作者後才會執行。"
+	},
+	"vs/workbench/contrib/webcode/browser/webcodePods": {
+		"webcode.pods.deleteThisMessage": "刪除此 pod（{0}）的本機資料？",
+		"webcode.pods.deleteMessage": "刪除 pod {0} 的本機資料？",
+		"webcode.pods.deleteDetail": "它的 /workspace、主資料夾（設定、擴充功能、工具）以及其中的其他所有內容都會從此瀏覽器中刪除，且無法復原。請先推送到遠端存放庫或下載為 Zip。",
+		"webcode.pods.deleteThisDetail": "之後頁面會重新載入，pod 為空白。",
+		"webcode.pods.deleteButton": "刪除(&&D)",
+		"webcode.pods.deleting": "正在刪除 pod {0} 的本機資料...",
+		"webcode.pods.deleteFailed": "pod {0} 的本機資料未被刪除：{1}",
+		"webcode.pods.deleteThis": "刪除此 pod 的本機資料...",
+		"webcode.category": "WebCode",
+		"webcode.pods.manage": "管理 Pod...",
+		"webcode.pods.open": "在新分頁中開啟",
+		"webcode.pods.delete": "刪除本機資料...",
+		"webcode.pods.title": "此瀏覽器中的 Pod",
+		"webcode.pods.placeholder": "在新分頁中開啟 pod，或刪除某個 pod 的本機資料",
+		"webcode.pods.new": "新增 Pod...",
+		"webcode.pods.thisTab": "此分頁",
+		"webcode.pods.otherTab": "已在其他分頁中開啟",
+		"webcode.pods.listFailed": "無法列出 pod：{0}",
+		"webcode.pods.newTitle": "新增 Pod",
+		"webcode.pods.newPrompt": "新 pod 的名稱：它會在新分頁中開啟。",
+		"webcode.pods.newInvalid": "只能使用字母、數字、「.」、「_」和「-」，最多 40 個字元。",
+		"webcode.pods.deleted": "pod {0} 的本機資料已刪除。",
+		"webcode.pods.busy": "pod {0} 已在其他分頁中開啟：請先在那裡關閉它。"
 	}
 }

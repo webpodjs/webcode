@@ -175,6 +175,28 @@ export interface IWebCodeOptions {
 	readonly constrainedDevice?: boolean;
 	/** The page is WebCode's embed page (`/embed/`), in another site's frame: what its URL asks for (docs/embedding.md). */
 	readonly embed?: IWebCodeEmbed;
+	/** The pods kept where this page's pods run (WebPod's storage), for Manage Pods; not in an embed. */
+	readonly pods?: IWebCodePods;
+}
+
+/** A pod that has storage where this page's pods run (WebPod's `Pod.listStorage`). */
+export interface IWebCodePodInfo {
+	readonly id: string;
+	/** A tab has it now (this one, or another). */
+	readonly inUse: boolean;
+	/** About how many bytes its files hold. */
+	readonly bytes?: number;
+}
+
+/** The pods' storage, where this page's pods run: the execution origin's. */
+export interface IWebCodePods {
+	list(): Promise<readonly IWebCodePodInfo[]>;
+	/** Deletes what a pod keeps; fails with `EBUSY` while a tab has it. */
+	delete(id: string): Promise<void>;
+	/** Closes this tab's pod and deletes what it keeps, then loads the page again: the pod starts empty. */
+	deleteThis(): Promise<void>;
+	/** The page's URL for a pod (in a tab of its own). */
+	urlOf(id: string): string;
 }
 
 /**
@@ -189,6 +211,8 @@ export interface IWebCodePodStorage {
 	 * since the epoch: when the page first saw it, and when a boot last found it).
 	 */
 	readonly lost?: { readonly since: number; readonly seen: number; readonly executionHost?: string };
+	/** An ephemeral pod (an embed's `ephemeral`): it keeps nothing, as the page asked. */
+	readonly ephemeral?: boolean;
 }
 
 /** What an embed's URL asks of the workbench (`?file=`, `?sidebar=`, `?terminal=`). */
@@ -204,6 +228,8 @@ export interface IWebCodeEmbed {
 	readonly terminal?: boolean | string;
 	/** Called with each port the workbench forwards as a preview (the embed's SDK, `vm.onPreview`). */
 	readonly onPreview?: (preview: { readonly port: number; readonly url: string }) => void;
+	/** `?ephemeral`: the pod keeps nothing (each tab its own, gone with the page). */
+	readonly ephemeral?: boolean;
 }
 
 /**

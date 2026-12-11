@@ -35,6 +35,16 @@ test("an embed's pod is the embedding site's: never the app's own, never another
   assert.notEqual(options("repo=github.com/o/r", "https://other.example").podId, options("repo=github.com/o/r").podId);
 });
 
+test("ephemeral: a pod that keeps nothing, with a cap in MiB", () => {
+  assert.equal(options("repo=github.com/o/r").ephemeral, undefined);
+  assert.equal(options("repo=github.com/o/r&ephemeral=1").ephemeral, true);
+  assert.deepEqual(options("repo=github.com/o/r&ephemeral=512M").ephemeral, { maxBytes: 512 * 1048576 });
+  assert.deepEqual(options("ephemeral=1M").ephemeral, { maxBytes: 1048576 });
+  for (const value of ["0", "", "yes", "512", "-5M", "1.5M", "0M", "9999999M"]) assert.equal(options("ephemeral=" + value).ephemeral, undefined, value);
+  // The same project's pod, kept or not.
+  assert.equal(options("repo=github.com/o/r&ephemeral=1").podId, options("repo=github.com/o/r").podId);
+});
+
 test("files: relative to the project's folder, in order, never above it", () => {
   assert.deepEqual(options("file=src/main.ts&file=/README.md&file=./a/b.js").files, ["src/main.ts", "README.md", "a/b.js"]);
   assert.deepEqual(options("file=../x&file=a/../../b&file=a//b&file=&file=ok").files, ["ok"]);

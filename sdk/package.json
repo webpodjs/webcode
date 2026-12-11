@@ -1,6 +1,6 @@
 {
   "name": "@webpodjs/webcode-sdk",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Embed WebCode (VS Code with a Linux pod, in the browser) in a page, and drive it",
   "keywords": [
     "webcode",
