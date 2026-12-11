@@ -4,8 +4,9 @@
 // mounted at its prefix (/opt/webcode-server) over npm's tree, the image's. The page reads the chunks it has (kept in
 // the Cache API by their hashes) from its start and downloads the others once the pod is up (constrained devices: once
 // the server is needed), and adds the tree to the pod's host processes once both are there (pod.hostExec.addTree). It then starts the server, listening on a port of the pod; the workbench connects to it
-// through the pod (pod-socket.ts). The pod is handed out once its host processes can run (waitFor "host"): the server
-// does not wait for the guest.
+// through the pod (pod-socket.ts). The pod is handed out once its workspace is served (waitFor "workspace"): the
+// workbench lists and reads the files before the net Worker and host processes are up; the server starts once they are
+// (its spawn waits for them), and does not wait for the guest.
 import type { Pod } from "@webpodjs/sdk";
 import { createPodWebSocketFactory } from "./pod-socket";
 import type { WebSocketFactory } from "./workbench";
@@ -171,9 +172,10 @@ export function keepSystemChanges(): boolean {
 }
 
 /**
- * The server's boot options. The pod is handed out once its host processes can run (the server is one), and, unless it
- * keeps its system's changes, it resumes its boot snapshot at each boot (faster: what WebCode keeps is in /workspace,
- * $HOME and /tmp). On constrained devices no host Worker is booted ahead (hostExec.pool 0): each idle one holds a booted
+ * The server's boot options. The pod is handed out once its workspace is served (the server, a host process, starts
+ * once host processes can run: pod.ready.host). It resumes its boot snapshot at each boot (WebPod 0.5's are taken
+ * before the data disk), and, unless it keeps its system's changes, with the snapshot's data disk again: what WebCode
+ * keeps is in /workspace, $HOME and /tmp. On constrained devices no host Worker is booted ahead (hostExec.pool 0): each idle one holds a booted
  * node, and on an iPhone the page's process is already close to what the system lets a tab have; a process then starts
  * a little later.
  */
@@ -181,7 +183,7 @@ export function contributeBootOptions(options: Record<string, unknown>): Record<
 	const hostExec = (options.hostExec ?? {}) as Record<string, unknown>;
 	return {
 		...options,
-		waitFor: "host",
+		waitFor: "workspace",
 		bootSnapshotResume: keepSystemChanges() ? "first" : "always",
 		hostExec: { ...(constrainedDevice() ? { pool: 0, poolBurst: 0 } : {}), ...hostExec },
 	};

@@ -19,9 +19,6 @@
   },
   "browser": "./dist/browser/extension",
   "activationEvents": [
-    "onDebugResolve:node",
-    "onDebugResolve:pwa-node",
-    "onDebugResolve:node-terminal",
     "onDebugResolve:chrome",
     "onDebugResolve:pwa-chrome",
     "onDebugResolve:msedge",

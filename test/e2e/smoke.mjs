@@ -18,7 +18,8 @@
 // Checks, on the warm load: the explorer lists /workspace, the remote connection is up, the Node extension
 // host is not started before a Node extension needs it and starts when one does, a terminal runs a command,
 // search finds a file's text, a Node program stops on a debugger statement, still stops 30 s later (WebPod 0.4.0
-// closed idle connections between host processes and the guest after 10 s) and runs on to its end; on a phone's screen
+// closed idle connections between host processes and the guest after 10 s) and runs on to its end, and so does it in a
+// JavaScript Debug Terminal; on a phone's screen
 // (another browser, emulating one), the narrow layout: the side bar in the editor area's place, and back; a pod's storage as WebPod can
 // report it (kept only in memory, not confirmed). Then a third load, with ?repo=: the repository's folder opens in Restricted Mode and
 // the clone's files come into the explorer (/workspace, its parent, is trusted by then); trusted, it stays so over a reload. A fourth
@@ -137,9 +138,6 @@ async function setUp(page) {
     await pod.fs.writeFile("/workspace/debug-me.js", "const answer = 41 + 1;\ndebugger;\nconsole.log('debugged-' + answer);\n");
     await pod.fs.writeFile("/workspace/.vscode/launch.json", JSON.stringify({ version: "0.2.0", configurations: [{ type: "node", request: "launch", name: "debug-me", program: "${workspaceFolder}/debug-me.js" }] }));
   }, { dir: PROBE_DIR, files: PROBE });
-  // A reload 10 ms after these writes once left extensions.json empty, without the probe (the server watches it and reads
-  // it again when it changes; a write just before a reload can come out empty in WebPod 0.4.2): some time first.
-  await sleep(2000);
 }
 
 async function openInExplorer(page, name) {
@@ -190,7 +188,8 @@ async function checkSearch(page) {
   }, 60000);
 }
 
-// F5 on debug-me.js (launch.json's debug-me): js-debug in the Node extension host, the program in the guest (docs/debugging.md).
+// F5 on debug-me.js (launch.json's debug-me): js-debug in the Node extension host, the program in the guest, started
+// with js-debug's bootloader (docs/debugging.md).
 const DEBUG_HOLD_MS = 30000;
 
 async function checkDebug(page) {
@@ -207,6 +206,21 @@ async function checkDebug(page) {
   t = Date.now();
   await command("workbench.action.debug.continue");
   await waitFor(page, "the program's output after Continue", () => /debugged-42/.test(document.querySelector(".repl")?.textContent ?? ""), 60000);
+  return { pausedMs, continuedMs: Date.now() - t };
+}
+
+// A JavaScript Debug Terminal (js-debug's bootloader in the terminal's environment): node debug-me.js there stops on
+// its debugger statement and runs on to its end once continued, its output in the terminal.
+async function checkDebugTerminal(page) {
+  const command = (id, ...args) => page.evaluate(([id, args]) => { void globalThis.webcodeWorkbench.commands.executeCommand(id, ...args); }, [id, args]);
+  const pausedOnDebugger = () => !!document.querySelector(".monaco-editor .debug-top-stack-frame-line");
+  let t = Date.now();
+  await command("extension.js-debug.createDebuggerTerminal", "node debug-me.js");
+  await waitFor(page, "the stop on the debugger statement in the JavaScript Debug Terminal", pausedOnDebugger, 120000);
+  const pausedMs = Date.now() - t;
+  t = Date.now();
+  await command("workbench.action.debug.continue");
+  await waitFor(page, "the program's output in the terminal", () => [...document.querySelectorAll(".terminal-wrapper .xterm-rows")].some((e) => /debugged-42/.test(e.textContent ?? "")), 60000);
   return { pausedMs, continuedMs: Date.now() - t };
 }
 
@@ -461,6 +475,7 @@ async function main() {
   await step("terminal", () => checkTerminal(page));
   await step("search", () => checkSearch(page));
   await step("debug", () => checkDebug(page));
+  await step("debugTerminal", () => checkDebugTerminal(page));
   await step("phone", () => checkPhone(type));
   await step("storageNotice", () => checkStorage(context, POD + "-storage", { podStorage: { workspace: "no-opfs", data: "" } }, storageNotice));
   await step("storageDeleted", () => checkStorage(context, POD + "-deleted", { podStorage: { workspace: "", data: "", lost: { since: Date.now() - 9 * 86400000, seen: Date.now() - 8 * 86400000 } } }, storageDeleted));

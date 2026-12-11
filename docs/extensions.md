@@ -203,7 +203,7 @@ written by hand, from the report.
 | `ms-toolsai.vscode-jupyter-cell-tags` | browser, main | web | unsupported | Browser entry point |  |  |
 | `ms-toolsai.vscode-jupyter-slideshow` | browser, main | web | unsupported | Browser entry point |  |  |
 | `ms-vscode.cmake-tools` | main | host | unsupported | Node only | Debug adapters and debuggees that are native run in the guest (emulated) |  |
-| `ms-vscode.js-debug` | main | host | limited: Trust is required to debug code in this workspace. | Node only | The program being debugged runs in the guest (emulated): host mode has no inspector. Node launch configurations attach through an inspector port, which the built-in webcode-js-debug extension sets; child processes are not debugged; No JavaScript Debug Terminal, auto attach or browser debugging (docs/debugging.md) |  |
+| `ms-vscode.js-debug` | main | host | limited: Trust is required to debug code in this workspace. | Node only | The program being debugged runs in the guest (emulated): host mode has no inspector. It starts more slowly than on the desktop, its child processes too (debugged as there); No browser debugging (docs/debugging.md) |  |
 | `ms-vscode.js-debug-companion` | main | unsupported | supported | Launches and debugs browsers on the local machine for the JavaScript debugger: a UI extension WebCode has no place for |  |  |
 | `ms-vscode.live-server` | main | host | unsupported: Live Preview runs a server to host workspace files. | Node only |  |  |
 | `ms-vscode.powershell` | main | host | unsupported | Node only | Debug adapters and debuggees that are native run in the guest (emulated) |  |

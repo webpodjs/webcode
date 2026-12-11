@@ -14,6 +14,11 @@ export interface IWebPod {
 	readonly id: string;
 	readonly fs: IWebPodFs;
 	readonly net: IWebPodNet;
+	/**
+	 * The boot's stages (WebPod 0.5): the pod is handed out once its workspace is served (`waitFor: "workspace"`); `host`
+	 * resolves once host processes can run, and a process spawned before then is routed only then (its `runner` unset).
+	 */
+	readonly ready?: { readonly host: Promise<void> };
 	spawn(command: string, args?: string[], options?: IWebPodSpawnOptions): IWebPodProcess;
 }
 
@@ -50,7 +55,11 @@ export interface IWebPodFs {
 	lstat(path: string): Promise<IWebPodStat>;
 	rename(from: string, to: string): Promise<void>;
 	readlink(path: string): Promise<string>;
-	watch(path: string, listener: (events: IWebPodFsEvent[]) => void, options?: { recursive?: boolean }): Promise<{ close(): Promise<void> }>;
+	/**
+	 * `exclude` (WebPod 0.5): globs in `files.watcherExclude`'s syntax, relative to `path` (`/` first: absolute), whose
+	 * changes the pod does not send.
+	 */
+	watch(path: string, listener: (events: IWebPodFsEvent[]) => void, options?: { recursive?: boolean; exclude?: readonly string[] }): Promise<{ close(): Promise<void> }>;
 }
 
 export type WebPodSignal = 'SIGHUP' | 'SIGINT' | 'SIGQUIT' | 'SIGKILL' | 'SIGUSR1' | 'SIGUSR2' | 'SIGTERM' | 'SIGCONT' | 'SIGSTOP' | 'SIGTSTP' | 'SIGWINCH';

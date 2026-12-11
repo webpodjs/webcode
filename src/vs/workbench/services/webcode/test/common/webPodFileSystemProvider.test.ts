@@ -137,10 +137,15 @@ suite('WebPodFileSystemProvider', () => {
 	test('watch: event types, excludes, non-recursive and correlation', async () => {
 		const changes: IFileChange[] = [];
 		store.add(provider.onDidChangeFile(e => changes.push(...e)));
+		const asked: unknown[] = [];
+		const watch = pod.fs.watch.bind(pod.fs);
+		pod.fs.watch = async (path, listener, options) => { asked.push(options); return watch(path, listener, options); };
 		const recursive = provider.watch(uri('/workspace'), { recursive: true, excludes: ['**/node_modules/**'], correlationId: 7 });
 		const flat = provider.watch(uri('/workspace/src'), { recursive: false, excludes: [], includes: [] });
 		await new Promise(r => setTimeout(r, 0));
 		assert.strictEqual(pod.fs.watcherCount, 2);
+		// The pod leaves the excluded changes out itself; the provider checks them again (a pod that does not).
+		assert.deepStrictEqual(asked, [{ recursive: true, exclude: ['**/node_modules/**'] }, { recursive: false, exclude: [] }]);
 
 		await pod.fs.writeFile('/workspace/src/a.ts', 'changed');
 		await pod.fs.mkdir('/workspace/node_modules');

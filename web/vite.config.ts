@@ -257,6 +257,8 @@ function framing(): Plugin {
     } else if (path.startsWith("/embed/")) {
       res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
       res.setHeader("Access-Control-Allow-Origin", "*");
+      // Chromium isolates the embed in any page with it, as the local execution origin's frame isolates itself.
+      res.setHeader("Document-Isolation-Policy", "isolate-and-require-corp");
     } else if (path === "/" || /^\/[^/]+\.html$/.test(path)) {
       res.setHeader("Content-Security-Policy", "frame-ancestors 'none'");
     }
@@ -334,8 +336,8 @@ export default defineConfig(({ command }) => ({
       images: { "node-fast": join(WEBPOD, "images", "node-fast") },
       hostExec: { dir: join(WEBPOD, "host-exec"), tree: join(WEBPOD, "npm-tree.bin") },
       // Its build: the files of the execution origin, a site of its own when deployed. WEBCODE_EXEC_URL: the deployed
-      // execution origin a build boots its pods in (deploy/README.md: webpodexec.top's files of this WebPod version);
-      // unset, the one vite preview serves.
+      // execution origin a build boots its pods in, where its files are (deploy/README.md: https://webpodexec.top/, which
+      // has this WebPod version's under webpod/v<version>/, as the build's dist/exec); unset, the one vite preview serves.
       executionOrigin: { outDir: process.env.WEBCODE_EXEC_OUT_DIR ?? "dist-exec", ...(process.env.WEBCODE_EXEC_URL ? { url: process.env.WEBCODE_EXEC_URL } : {}) },
     }),
     process.env.WEBCODE_SOURCES ? vscodeSources({ root: ROOT, vscodeWeb: VSCODE_WEB, serveDir }) : vscodeWeb(),

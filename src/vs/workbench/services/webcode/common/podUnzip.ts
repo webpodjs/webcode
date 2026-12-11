@@ -60,6 +60,8 @@ export async function unzipInPod(pod: IWebPod, zip: Uint8Array, dir: string, opt
 	const archive = posix.join(dir, `.webcode-unzip-${generateUuid()}.zip`);
 	await pod.fs.writeFile(archive, zip);
 	try {
+		// Where node runs is known once host processes can.
+		await pod.ready?.host;
 		const p = pod.spawn('node', ['-e', UNZIP_SCRIPT, archive, dir, options.prefix ?? ''], { cwd: dir });
 		if (p.runner !== 'host') {
 			await p.kill().catch(() => undefined);
