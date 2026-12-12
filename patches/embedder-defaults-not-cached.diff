@@ -1,0 +1,50 @@
+The workbench caches the configuration defaults' overrides (localStorage's DefaultOverridesCacheExists and the
+configuration cache) and, at the next load, takes a cached value over the one registered then, until the defaults are
+read again. The embedder's configurationDefaults (IWorkbenchConstructionOptions) are registered at every load and may
+differ from one load to the next: WebCode's embed page takes them from its URL (?theme=, ?sidebar=, ?readonly=). A
+load with ?theme=light after one without it kept the earlier load's Dark Modern. The embedder's defaults are
+registered with donotCache, and a cached override of one of their keys (a cache written before) is not taken.
+
+diff --git a/src/vs/workbench/services/configuration/browser/configuration.ts b/src/vs/workbench/services/configuration/browser/configuration.ts
+index 614af134041316d400b075f4436b10d2251b87f7..23c7da69cda196fa5f8d08274f2e1f83a4c31f16 100644
+--- a/src/vs/workbench/services/configuration/browser/configuration.ts
++++ b/src/vs/workbench/services/configuration/browser/configuration.ts
+@@ -36,6 +36,8 @@ export class DefaultConfiguration extends BaseDefaultConfiguration {
+ 	private readonly configurationRegistry = Registry.as<IConfigurationRegistry>(Extensions.Configuration);
+ 	private cachedConfigurationDefaultsOverrides: IStringDictionary<unknown> = {};
+ 	private readonly cacheKey: ConfigurationKey;
++	/** The keys of the embedder's configurationDefaults: this load's, which a cached override of an earlier load does not take. */
++	private readonly embedderDefaults = new Set<string>();
+ 
+ 	constructor(
+ 		cacheScope: string,
+@@ -46,12 +48,27 @@ export class DefaultConfiguration extends BaseDefaultConfiguration {
+ 		super(logService);
+ 		this.cacheKey = { type: 'defaults', key: `${cacheScope}-configurationDefaultsOverrides` };
+ 		if (environmentService.options?.configurationDefaults) {
+-			this.configurationRegistry.registerDefaultConfigurations([{ overrides: environmentService.options.configurationDefaults as IStringDictionary<IStringDictionary<unknown>> }]);
++			// Not cached: the embedder gives them at every load, and they may differ from one load to the next (a page's
++			// URL): a cached value of an earlier load would win over this load's until the defaults are read again.
++			this.configurationRegistry.registerDefaultConfigurations([{ overrides: environmentService.options.configurationDefaults as IStringDictionary<IStringDictionary<unknown>>, donotCache: true }]);
++			for (const key of Object.keys(environmentService.options.configurationDefaults)) {
++				this.embedderDefaults.add(key);
++			}
+ 		}
+ 	}
+ 
+ 	protected override getConfigurationDefaultOverrides(): IStringDictionary<unknown> {
+-		return this.cachedConfigurationDefaultsOverrides;
++		if (!this.embedderDefaults.size) {
++			return this.cachedConfigurationDefaultsOverrides;
++		}
++		// (a cache written before these were left out of it)
++		const overrides: IStringDictionary<unknown> = {};
++		for (const [key, value] of Object.entries(this.cachedConfigurationDefaultsOverrides)) {
++			if (!this.embedderDefaults.has(key)) {
++				overrides[key] = value;
++			}
++		}
++		return overrides;
+ 	}
+ 
+ 	override async initialize(): Promise<ConfigurationModel> {
