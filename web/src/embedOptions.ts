@@ -31,8 +31,8 @@ export interface EmbedOptions {
 }
 
 const THEMES: Record<string, { id: string; type: "dark" | "light" | "hcDark" }> = {
-	dark: { id: "Dark 2026", type: "dark" },
-	light: { id: "Light 2026", type: "light" },
+	dark: { id: "Dark Modern", type: "dark" },
+	light: { id: "Light Modern", type: "light" },
 	hc: { id: "Default High Contrast", type: "hcDark" },
 };
 

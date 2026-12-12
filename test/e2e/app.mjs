@@ -4,7 +4,7 @@
  *  Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 // The page as an installable app (Chromium): its web manifest, that the browser finds it installable, its icons and
-// the install command, and WebCode's start page; the workbench's script loaded once more when its import fails.
+// the install command, Get Started (once) and WebCode's start page; the workbench's script loaded once more when its import fails.
 // Serves dist/web with vite preview (serve.mjs) unless --no-serve.
 //
 //   node test/e2e/app.mjs [--no-serve --url <page>] [--executable <chromium>]
@@ -67,15 +67,23 @@ try {
     check("icon " + icon.src, r.ok() && r.headers()["content-type"] === "image/png", r.status() + " " + r.headers()["content-type"]);
   }
 
-  // WebCode's start page opens on a load without a project in the address, and checks a repository's address. Before
-  // the install command: the browser's install dialog takes the keyboard and the clicks.
-  const start = await page.waitForSelector(".webcode-welcome form.repository input", { timeout: 30000 }).then(() => true, () => false);
-  check("start page", start);
+  // The first load without a project in the address opens Get Started, once; the next one WebCode's start page, whose
+  // Open Repository checks a repository's address. Before the install command: the browser's install dialog takes the
+  // keyboard and the clicks.
+  const getStarted = await page.waitForSelector(".webcode-get-started .steps", { timeout: 30000 }).then(() => true, () => false);
+  check("Get Started on the first load", getStarted);
+  await page.goto(url.href, { waitUntil: "domcontentloaded" });
+  const start = await page.waitForSelector(".webcode-welcome .start .action a", { timeout: 60000 }).then(() => true, () => false);
+  check("start page on the next load, not Get Started", start && !(await page.locator(".webcode-get-started").count()));
   if (start) {
-    await page.fill(".webcode-welcome form.repository input", "not a repository");
-    await page.press(".webcode-welcome form.repository input", "Enter");
-    const hint = await page.waitForSelector(".webcode-welcome .hint.error", { timeout: 10000 }).then((e) => e.textContent(), () => null);
-    check("start page refuses what is not a repository", !!hint, hint ?? "no error");
+    await page.locator(".webcode-welcome .start .action a").first().click();
+    await page.waitForSelector(".quick-input-widget input", { timeout: 10000 });
+    // (the input's message: its prompt, then what the check says of the text)
+    const prompt = await page.evaluate(() => document.querySelector(".quick-input-widget .quick-input-message")?.textContent ?? "");
+    await page.keyboard.type("not a repository");
+    const hint = await page.waitForFunction((p) => { const m = document.querySelector(".quick-input-widget .quick-input-message")?.textContent ?? ""; return m && m !== p ? m : null; }, prompt, { timeout: 10000 }).then((h) => h.jsonValue(), () => null);
+    check("start page refuses what is not a repository", !!hint && /not a repository/.test(hint), hint ?? "no error");
+    await page.keyboard.press("Escape");
   }
 
   const ran = await page.evaluate(async () => {
