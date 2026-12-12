@@ -167,7 +167,21 @@ try {
           }
         }
       } catch (e) { settings.push(String(e)); }
-      return classes + " | " + (settings.join(" ; ") || "no settings.json");
+      // where the frame is (a load after the one checked?), the theme the state keeps, the pod's settings files
+      const nav = location.href + " (" + (performance.getEntriesByType("navigation")[0]?.type ?? "?") + ", " + Math.round(performance.now()) + " ms)";
+      let cached = "?";
+      try {
+        const db = await new Promise((resolve, reject) => { const r = indexedDB.open("vscode-web-state-db-global"); r.onsuccess = () => resolve(r.result); r.onerror = reject; });
+        const value = await new Promise((resolve) => { const r = db.transaction("ItemTable").objectStore("ItemTable").get("colorThemeData"); r.onsuccess = () => resolve(r.result); r.onerror = () => resolve(undefined); });
+        cached = String(value ?? "none").match(/"settingsId":"[^"]*"/)?.[0] ?? String(value ?? "none").slice(0, 80);
+      } catch (e) { cached = String(e); }
+      const pod = await globalThis.webcodePod;
+      const files = [];
+      for (const dir of ["/root/.webcode/data/User", "/root/.webcode/data/Machine", "/workspace/demo/.vscode"]) {
+        const entries = await pod.fs.readdir(dir).catch(() => []);
+        for (const e of entries) if (/\.json$/.test(e.name)) files.push(dir + "/" + e.name + ": " + new TextDecoder().decode(await pod.fs.readFile(dir + "/" + e.name).catch(() => new Uint8Array())).slice(0, 200));
+      }
+      return classes + " | " + (settings.join(" ; ") || "no settings.json") + " | " + nav + " | cached " + cached + " | pod " + (files.join(" ; ") || "no settings files");
     }));
     check("sidebar=0: no side bar, no activity bar", !state.sidebar && !state.activitybar, JSON.stringify(state));
     check("terminal=0: no panel", !state.panel);
