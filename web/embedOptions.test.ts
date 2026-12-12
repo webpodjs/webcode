@@ -66,7 +66,7 @@ test("the layout: side bar, terminal, view", () => {
 });
 
 test("settings: theme, read-only, installing; always the embed's own", () => {
-  assert.equal(options("theme=light").configurationDefaults["workbench.colorTheme"], "Light 2026");
+  assert.equal(options("theme=light").configurationDefaults["workbench.colorTheme"], "Light Modern");
   assert.equal(options("theme=light").themeType, "light");
   assert.equal(options("theme=hc").themeType, "hcDark");
   assert.equal(options("theme=Solarized%20Dark").configurationDefaults["workbench.colorTheme"], "Solarized Dark");
