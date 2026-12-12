@@ -42,7 +42,7 @@
       "restrictedMode": "unsupported",
       "restrictedModeNote": "The Python extension is not available in untrusted workspaces. Use Pylance to get partial IntelliSense support for Python files.",
       "knownIssues": [
-        "The pod's Pythons are WebPod's on the host (compat/tools.json). It would report Pyodide's python as invalid (its sys.executable is a .mjs file): WebCode's default interpreter is python3.15, CPython's WASI build, which has no pip, so what pip installs (Pyodide's) is not its",
+        "The pod's Pythons are WebPod's on the host (compat/tools.json). WebCode's default interpreter is python3.15, CPython's WASI build, whose pip is pip3.15 (python3.15 -m pip): what pip (Pyodide's) installs is python's, not its. Pyodide's python is an interpreter it takes too (its sys.executable is the command's launcher)",
         "Test discovery fails: it reads the results from a FIFO (mkfifo, net.Socket({ fd })), which host processes cannot open (ERR_INVALID_FD_TYPE)",
         "No Pylance on Open VSX: use basedpyright for language features",
         "The environment locator (python-env-tools) is a native binary that runs in the guest"
@@ -81,7 +81,7 @@
       "reason": "Node only",
       "restrictedMode": "unsupported",
       "knownIssues": [
-        "On python3.15 (CPython's WASI build) the adapter starts but stops at initialize: a thread blocked reading stdin holds up the other threads' output; Pyodide's python has no threads",
+        "On python3.15 (CPython's WASI build) the adapter answers initialize, but the launcher it starts ends at once (it imports ctypes, which that build has not got), so a session never starts; and a session's end waits (host mode's sockets: a thread's recv is not woken by another thread's shutdown). @webpodjs/tool-cpython 3.15.2-wp.6 fixes the first, WebPod 0.6.0's host mode the second. Pyodide's python has no threads",
         "Debug adapters and debuggees that are native run in the guest (emulated)"
       ],
       "checkedVersion": "2026.6.0",
