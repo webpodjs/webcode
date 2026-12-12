@@ -19,8 +19,8 @@ js-debug starts it as on the desktop, with its bootloader (`NODE_OPTIONS`): the 
 inspector, starts js-debug's watchdog (a host process too), which connects to the inspector's port and to js-debug's
 Unix socket, and js-debug attaches. A launch configuration needs nothing of its own, and the Node programs a debugged
 program starts are debugged too (`autoAttachChildProcesses`, on by default), on the host as well. Locally in
-Chromium, F5 stopped on the first breakpoint of a small program in about 1.5 s (half a minute when WebPod 0.5 ran it in
-the guest). A program started through another Node program (`runtimeExecutable` npm, yarn, tsx, nodemon...) is
+Chromium, F5 stopped on the first breakpoint of a small program in 1.5 to 2.7 s (half a minute when WebPod 0.5 ran it
+in the guest). A program started through another Node program (`runtimeExecutable` npm, yarn, tsx, nodemon...) is
 debugged the same way, all of them host processes.
 
 What WebPod's host inspector does and does not do is in WebPod's documentation ("Debugging", in its host processes
@@ -44,7 +44,9 @@ Start Debugging available before it runs (starting a session starts it).
 A JavaScript Debug Terminal (the terminal profile, `node-terminal` launch configurations) runs its shell with
 js-debug's bootloader in its environment: `node` started there is debugged. In a pod with Linux the shell is the
 guest's, and `node` comes to the host through the image's node shim (WebPod 0.6.0's images); in a pod without Linux
-the shell is WebPod's host shell, and `node` is a host process at once. Auto attach
+the shell is WebPod's host shell, and `node` is a host process at once. Locally in Chromium, `node` of a small program
+in a Debug Terminal of a pod with Linux stopped on its `debugger` statement in about 3 s (28 to 31 s when the guest's
+node ran it, with WebPod 0.5's images). Auto attach
 (`debug.javascript.autoAttachFilter`, off by default) does the same for every terminal.
 
 ## Not available
