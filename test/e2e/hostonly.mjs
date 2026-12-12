@@ -72,6 +72,20 @@ const urlOf = (query) => {
 /** The pod's guest: "none" in a host-only pod. */
 const guestState = (page) => page.evaluate(async () => (await globalThis.webcodePod).guestState);
 
+/**
+ * The notification with text: a toast, else in the notification center (a toast hides after 10 s, and the 4th one
+ * goes there at once). Its element, or null; with the texts of every notification there were, for a failure.
+ */
+async function notification(page, text, timeout = 30000) {
+  const toast = page.locator(".notifications-toasts .notification-toast", { hasText: text }).first();
+  if (await toast.waitFor({ timeout }).then(() => true, () => false)) return { item: toast };
+  await page.evaluate(() => globalThis.webcodeWorkbench.commands.executeCommand("notifications.showList")).catch(() => {});
+  const item = page.locator(".notifications-center .notification-list-item", { hasText: text }).first();
+  if (await item.waitFor({ timeout: 5000 }).then(() => true, () => false)) return { item };
+  const all = await page.locator(".notifications-toasts .notification-toast, .notifications-center .notification-list-item").allTextContents().catch(() => []);
+  return { item: null, all };
+}
+
 const screen = (page) => page.evaluate(() => (document.querySelector(".terminal-wrapper .xterm-rows")?.textContent ?? "").replace(/\s+/g, " "));
 
 /** Types a command into the terminal and waits for `expect` on its screen. */
@@ -160,12 +174,12 @@ try {
   // A program of Linux: the notification, and Reopen with Linux.
   await page.locator(".terminal-wrapper .xterm").first().click();
   await run(page, "apk add git", /not found/);
-  const toast = page.locator(".notifications-toasts .notification-toast", { hasText: "apk is not found in this pod" }).first();
-  const shown = await toast.waitFor({ timeout: 30000 }).then(() => true, () => false);
-  check("a program of Linux: the notification", shown);
+  const apk = await notification(page, "apk is not found in this pod");
+  const shown = !!apk.item;
+  check("a program of Linux: the notification", shown, shown ? "" : JSON.stringify(apk.all));
   if (shown) {
     const navigated = page.waitForEvent("framenavigated", { timeout: 60000 });
-    await toast.locator(".monaco-button", { hasText: "Reopen with Linux" }).click();
+    await apk.item.locator(".monaco-button", { hasText: "Reopen with Linux" }).click();
     await navigated;
     await page.waitForSelector(".monaco-workbench", { timeout: 120000 });
     await waitFor(page, "the pod", () => !!globalThis.webcodePod, 60000);
@@ -195,7 +209,9 @@ try {
     await other.evaluate(async () => { (await globalThis.webcodePod).spawn("/workspace/fake-elf", []).exit.catch(() => {}); });
     native = await nativeToast.waitFor({ timeout: 2000 }).then(() => true, () => false);
   }
-  check("a native executable: the notification says it needs Linux, and why", native, native ? "" : JSON.stringify(await other.locator(".notifications-toasts .notification-toast").allTextContents()));
+  // (a toast that came and went meanwhile is in the notification center)
+  const nativeFound = native ? { item: nativeToast } : await notification(other, "fake-elf needs Linux", 1000);
+  check("a native executable: the notification says it needs Linux, and why", !!nativeFound.item, nativeFound.item ? "" : JSON.stringify(nativeFound.all));
   await other.evaluate(() => localStorage.removeItem("webcode.pod.linux"));
 } finally {
   await browser.close();
