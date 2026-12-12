@@ -52,7 +52,7 @@ The pod's id does not change with the mode: the workspace (`webpod-ws/<podId>`) 
 | Forwarded ports | the pod's listen events | the same: host processes' servers are all there is |
 | Extensions (`podExtensions.ts`) | the pod is Alpine Linux on x64: the gallery's `alpine-x64` builds | the same target (host processes report the guest's platform); an extension's native executable (clangd, rust-analyzer, gopls) cannot start: its language server fails as it would without the program, and the notification says why |
 | `webcode.pod.keepSystemChanges` | resume the boot snapshot each load or not | no meaning (no system): the setting is hidden in host-only mode |
-| Debugging Node (`docs/debugging.md`) | node `--inspect` runs in the guest | WebPod's host-mode inspector, when it has one; until then a debug session fails with WebPod's `UNSUPPORTED` reason |
+| Debugging Node (`docs/debugging.md`) | the debugged node is a host process with WebPod 0.6.0's inspector (WebPod 0.5: node `--inspect` in the guest) | the same; a JavaScript Debug Terminal's shell is the host shell |
 
 ## Embeds
 

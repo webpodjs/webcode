@@ -135,7 +135,8 @@ async function setUp(page) {
     await pod.fs.writeFile("/workspace/.vscode/settings.json", JSON.stringify({ "terminal.integrated.gpuAcceleration": "off", "workbench.startupEditor": "none" }));
     await pod.fs.writeFile("/workspace/probe.ini", "[smoke]\nkey = value\n");
     await pod.fs.writeFile("/workspace/search-me.txt", "a line\nthe needle-5c1d is here\nanother line\n");
-    await pod.fs.writeFile("/workspace/debug-me.js", "const answer = 41 + 1;\ndebugger;\nconsole.log('debugged-' + answer);\n");
+    // (where it runs: a host process has globalThis[Symbol.for("webpod.host")])
+    await pod.fs.writeFile("/workspace/debug-me.js", "const answer = 41 + 1;\ndebugger;\nconsole.log('debugged-' + answer + (globalThis[Symbol.for('webpod.host')] ? ' on the host' : ' in the guest'));\n");
     await pod.fs.writeFile("/workspace/.vscode/launch.json", JSON.stringify({ version: "0.2.0", configurations: [{ type: "node", request: "launch", name: "debug-me", program: "${workspaceFolder}/debug-me.js" }] }));
   }, { dir: PROBE_DIR, files: PROBE });
 }
@@ -188,8 +189,8 @@ async function checkSearch(page) {
   }, 60000);
 }
 
-// F5 on debug-me.js (launch.json's debug-me): js-debug in the Node extension host, the program in the guest, started
-// with js-debug's bootloader (docs/debugging.md).
+// F5 on debug-me.js (launch.json's debug-me): js-debug in the Node extension host, the program a host process too, on
+// WebPod's host inspector, started with js-debug's bootloader (docs/debugging.md).
 const DEBUG_HOLD_MS = 30000;
 
 async function checkDebug(page) {
@@ -206,6 +207,7 @@ async function checkDebug(page) {
   t = Date.now();
   await command("workbench.action.debug.continue");
   await waitFor(page, "the program's output after Continue", () => /debugged-42/.test(document.querySelector(".repl")?.textContent ?? ""), 60000);
+  if (!(await page.evaluate(() => /debugged-42 on the host/.test(document.querySelector(".repl")?.textContent ?? "")))) throw new Error("the program did not run on the host: " + (await page.evaluate(() => (document.querySelector(".repl")?.textContent ?? "").slice(-200))));
   return { pausedMs, continuedMs: Date.now() - t };
 }
 
@@ -221,7 +223,9 @@ async function checkDebugTerminal(page) {
   t = Date.now();
   await command("workbench.action.debug.continue");
   await waitFor(page, "the program's output in the terminal", () => [...document.querySelectorAll(".terminal-wrapper .xterm-rows")].some((e) => /debugged-42/.test(e.textContent ?? "")), 60000);
-  return { pausedMs, continuedMs: Date.now() - t };
+  // (where node ran: a terminal's shell in the guest hands it to the host with an image of WebPod 0.6.0 or later)
+  const where = await page.evaluate(() => /debugged-42 on the host/.test([...document.querySelectorAll(".terminal-wrapper .xterm-rows")].map((e) => e.textContent).join(" ")) ? "host" : "guest");
+  return { pausedMs, continuedMs: Date.now() - t, where };
 }
 
 // The narrow layout (contrib/webcode/browser/narrowLayout.ts) on an emulated phone, in a browser of its own: the editor

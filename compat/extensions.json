@@ -789,7 +789,7 @@
       "checkedVersion": "1.140.1",
       "status": "tested",
       "knownIssues": [
-        "The program being debugged runs in the guest (emulated): host mode has no inspector. It starts more slowly than on the desktop, its child processes too (debugged as there)",
+        "The program being debugged runs on WebPod's host inspector (WebPod 0.6.0): more slowly than without the debugger; no live edit, Restart Frame, profilers or worker_threads debugging (docs/debugging.md)",
         "No browser debugging (docs/debugging.md)"
       ],
       "apiProposals": [
