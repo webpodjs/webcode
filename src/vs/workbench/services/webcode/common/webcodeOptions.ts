@@ -19,7 +19,19 @@ export interface IWebPod {
 	 * resolves once host processes can run, and a process spawned before then is routed only then (its `runner` unset).
 	 */
 	readonly ready?: { readonly host: Promise<void> };
+	/**
+	 * Host processes' events (WebPod 0.6): `needsguest`, a pod without a guest asked for a program only Linux would run
+	 * (`pid`: the host process whose spawn it was, null for the page's own).
+	 */
+	readonly hostExec?: { on?(event: 'needsguest', listener: (event: IWebPodNeedsGuest) => void): () => void };
 	spawn(command: string, args?: string[], options?: IWebPodSpawnOptions): IWebPodProcess;
+}
+
+/** WebPod's `needsguest` event: `reason` is why it needs a guest (`not found on the host`, `native executable`, ...). */
+export interface IWebPodNeedsGuest {
+	readonly pid: number | null;
+	readonly argv: readonly string[];
+	readonly reason: string;
 }
 
 export type WebPodFileType = 'file' | 'dir' | 'symlink' | 'other';
@@ -175,6 +187,49 @@ export interface IWebCodeOptions {
 	readonly constrainedDevice?: boolean;
 	/** The page is WebCode's embed page (`/embed/`), in another site's frame: what its URL asks for (docs/embedding.md). */
 	readonly embed?: IWebCodeEmbed;
+	/** The pods kept where this page's pods run (WebPod's storage), for Manage Pods; not in an embed. */
+	readonly pods?: IWebCodePods;
+	/**
+	 * `false`: the pod boots no Linux (WebPod's host-only pod: `webcode.pod.linux`, `?linux=0`); everything in it runs as
+	 * host processes, and a program that needs Linux is not there (contrib/webcode/browser/webcodeNeedsLinux.ts).
+	 * Default `true`.
+	 */
+	readonly linux?: boolean;
+}
+
+/** A pod that has storage where this page's pods run (WebPod's `Pod.listStorage`). */
+export interface IWebCodePodInfo {
+	readonly id: string;
+	/** A tab has it now (this one, or another). */
+	readonly inUse: boolean;
+	/** About how many bytes its files hold. */
+	readonly bytes?: number;
+}
+
+/** The pods' storage, where this page's pods run: the execution origin's. */
+export interface IWebCodePods {
+	list(): Promise<readonly IWebCodePodInfo[]>;
+	/** Deletes what a pod keeps; fails with `EBUSY` while a tab has it. */
+	delete(id: string): Promise<void>;
+	/** Closes this tab's pod and deletes what it keeps, then loads the page again: the pod starts empty. */
+	deleteThis(): Promise<void>;
+	/** The page's URL for a pod (in a tab of its own). */
+	urlOf(id: string): string;
+	/** The tool packages the pods share where they run (WebPod 0.6's `Pod.listSharedStorage`); absent before. */
+	sharedTools?(): Promise<readonly IWebCodeSharedTool[]>;
+	/** Deletes shared tool packages, by integrity (`true`: all); those a pod uses stay (`inUse`). */
+	deleteSharedTools?(tools: readonly string[] | true): Promise<{ readonly removed: readonly string[]; readonly inUse: readonly string[] }>;
+}
+
+/** A tool package the pods share (WebPod's `SharedToolInfo`). */
+export interface IWebCodeSharedTool {
+	readonly name: string;
+	readonly version: string;
+	readonly integrity: string;
+	readonly bytes: number;
+	/** When a pod last used it (ms since the epoch). */
+	readonly lastUsed: number;
+	readonly inUse: boolean;
 }
 
 /**
@@ -189,6 +244,8 @@ export interface IWebCodePodStorage {
 	 * since the epoch: when the page first saw it, and when a boot last found it).
 	 */
 	readonly lost?: { readonly since: number; readonly seen: number; readonly executionHost?: string };
+	/** An ephemeral pod (an embed's `ephemeral`): it keeps nothing, as the page asked. */
+	readonly ephemeral?: boolean;
 }
 
 /** What an embed's URL asks of the workbench (`?file=`, `?sidebar=`, `?terminal=`). */
@@ -204,6 +261,8 @@ export interface IWebCodeEmbed {
 	readonly terminal?: boolean | string;
 	/** Called with each port the workbench forwards as a preview (the embed's SDK, `vm.onPreview`). */
 	readonly onPreview?: (preview: { readonly port: number; readonly url: string }) => void;
+	/** `?ephemeral`: the pod keeps nothing (each tab its own, gone with the page). */
+	readonly ephemeral?: boolean;
 }
 
 /**

@@ -10,27 +10,29 @@ import { ILabelService } from '../../../../platform/label/common/label.js';
 import { IStorageService, StorageScope } from '../../../../platform/storage/common/storage.js';
 import { IWorkspacesService, isRecentFolder } from '../../../../platform/workspaces/common/workspaces.js';
 import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
-import { IWorkbenchEnvironmentService } from '../../../services/environment/common/environmentService.js';
-import { parseWebPodAuthority } from '../../../services/webcode/common/webcodeOptions.js';
+import { IBrowserWorkbenchEnvironmentService } from '../../../services/environment/browser/environmentService.js';
+import { getWebCodeOptions, parseWebPodAuthority } from '../../../services/webcode/common/webcodeOptions.js';
 
 /**
  * Labels of the folders of pods: "workspace [pod default]". Every pod has a /workspace, so without the pod's name
  * the recently opened folders of different pods look alike. Registered for this window's pod and for each pod in
- * the recently opened list.
+ * the recently opened list. An embed's temporary pod (`ephemeral`) says so: "temporary pod demo".
  */
 class WebCodeLabelsContribution extends Disposable implements IWorkbenchContribution {
 
 	static readonly ID = 'workbench.contrib.webcodeLabels';
 
 	private readonly registered = new Set<string>();
+	private readonly temporary: string | undefined;
 
 	constructor(
 		@ILabelService private readonly labelService: ILabelService,
 		@IWorkspacesService workspacesService: IWorkspacesService,
-		@IWorkbenchEnvironmentService environmentService: IWorkbenchEnvironmentService,
+		@IBrowserWorkbenchEnvironmentService environmentService: IBrowserWorkbenchEnvironmentService,
 		@IStorageService storageService: IStorageService,
 	) {
 		super();
+		this.temporary = getWebCodeOptions(environmentService.options)?.embed?.ephemeral ? environmentService.remoteAuthority : undefined;
 		this.register(environmentService.remoteAuthority);
 		// The list as stored (the browser's workspaces service's), at once: the welcome page renders it before
 		// getRecentlyOpened would answer.
@@ -61,7 +63,7 @@ class WebCodeLabelsContribution extends Disposable implements IWorkbenchContribu
 				separator: '/',
 				tildify: true,
 				normalizeDriveLetter: false,
-				workspaceSuffix: localize('webcode.podSuffix', "pod {0}", podId),
+				workspaceSuffix: authority === this.temporary ? localize('webcode.podSuffixTemporary', "temporary pod {0}", podId) : localize('webcode.podSuffix', "pod {0}", podId),
 			},
 		}));
 	}
