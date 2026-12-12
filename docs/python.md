@@ -8,7 +8,7 @@ The `node-fast` image has no Python. WebCode registers WebPod's tool packages in
 
 | Commands | Package | What it is |
 |---|---|---|
-| `python`, `python3`, `pip` | `@webpodjs/tool-pyodide` 314.0.8-wp.3 (6.9 MB) | Pyodide's CPython 3.14, run as a node program. It has `python -m venv` and `pip`, which installs pure-Python wheels and Pyodide's builds of binary packages (numpy, pydantic-core, ...). Servers work: uvicorn, `flask run`, Django's `runserver`. No threads. |
+| `python`, `python3`, `pip` | `@webpodjs/tool-pyodide` 314.0.8-wp.4 (6.9 MB) | Pyodide's CPython 3.14, run as a node program. It has `python -m venv` and `pip`, which installs pure-Python wheels and Pyodide's builds of binary packages (numpy, pydantic-core, ...). Servers work: uvicorn, `flask run`, Django's `runserver`. No threads. |
 | `python3.15`, `cpython`, `pip3.15` | `@webpodjs/tool-cpython` 3.15.2-wp.6 (18.1 MB) | CPython 3.15's WASI build, with threads, subprocesses, sockets and `ssl`, and CPython's own pip as `pip3.15` (`python3.15 -m pip`): it installs pure-Python packages from PyPI into `~/.local/lib/python3.15/site-packages`, or a venv's (`python3.15 -m venv`). |
 | `ruff` | `@webpodjs/tool-ruff` 0.17.6-wp.1 (22 MB) | Ruff's WASI build: linter, formatter and language server (`ruff server`). |
 | `ty` | `@webpodjs/tool-ty` 1.3.0-wp.1 (31 MB) | ty's WASI build: type checker and language server (`ty server`). |
