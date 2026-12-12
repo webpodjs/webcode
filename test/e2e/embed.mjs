@@ -141,6 +141,9 @@ try {
     check("the same project, the same pod", (await podOf(frame)) === podId, frame.url());
     const tabs = frame.locator(".tabs-container .tab");
     await tabs.filter({ hasText: "a.js" }).first().waitFor({ timeout: 60000 }).catch(() => {});
+    // The theme of the frame's last load (the one above, the default dark one) comes first, from the storage, until
+    // the theme extension's are in and Light Modern is applied.
+    await frame.waitForFunction(() => document.querySelector(".monaco-workbench")?.classList.contains("vs"), null, { timeout: 30000 }).catch(() => {});
     const state = await frame.evaluate(() => ({
       tabs: [...document.querySelectorAll(".tabs-container .tab")].map((t) => t.getAttribute("aria-label")?.split(",")[0]),
       active: document.querySelector(".tabs-container .tab.active")?.getAttribute("aria-label")?.split(",")[0],
@@ -150,7 +153,22 @@ try {
       panel: !!document.querySelector(".part.panel")?.checkVisibility(),
     }));
     later("files open, the first one focused, a missing one left out", JSON.stringify(state.tabs) === JSON.stringify(["hello.txt", "a.js"]) && state.active === "hello.txt", JSON.stringify(state));
-    check("theme=light", state.light === true);
+    check("theme=light", state.light === true, state.light ? "" : await frame.evaluate(async () => {
+      // the workbench's classes, and the user's settings the frame keeps (VS Code for the Web's IndexedDB)
+      const classes = document.querySelector(".monaco-workbench")?.className ?? "no workbench";
+      const settings = [];
+      try {
+        const db = await new Promise((resolve, reject) => { const r = indexedDB.open("vscode-web-db"); r.onsuccess = () => resolve(r.result); r.onerror = reject; });
+        for (const store of db.objectStoreNames) {
+          const keys = await new Promise((resolve) => { const r = db.transaction(store).objectStore(store).getAllKeys(); r.onsuccess = () => resolve(r.result); });
+          for (const key of keys.filter((k) => /settings\.json$/.test(String(k)))) {
+            const value = await new Promise((resolve) => { const r = db.transaction(store).objectStore(store).get(key); r.onsuccess = () => resolve(r.result); });
+            settings.push(key + ": " + (value instanceof Uint8Array ? new TextDecoder().decode(value) : String(value)).slice(0, 300));
+          }
+        }
+      } catch (e) { settings.push(String(e)); }
+      return classes + " | " + (settings.join(" ; ") || "no settings.json");
+    }));
     check("sidebar=0: no side bar, no activity bar", !state.sidebar && !state.activitybar, JSON.stringify(state));
     check("terminal=0: no panel", !state.panel);
   }

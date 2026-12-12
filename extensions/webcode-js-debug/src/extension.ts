@@ -4,9 +4,9 @@
  *--------------------------------------------------------------------------------------------*/
 
 // JavaScript debugging in WebCode: the launch configurations that cannot work from a page (a browser's) stop with a
-// message. Node programs need nothing here: js-debug's bootloader runs them in the pod's guest, which reaches its socket
-// and its files (docs/debugging.md). A web extension: it runs in the web worker extension host, and does not start the
-// Node one.
+// message. Node programs need nothing here: js-debug's bootloader opens their inspector, WebPod's host inspector, and
+// they stay host processes, as js-debug's watchdog and the programs they start do (docs/debugging.md). A web extension:
+// it runs in the web worker extension host, and does not start the Node one.
 
 import * as vscode from 'vscode';
 

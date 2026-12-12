@@ -244,7 +244,7 @@ async function main(): Promise<void> {
 			"security.workspace.trust.startupPrompt": "never",
 			// Dark Modern, as VS Code on the desktop (VS Code for the Web defaults to a light theme): a default only, a theme
 			// the user chose stays theirs.
-			"workbench.colorTheme": "Dark Modern",
+			...(embed ? {} : { "workbench.colorTheme": "Dark Modern" }),
 			...phoneConfigurationDefaults(),
 			...extensions.configurationDefaults,
 			...embed?.configurationDefaults,
