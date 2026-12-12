@@ -90,7 +90,7 @@ export function embedOptions(params: URLSearchParams, embedder: string): EmbedOp
 		configurationDefaults: {
 			// Not the app: no start page.
 			"webcode.welcome.showOnStartup": false,
-			...(theme && theme.length <= 100 ? { "workbench.colorTheme": known?.id ?? theme } : {}),
+			"workbench.colorTheme": theme && theme.length <= 100 ? known?.id ?? theme : THEMES.dark.id,
 			...(sidebar ? {} : { "workbench.activityBar.location": "hidden" }),
 			...(params.get("readonly") === "1" ? { "files.readonlyInclude": { "**": true } } : {}),
 			...(install === "auto" || install === "never" || install === "prompt" ? { "webcode.openFromUrl.installDependencies": install } : {}),
