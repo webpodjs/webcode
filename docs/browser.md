@@ -62,7 +62,7 @@ When WebPod cannot confirm the pod's storage, it does not boot the pod (`Pod.boo
 
 ### The pods this browser keeps
 
-A tab opens one pod (`?pod=<id>`, `default` without it), whose files the browser keeps in the storage of the execution origin it runs in (below). **Manage Pods...** (the Command Palette, or the remote indicator's menu: `pod <id>` in the status bar) lists the pods kept there (WebPod's `Pod.listStorage`), with about how much each holds and whether a tab has it, and opens one in a new tab, makes a new one (a name, in a new tab), or deletes one's local data (`Pod.deleteStorage`; not while a tab has it). **Delete This Pod's Local Data...** deletes this tab's (`pod.dispose({ deleteStorage: true })`), then loads the page again with the pod empty. Both ask first: nothing brings the files back (`contrib/webcode/browser/webcodePods.ts`, the page's side in `web/src/pods.ts`; `test/e2e/pods.mjs`). An embed has neither: its pods are the embedding site's ([embedding.md](embedding.md)).
+A tab opens one pod (`?pod=<id>`, `default` without it), whose files the browser keeps in the storage of the execution origin it runs in (below). **Manage Pods...** (the Command Palette, or the remote indicator's menu: `pod <id>` in the status bar) lists the pods kept there (WebPod's `Pod.listStorage`), with about how much each holds and whether a tab has it, and opens one in a new tab, makes a new one (a name, in a new tab), or deletes one's local data (`Pod.deleteStorage`; not while a tab has it). **Delete This Pod's Local Data...** deletes this tab's (`pod.dispose({ deleteStorage: true })`), then loads the page again with the pod empty. Both ask first: nothing brings the files back (`contrib/webcode/browser/webcodePods.ts`, the page's side in `web/src/pods.ts`; `test/e2e/pods.mjs`). With WebPod 0.6 Manage Pods also lists **Shared Tool Packages**: the tool packages (git, ripgrep, Python, ...) the pods share, each kept once for every pod (`Pod.listSharedStorage`), with their sizes and whether a pod uses one now; it deletes one, or every one no pod uses (`Pod.deleteSharedStorage`), which a pod then downloads again the next time it runs a command of it. An embed has neither: its pods are the embedding site's ([embedding.md](embedding.md)).
 
 ### Where the pods are kept in Safari
 
@@ -77,17 +77,24 @@ the execution origin it runs in: the pods made in Chrome are not those of Safari
 WebCode chose `exec.webpod.top` stay in `webpodexec.top`. The webview and extension host frames and the previews are
 frames of other sites too: ITP can clear what is stored there (a preview's `localStorage`).
 
-## The start page
+## The start page and Get Started
 
-A load without a project in its address (`?folder=`, `?workspace=`, `?repo=`, `?template=`), without editors to restore and not a reload opens WebCode's start page (`src/vs/workbench/contrib/webcode/browser/webcodeWelcome.ts`) in place of VS Code's Welcome (`workbench.startupEditor` is `none` by default; Help > Welcome still opens VS Code's):
+A load without a project in its address (`?folder=`, `?workspace=`, `?repo=`, `?template=`), without editors to restore and not a reload opens WebCode's start page (`src/vs/workbench/contrib/webcode/browser/webcodeWelcome.ts`) in place of VS Code's Welcome (`workbench.startupEditor` is `none` by default; Help > Welcome still opens VS Code's). It is laid out as VS Code's Welcome:
 
-- **Open a repository**: an address as `?repo=` takes it ([open-from-url.md](open-from-url.md)); the page's own parser checks it (the command `webcode.parseRepository`), and the page loads again with it, in the same pod.
-- **Start from a template**: Vite's templates (`?template=vite-<name>[-ts]`).
-- **Recent projects**, with their pods; **Import** (Import Zip, Import Local Folder, Clone with Git, New Empty Folder);
-- what WebCode is, where the code runs, where the data is and how to clear it; when the page started the pod in WebCode's own site's execution origin (`globalThis.webcodeExecSameSite`), what that means for storage and cookies.
+- **Start**: **Open Repository...** asks for an address as `?repo=` takes it ([open-from-url.md](open-from-url.md)); the page's own parser checks it as it is typed (the command `webcode.parseRepository`), and the page loads again with it, in the same pod. **New Folder...** (in `/workspace`) and **Open Folder...**.
+- **Recent**: the recent projects, with their pods.
+- **Import**: Import Zip, Import Local Folder.
+- **New from Template**: Vite's templates (`?template=vite-<name>[-ts]`), each card with its framework's logo as the template has it (`media/templates/README.md`: create-vite's own files, their licenses).
+- The footer: **Show this page on startup** (`webcode.welcome.showOnStartup`), WebCode's and VS Code's versions, Get Started, the release notes, Report an issue.
 
-`webcode.welcome.showOnStartup` (its checkbox) turns it off; **WebCode: Start Page** (Help menu, Command Palette) opens it. It is plain DOM in an editor, opened once the window is restored: the first screen does not wait for it.
+**Get Started with WebCode** (`webcode.getStarted`, the Help menu, the Command Palette) is the rest, in steps laid out as VS Code's walkthroughs (the steps on the left, the chosen one on the right; on a narrow screen every step, one after the other): what WebCode is, where the code runs, Restricted Mode, where the data is and how to clear it (when the page started the pod in WebCode's own site's execution origin, `globalThis.webcodeExecSameSite`, what that means for storage and cookies), the known limitations, and the color theme and settings. It opens by itself once per browser profile, at the first start (the application storage's `webcode.getStarted.shown`), in place of the start page; a first start with a project in its address (a link to a repository) offers it in a notification instead. An embed has neither.
+
+Both are plain DOM in an editor, opened once the window is restored: the first screen does not wait for them.
+
+## The color theme
+
+The default color theme is **Dark Modern**, as on the desktop (VS Code for the Web's own default is light): `workbench.colorTheme` in the page's configuration defaults (`web/src/main.ts`), with the first colors, before the theme loads, a dark theme's (`initialColorTheme`). It is a default: a theme the user chose stays. An embed's `theme` takes another ([embedding.md](embedding.md)).
 
 ## Checks
 
-`test/e2e/app.mjs` checks, in Chromium, the web manifest, that the browser finds the page installable, the icons, the install command and the start page. `test/e2e/preview.mjs` starts a web server in the pod, forwards it from the Command Palette and checks the Ports view, Preview in Editor and Open in Browser (it needs the network: the previews are on WebPod's origins). `test/e2e/files.mjs` checks the Explorer's context menu of a folder, Download as Zip (the archive's entries) and Import Zip of the archive into another folder (its files, an executable's mode, unpacked by the pod's node), and Import Local Folder of a folder given to the browser's picker. What needs a person at the keyboard: that the shortcuts above reach the editor in full screen and in the app's window, Safari's Add to Dock and files dropped from the computer on the Explorer.
+`test/e2e/app.mjs` checks, in Chromium, the web manifest, that the browser finds the page installable, the icons, the install command, that Get Started opens on the first load only, and the start page's Open Repository. `test/e2e/preview.mjs` starts a web server in the pod, forwards it from the Command Palette and checks the Ports view, Preview in Editor and Open in Browser (it needs the network: the previews are on WebPod's origins). `test/e2e/files.mjs` checks the Explorer's context menu of a folder, Download as Zip (the archive's entries) and Import Zip of the archive into another folder (its files, an executable's mode, unpacked by the pod's node), and Import Local Folder of a folder given to the browser's picker. What needs a person at the keyboard: that the shortcuts above reach the editor in full screen and in the app's window, Safari's Add to Dock and files dropped from the computer on the Explorer.

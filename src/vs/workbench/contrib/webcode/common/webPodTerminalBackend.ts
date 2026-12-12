@@ -21,6 +21,12 @@ const DEFAULT_SHELL = { path: '/bin/sh', args: ['-l'] };
 const onDidRefuseProgramEmitter = new Emitter<{ readonly program: string; readonly reason: string }>();
 export const onDidRefuseProgram = onDidRefuseProgramEmitter.event;
 
+/** The pids of the terminals' processes (their shells) while they run: a program one of them asked for was typed. */
+const terminalPids = new Set<number>();
+export function isTerminalProcess(pid: number | null): boolean {
+	return pid !== null && terminalPids.has(pid);
+}
+
 /** Linux's signal numbers of the signals a terminal sends, for exit codes of 128 + n. */
 const SIGNAL_NUMBERS: Record<string, number | undefined> = { SIGHUP: 1, SIGINT: 2, SIGQUIT: 3, SIGKILL: 9, SIGUSR1: 10, SIGUSR2: 12, SIGTERM: 15, SIGCONT: 18, SIGSTOP: 19, SIGTSTP: 20, SIGWINCH: 28 };
 
@@ -224,6 +230,8 @@ export class WebPodPty extends Disposable implements ITerminalChildProcess {
 			return { message: `Starting ${this.executable} failed: ${reason}` };
 		}
 		this.pumpOutput(proc);
+		terminalPids.add(pid);
+		proc.exit.finally(() => terminalPids.delete(pid)).catch(() => { });
 		proc.exit.then(status => {
 			this.onExit(status.code ?? (status.signal ? 128 + (SIGNAL_NUMBERS[status.signal] ?? 0) : undefined));
 		}, () => this.onExit(undefined));

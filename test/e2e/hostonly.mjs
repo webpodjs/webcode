@@ -135,6 +135,19 @@ try {
 
   check("no engine or image downloaded without Linux", guestAssets.length === 0, guestAssets.slice(0, 3).join(" "));
 
+  // Manage Pods: the tool packages the pods share (ripgrep's, which the search ran), WebPod 0.6's.
+  await page.evaluate(() => { void globalThis.webcodeWorkbench.commands.executeCommand("webcode.pods.manage"); });
+  const sharedRow = page.locator(".quick-input-widget .monaco-list-row", { hasText: "Shared Tool Packages" }).first();
+  const sharedListed = await sharedRow.waitFor({ timeout: 30000 }).then(() => true, () => false);
+  let toolRows = [];
+  if (sharedListed) {
+    await sharedRow.click();
+    await page.locator(".quick-input-widget .monaco-list-row", { hasText: "ripgrep" }).first().waitFor({ timeout: 30000 }).catch(() => {});
+    toolRows = await page.locator(".quick-input-widget .monaco-list-row").allTextContents();
+  }
+  check("Manage Pods: the shared tool packages, ripgrep's in use", sharedListed && toolRows.some((t) => /ripgrep/.test(t) && /in use/.test(t)), JSON.stringify(toolRows.slice(0, 6)));
+  await page.keyboard.press("Escape");
+
   // The settings: webcode.pod.linux, and no webcode.pod.keepSystemChanges (no system to keep).
   await page.evaluate(() => { void globalThis.webcodeWorkbench.commands.executeCommand("workbench.action.openSettings", "webcode.pod"); });
   const titles = await waitFor(page, "the settings editor's rows", () => {
@@ -169,6 +182,20 @@ try {
   await other.reload({ waitUntil: "domcontentloaded" });
   await waitFor(other, "the pod", () => !!globalThis.webcodePod, 60000);
   check("the setting's copy off: a pod without a guest", (await guestState(other)) === "none");
+  // A native executable the page starts: WebPod's needsguest event, the notification with its reason.
+  await waitFor(other, "the workbench", () => !!globalThis.webcodeWorkbench, 60000);
+  await other.evaluate(async () => {
+    const pod = await globalThis.webcodePod;
+    await pod.exec("node", ["-e", "require('fs').writeFileSync('/workspace/fake-elf', Buffer.from([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]), { mode: 0o755 })"]);
+  });
+  // (again until the notification comes: the workbench listens once it is restored)
+  const nativeToast = other.locator(".notifications-toasts .notification-toast", { hasText: "fake-elf needs Linux" }).first();
+  let native = false;
+  for (let i = 0; i < 15 && !native; i++) {
+    await other.evaluate(async () => { (await globalThis.webcodePod).spawn("/workspace/fake-elf", []).exit.catch(() => {}); });
+    native = await nativeToast.waitFor({ timeout: 2000 }).then(() => true, () => false);
+  }
+  check("a native executable: the notification says it needs Linux, and why", native, native ? "" : JSON.stringify(await other.locator(".notifications-toasts .notification-toast").allTextContents()));
   await other.evaluate(() => localStorage.removeItem("webcode.pod.linux"));
 } finally {
   await browser.close();

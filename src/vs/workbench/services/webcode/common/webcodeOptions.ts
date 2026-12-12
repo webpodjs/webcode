@@ -19,7 +19,19 @@ export interface IWebPod {
 	 * resolves once host processes can run, and a process spawned before then is routed only then (its `runner` unset).
 	 */
 	readonly ready?: { readonly host: Promise<void> };
+	/**
+	 * Host processes' events (WebPod 0.6): `needsguest`, a pod without a guest asked for a program only Linux would run
+	 * (`pid`: the host process whose spawn it was, null for the page's own).
+	 */
+	readonly hostExec?: { on?(event: 'needsguest', listener: (event: IWebPodNeedsGuest) => void): () => void };
 	spawn(command: string, args?: string[], options?: IWebPodSpawnOptions): IWebPodProcess;
+}
+
+/** WebPod's `needsguest` event: `reason` is why it needs a guest (`not found on the host`, `native executable`, ...). */
+export interface IWebPodNeedsGuest {
+	readonly pid: number | null;
+	readonly argv: readonly string[];
+	readonly reason: string;
 }
 
 export type WebPodFileType = 'file' | 'dir' | 'symlink' | 'other';
@@ -203,6 +215,21 @@ export interface IWebCodePods {
 	deleteThis(): Promise<void>;
 	/** The page's URL for a pod (in a tab of its own). */
 	urlOf(id: string): string;
+	/** The tool packages the pods share where they run (WebPod 0.6's `Pod.listSharedStorage`); absent before. */
+	sharedTools?(): Promise<readonly IWebCodeSharedTool[]>;
+	/** Deletes shared tool packages, by integrity (`true`: all); those a pod uses stay (`inUse`). */
+	deleteSharedTools?(tools: readonly string[] | true): Promise<{ readonly removed: readonly string[]; readonly inUse: readonly string[] }>;
+}
+
+/** A tool package the pods share (WebPod's `SharedToolInfo`). */
+export interface IWebCodeSharedTool {
+	readonly name: string;
+	readonly version: string;
+	readonly integrity: string;
+	readonly bytes: number;
+	/** When a pod last used it (ms since the epoch). */
+	readonly lastUsed: number;
+	readonly inUse: boolean;
 }
 
 /**

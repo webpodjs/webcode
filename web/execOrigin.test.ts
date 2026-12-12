@@ -18,8 +18,8 @@ const CHROME = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like 
 const ANDROID = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
 const WEBKIT_LINUX = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15";
 
-const SAME_SITE = { url: "https://exec.webpod.top/webpod/v0.5.0/", where: "webkit" };
-const FRAME = "https://exec.webpod.top/webpod/v0.5.0/sdk/exec-frame.html";
+const SAME_SITE = { url: "https://exec.webpod.top/webpod/v0.6.0/", where: "webkit" };
+const FRAME = "https://exec.webpod.top/webpod/v0.6.0/sdk/exec-frame.html";
 const on = (userAgent: string, maxTouchPoints = 0) => ({ userAgent, maxTouchPoints });
 const choose = (config: { url: string; where: string }, platform: { userAgent: string; maxTouchPoints: number }, force?: string, host = "webpod.top") => chooseExecutionOrigin(config, platform, host, force);
 
@@ -45,7 +45,7 @@ test("the execution origin on WebCode's own site: in WebKit by default", () => {
   assert.deepEqual(choose(SAME_SITE, on(CHROME)), { sameSite: false, appleMobile: false, webkit: false });
   assert.equal(choose({ ...SAME_SITE, where: "" }, on(SAFARI)).frame, FRAME);
   // Without a slash at the end.
-  assert.equal(choose({ ...SAME_SITE, url: "https://exec.webpod.top/webpod/v0.5.0" }, on(IPHONE, 5)).frame, FRAME);
+  assert.equal(choose({ ...SAME_SITE, url: "https://exec.webpod.top/webpod/v0.6.0" }, on(IPHONE, 5)).frame, FRAME);
 });
 
 test("where the build says: iPhone and iPad, every browser, none; none without its URL", () => {

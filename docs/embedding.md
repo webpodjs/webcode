@@ -33,7 +33,7 @@ Otherwise the frame shows the project's name and **Open in WebCode**: WebCode in
 | `repo`, `ref`, `template`, `name`, `folder` | the project, as on the app's page ([open-from-url.md](open-from-url.md)): a repository cloned into the pod, a project made from a template, or a folder of the pod |
 | `file` | a file to open, relative to the project's folder; repeated for more (up to 20), the first one focused. They open once the project is there (a clone has finished); one that is not there is left out |
 | `view` | `editor` (the default); `both`: the project's server opens in the Simple Browser, beside the editor, as soon as its port is forwarded; `preview`: the same, without the side bar (unless `sidebar=1`) |
-| `theme` | `dark`, `light`, `hc` (high contrast), or a theme's id |
+| `theme` | `dark` (Dark Modern, the default), `light` (Light Modern), `hc` (high contrast), or a theme's id |
 | `sidebar` | `0`: no activity bar, no side bar |
 | `terminal` | `0`: no panel; `1`: a terminal of the project's folder, shown; anything else: a command, run in a terminal of the folder once the project is there and the user trusts it (instead of the offer to install the project's dependencies), as `npm install && npm run dev` |
 | `readonly` | `1`: the editor does not save (`files.readonlyInclude`) |
@@ -52,7 +52,7 @@ Otherwise the frame shows the project's name and **Open in WebCode**: WebCode in
 - **Workspace Trust**, as in the app ([workspace-trust.md](workspace-trust.md)): the project comes from the site, its folder opens in Restricted Mode until the user trusts it, and a `terminal` command or an install runs once they do.
 - **No sign-in.** An embed signs in to nothing: no GitHub sign-in (no device code flow, no URL callbacks), no Accounts menu; a private repository is not offered one.
 - **No extension gallery**: the built-in extensions and the server's.
-- **Its project only**: Open Folder and Open Recent open nothing else; no start page, no Install App.
+- **Its project only**: Open Folder and Open Recent open nothing else; no start page or Get Started, no Install App.
 - **Only `/embed/` is framed**: the app's other pages send `Content-Security-Policy: frame-ancestors 'none'` (`deploy/app/_headers`, `deploy/app/src/worker.js`).
 
 The page is `web/embed/index.html` with `web/src/embed.ts` (the isolation check, the placeholders, the SDK's channel: `embedChannel.ts`), which loads the app's `web/src/main.ts` with the embed's options (`web/src/embedOptions.ts`, `embedSession.ts`); the workbench's side is in `contrib/webcode/browser/webcodeOpenFromUrl.ts` (`options.webcode.embed`: the layout, the files, the terminal) and `webcodeEmbed.ts` (the SDK's problems, editors and previews).
