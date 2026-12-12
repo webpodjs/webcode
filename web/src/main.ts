@@ -242,11 +242,15 @@ async function main(): Promise<void> {
 			// No modal at startup: the folder opens in Restricted Mode, with its banner (a folder from a URL may not have
 			// its files yet; Install asks for trust).
 			"security.workspace.trust.startupPrompt": "never",
+			// Dark Modern, as VS Code on the desktop (VS Code for the Web defaults to a light theme): a default only, a theme
+			// the user chose stays theirs.
+			"workbench.colorTheme": "Dark Modern",
 			...phoneConfigurationDefaults(),
 			...extensions.configurationDefaults,
 			...embed?.configurationDefaults,
 		},
-		...(embed?.themeType ? { initialColorTheme: { themeType: embed.themeType } } : {}),
+		// The first colors, before the theme loads: the default theme's (an embed's ?theme= its own).
+		initialColorTheme: { themeType: embed?.themeType ?? "dark" },
 		// Read by the workbench's IWebCodeService (src/vs/workbench/services/webcode).
 		webcode: workbenchPod ? { pod: workbenchPod, podId, workspaceRoot: opened, readOnlyTrees: serverFiles ? [serverFiles] : [], remoteEnvironment: { appRoot: SERVER_APP_ROOT }, openFromUrl: project, env: terminalEnv(), previewPage: new URL("preview.html", document.baseURI).href, storage: workbenchPod.then((p) => test?.podStorage ?? podStorage(p, executionHost)), constrainedDevice: constrainedDevice(), linux: LINUX, embed: embed && { files: embed.files.map((f) => opened + "/" + f), sidebar: embed.sidebar, terminal: embed.terminal, onPreview: (p: { port: number; url: string }) => embedSession.onPreview(p), ephemeral: !!embed.ephemeral }, ...(embed ? {} : { pods: podsOf({ id: podId, pod: workbenchPod }) }) } : undefined,
 	};
