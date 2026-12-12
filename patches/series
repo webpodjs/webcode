@@ -24,3 +24,4 @@ webcode-version.diff
 ctrl-keys-under-ime.diff
 workspace-trust-own-folder.diff
 frames-service-worker-restore.diff
+theme-fallback-not-saved.diff

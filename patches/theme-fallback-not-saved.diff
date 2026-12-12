@@ -1,0 +1,34 @@
+A color theme whose extension goes away while it is the current theme (the theme registry's change with it
+removed) falls back to the default dark theme, and when it comes back the theme is restored: upstream writes both
+to the user's settings ('auto'). In WebCode a built-in theme's extension can go and come back as the workbench
+starts (its extension host moving), and the write left workbench.colorTheme pinned in the user's settings to the
+theme of that moment: an embed's later ?theme= (a configuration default) no longer applied. The fallback and the
+restore change the current theme only; the settings keep what they had, and restoreColorTheme takes the theme from
+them once it is back.
+
+diff --git a/src/vs/workbench/services/themes/browser/workbenchThemeService.ts b/src/vs/workbench/services/themes/browser/workbenchThemeService.ts
+index 5ad7b04ec8db079237d4e6cc45bb5f5797ff6722..98eb168f03d7ee76576042e7c9b60cad6125341d 100644
+--- a/src/vs/workbench/services/themes/browser/workbenchThemeService.ts
++++ b/src/vs/workbench/services/themes/browser/workbenchThemeService.ts
+@@ -393,7 +393,8 @@ export class WorkbenchThemeService extends Disposable implements IWorkbenchTheme
+ 			if (await this.restoreColorTheme()) { // checks if theme from settings exists and is set
+ 				// restore theme
+ 				if (this.currentColorTheme.settingsId === ThemeSettingDefaults.COLOR_THEME_DARK && !types.isUndefined(prevColorId) && await this.colorThemeRegistry.findThemeById(prevColorId)) {
+-					await this.setColorTheme(prevColorId, 'auto');
++					// (not written to the settings: the settings never lost it)
++					await this.setColorTheme(prevColorId, undefined);
+ 					prevColorId = undefined;
+ 				} else if (event.added.some(t => t.settingsId === this.currentColorTheme.settingsId)) {
+ 					await this.reloadCurrentColorTheme();
+@@ -402,7 +403,10 @@ export class WorkbenchThemeService extends Disposable implements IWorkbenchTheme
+ 				// current theme is no longer available
+ 				prevColorId = this.currentColorTheme.id;
+ 				const defaultTheme = this.colorThemeRegistry.findThemeBySettingsId(ThemeSettingDefaults.COLOR_THEME_DARK);
+-				await this.setColorTheme(defaultTheme, 'auto');
++				// Shown until it is back, not written to the settings: a theme whose extension goes and comes back (its
++				// extension host moving) would leave the user's settings pinned to the theme it had then, over the
++				// configured default.
++				await this.setColorTheme(defaultTheme, undefined);
+ 			}
+ 		}));
+ 
