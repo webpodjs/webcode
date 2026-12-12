@@ -12,8 +12,8 @@
     },
     {
       "name": "@webpodjs/tool-pyodide",
-      "version": "314.0.8-wp.3",
-      "integrity": "sha512-V3H8zbU5UqfVDdiywq07DCOhQLAqglycQxO4iZtFZhp28zgADgR0FzPsirue26aKQ+f59F/AZutI+pKQkpNrTw==",
+      "version": "314.0.8-wp.4",
+      "integrity": "sha512-3lwYS5j+DysdF0NpnIANgqYUllBLv3GYZHP3FZqhMYd8Ng39hkDdrXqgrAzdOAaIlACfFRljONWd7N1QBihtHA==",
       "commands": [
         "python",
         "python3",
