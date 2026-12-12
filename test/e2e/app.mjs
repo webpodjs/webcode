@@ -72,9 +72,12 @@ try {
   // keyboard and the clicks.
   const getStarted = await page.waitForSelector(".webcode-get-started .steps", { timeout: 30000 }).then(() => true, () => false);
   check("Get Started on the first load", getStarted);
+  // (its mark in the application storage, written at once: IndexedDB's transaction a moment later)
+  await page.waitForTimeout(2000);
   await page.goto(url.href, { waitUntil: "domcontentloaded" });
   const start = await page.waitForSelector(".webcode-welcome .start .action a", { timeout: 60000 }).then(() => true, () => false);
-  check("start page on the next load, not Get Started", start && !(await page.locator(".webcode-get-started").count()));
+  const tabs = await page.evaluate(() => [...document.querySelectorAll(".tabs-container .tab")].map((t) => t.textContent.trim()));
+  check("start page on the next load, not Get Started", start && !(await page.locator(".webcode-get-started").count()), JSON.stringify(tabs));
   if (start) {
     await page.locator(".webcode-welcome .start .action a").first().click();
     await page.waitForSelector(".quick-input-widget input", { timeout: 10000 });

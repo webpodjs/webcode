@@ -504,6 +504,8 @@ class WebCodeWelcomeStartup implements IWorkbenchContribution {
 		const quiet = fromAddress || lifecycleService.startupKind === StartupKind.ReloadedWindow || !!editorService.activeEditor;
 		if (!storageService.getBoolean(GET_STARTED_SHOWN, StorageScope.APPLICATION, false)) {
 			storageService.store(GET_STARTED_SHOWN, true, StorageScope.APPLICATION, StorageTarget.MACHINE);
+			// At once, not at the storage's next flush: a page left or loaded again right away would show it again.
+			void storageService.flush();
 			if (!quiet) {
 				editorService.openEditor(instantiationService.createInstance(WebCodeGetStartedInput), { pinned: false });
 			} else {
