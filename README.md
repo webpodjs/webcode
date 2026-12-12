@@ -6,7 +6,7 @@ The editor (the VS Code web workbench) runs in the browser page; the workspace i
 
 Use it at [webpod.top](https://webpod.top).
 
-> **Public preview (0.2.0).** WebCode works for everyday web projects (Node, TypeScript, Vite, git, extensions from Open VSX), but it is an early release: some things work differently from VS Code on the desktop, some do not work yet, and data in a pod should be backed up (pushed, or downloaded as a zip). See the [release notes](docs/release-notes/0.2.0.md) ([中文](docs/release-notes/0.2.0.zh-CN.md); [0.1.0](docs/release-notes/0.1.0.md)) and the known limitations below. Please [report issues](https://github.com/webpodjs/webcode/issues/new).
+> **Public preview (0.3.0).** WebCode works for everyday web projects (Node, TypeScript, Vite, git, extensions from Open VSX), but it is an early release: some things work differently from VS Code on the desktop, some do not work yet, and data in a pod should be backed up (pushed, or downloaded as a zip). See the [release notes](docs/release-notes/0.3.0.md) ([中文](docs/release-notes/0.3.0.zh-CN.md); [0.2.0](docs/release-notes/0.2.0.md), [0.1.0](docs/release-notes/0.1.0.md)) and the known limitations below. Please [report issues](https://github.com/webpodjs/webcode/issues/new).
 
 ## Known limitations
 
@@ -16,7 +16,9 @@ Use it at [webpod.top](https://webpod.top).
 - **Full-text search** is slow in large repositories (tens of thousands of files).
 - **Files created right before a crash**: a new file written in the last tenth of a second or so before the tab crashes or the browser is killed (or still open for less than 5 s then) is not there afterwards (whole or absent, never empty).
 - **Phones and tablets** have a layout of their own ([docs/phone.md](docs/phone.md)), not yet verified on real devices.
-- **Execution origin**: pods run on an execution origin on another site than WebCode's (`webpodexec.top`); the same-site execution origin is off by default ([deploy/README.md](deploy/README.md)).
+- **A pod without Linux** runs what WebPod's host runs: node, npm, npx, the shell and the tool packages. Native executables, `apk` and the guest's own programs need the pod reopened with Linux.
+- **Execution origin**: pods run in an execution origin on another site than WebCode's (`webpodexec.top`); in Safari and on iPhone and iPad, whose tracking prevention clears the data of such a site, in the one on WebCode's own site (`exec.webpod.top`; [deploy/README.md](deploy/README.md)). Pods made in one are not in the other.
+- **Safari and WebCode's frames**: Safari may clear the data of webpodjs.com, where WebCode's webviews and extension host run. Nothing of yours is kept there: they set themselves up again within seconds.
 
 ## How it is built
 
