@@ -142,6 +142,20 @@ suite('WebPod terminals', () => {
 		assert.deepStrictEqual(await without.getEnvironment(), { LANG: 'C.UTF-8' });
 	});
 
+	test('in a pod without Linux, the base environment is node\'s: no env program to start', async () => {
+		pod.onSpawn = s => {
+			if (s.command === 'node') {
+				s.write('PATH=/root/.webpod/bin:/usr/local/bin\0HOME=/root\0');
+				s.exit(0);
+			} else {
+				s.exit(127);
+			}
+		};
+		const hostOnly = store.add(new WebPodTerminalBackend('webpod+test', Promise.resolve(pod), options({ linux: false })));
+		assert.deepStrictEqual(await hostOnly.getEnvironment(), { PATH: '/root/.webpod/bin:/usr/local/bin', HOME: '/root', LANG: 'C.UTF-8' });
+		assert.deepStrictEqual(pod.spawns.map(s => s.command), ['node']);
+	});
+
 	test('profiles: the configured ones and the pod shell, one default', async () => {
 		assert.deepStrictEqual((await backend.getProfiles({ bash: { path: '/bin/bash' }, broken: null }, undefined)).map(p => [p.profileName, p.path, p.isDefault]), [
 			['bash', '/bin/bash', false],
