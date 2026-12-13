@@ -10,7 +10,7 @@
 // own. The SDK (sdk/) drives it over the parent's MessagePort (embedChannel.ts); with ?files, the project's files come
 // from it, before the embed starts.
 import { listenForSdk } from "./embedChannel";
-import { embedderOrigin, embedOptions, filesPodName, openInWebCodeUrl } from "./embedOptions";
+import { embedderOrigin, embedOptions, embedPodId, filesPodName, openInWebCodeUrl } from "./embedOptions";
 import { type EmbedHost, embedSession } from "./embedSession";
 import { parseRepo } from "./openFromUrl";
 import { checkFiles, projectName } from "./projectFiles";
@@ -25,6 +25,7 @@ if (options.themeType === "light") document.documentElement.classList.add("light
 
 let attach!: (host: EmbedHost) => void;
 embedSession.attach = (host) => attach(host);
+const host = new Promise<EmbedHost>((resolve) => (attach = resolve));
 const channel = listenForSdk(params.get("origins")?.split(",").filter(Boolean), {
 	// The project's files, once, before the embed starts (the SDK gives them again when this page loads again: then
 	// they are in the pod already).
@@ -33,7 +34,18 @@ const channel = listenForSdk(params.get("origins")?.split(",").filter(Boolean), 
 		embedSession.files = { name: projectName(project?.name ?? params.get("name")), files: checkFiles(project?.files) };
 		render();
 	},
-}, new Promise<EmbedHost>((resolve) => (attach = resolve)));
+	// vm.destroy(): the pod closed, and with deleteStorage what it keeps deleted (a temporary pod keeps nothing); before
+	// the embed started, what the project's pod kept from an earlier visit.
+	"pod.dispose": async (opts?: { deleteStorage?: unknown }) => {
+		const deleteStorage = opts?.deleteStorage === true;
+		if (started) {
+			await (await (await host).pod).dispose({ deleteStorage });
+		} else if (deleteStorage && !options.ephemeral) {
+			const { deletePodStorage } = await import("./pods");
+			await deletePodStorage(embedPodId(embedderOrigin(), podName()));
+		}
+	},
+}, host);
 embedSession.onPreview = (preview) => channel.send("preview", preview);
 
 if (!isolated) {
@@ -64,11 +76,16 @@ async function start(): Promise<void> {
 	document.querySelector(".webcode-embed")?.remove();
 	document.documentElement.classList.remove("webcode-embed-waiting", "light");
 	const url = new URL(location.href);
-	const files = embedSession.files;
-	url.searchParams.set("pod", files && params.get("pod") !== options.podName ? filesPodName(files.name, files.files) : options.podName);
+	url.searchParams.set("pod", podName());
 	url.searchParams.set("autostart", "1");
 	history.replaceState(history.state, "", url.href);
 	await import("./main");
+}
+
+/** The pod's name: a project of files has its own (unless ?pod= names one), from its name and files. */
+function podName(): string {
+	const files = embedSession.files;
+	return files && params.get("pod") !== options.podName ? filesPodName(files.name, files.files) : options.podName;
 }
 
 /**

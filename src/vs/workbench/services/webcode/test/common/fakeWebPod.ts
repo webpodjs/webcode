@@ -195,7 +195,7 @@ export class FakeWebPodFs implements IWebPodFs {
 		return node.target;
 	}
 
-	async watch(path: string, listener: (events: IWebPodFsEvent[]) => void, options?: { recursive?: boolean }): Promise<{ close(): Promise<void> }> {
+	async watch(path: string, listener: (events: IWebPodFsEvent[]) => void, options?: { recursive?: boolean; exclude?: readonly string[] }): Promise<{ close(): Promise<void> }> {
 		this.get(path);
 		const watcher = { path, recursive: !!options?.recursive, listener };
 		this.watchers.add(watcher);

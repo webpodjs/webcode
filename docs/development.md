@@ -90,8 +90,6 @@ node node_modules/mocha/bin/mocha.js test/unit/node/index.ts --delay --ui=tdd --
 
 Type-check with `node_modules/.bin/tsc -p src/tsconfig.json --noEmit` in `lib/vscode`.
 
-The pure parts of WebCode's extensions have tests that run on Node itself: `node --test extensions/webcode-js-debug/src/test/launch.test.mts`.
-
 ## Smoke test
 
 `test/e2e/smoke.mjs` tests a build (`dist/`) end to end in a browser. It serves the build with `vite preview` and loads the page twice: once with an empty profile (cold) and once more in the same profile (warm). Between the two loads it installs a probe extension into the pod; the extension has a Node entry only. The test then checks the following:

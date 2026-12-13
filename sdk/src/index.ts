@@ -33,6 +33,17 @@ export interface EmbedOptions {
 	readonly clickToStart?: boolean;
 	/** The pod's id: embeds with the same one share a pod. Default: the project's own. */
 	readonly pod?: string;
+	/**
+	 * A pod that keeps nothing: in memory, gone when the embed goes (each tab its own). `maxBytes`: the most its
+	 * workspace and its home folder may each hold (whole MiB). Needs WebCode 0.3.0 at `origin` (an older one keeps it).
+	 */
+	readonly ephemeral?: boolean | { readonly maxBytes?: number };
+	/**
+	 * `false`: a pod without Linux (WebPod's host-only pod): node, npm and the tools run in the browser, with no engine
+	 * or image to download; a native program needs Linux. Default `true`. Needs WebCode 0.3.0 at `origin` (an older
+	 * one boots Linux).
+	 */
+	readonly linux?: boolean;
 	/** WebCode's origin. Default `https://webpod.top`. */
 	readonly origin?: string;
 	/** The iframe's size (CSS: a number is pixels). Default 100% by 600px. */
@@ -111,8 +122,13 @@ export interface VM {
 	readonly editor: {
 		open(path: string, options?: { line?: number; column?: number }): Promise<void>;
 	};
-	/** Removes the iframe. */
-	destroy(): void;
+	/**
+	 * Removes the iframe. `deleteStorage`: first the embed closes its pod and deletes what the pod keeps in the site's
+	 * storage (its files, settings, tools; an ephemeral pod keeps nothing), also when it has not started (what an earlier
+	 * visit kept); the iframe goes whether that worked or not. Needs WebCode 0.3.0 at `origin` (an older one fails with
+	 * `ENOSYS`).
+	 */
+	destroy(options?: { deleteStorage?: boolean }): Promise<void>;
 }
 
 const DEFAULT_ORIGIN = "https://webpod.top";
@@ -147,6 +163,9 @@ export function embedUrl(options: EmbedOptions = {}): string {
 	set("install", options.install);
 	set("autostart", options.clickToStart === false ? "1" : undefined);
 	set("pod", options.pod);
+	const maxBytes = typeof options.ephemeral === "object" ? options.ephemeral.maxBytes : undefined;
+	set("ephemeral", !options.ephemeral ? undefined : maxBytes ? Math.ceil(maxBytes / 1048576) + "M" : "1");
+	set("linux", options.linux === false ? "0" : undefined);
 	return url.href;
 }
 
@@ -300,13 +319,22 @@ class Channel {
 			},
 			diagnostics: () => this.request("diagnostics"),
 			editor: { open: (path, options) => this.request("editor.open", path, options ?? {}) },
-			destroy: () => {
-				removeEventListener("message", this.onWindowMessage);
-				this.port?.close();
-				this.port = undefined;
-				this.iframe.remove();
+			destroy: async (options = {}) => {
+				try {
+					// The embed closes its pod and deletes what it keeps; without deleteStorage the iframe just goes.
+					if (options.deleteStorage && this.port) await this.request("pod.dispose", { deleteStorage: true });
+				} finally {
+					this.close();
+				}
 			},
 		};
+	}
+
+	private close(): void {
+		removeEventListener("message", this.onWindowMessage);
+		this.port?.close();
+		this.port = undefined;
+		this.iframe.remove();
 	}
 
 	private run(command: string, args: readonly string[], options: { cwd?: string; env?: Readonly<Record<string, string>> }): Run {

@@ -215,12 +215,25 @@ suite('WebPod ports', () => {
 		pod.emitListen('close', { port: 5173, address: '::', runner: 'host', pid: 32770 });
 		pod.emitListen('close', { port: 9999, address: '::', runner: 'host', pid: 1 });
 		assert.deepStrictEqual(reports, [
+			// (the ports that listen already, first: none)
+			[],
 			[{ host: '::', port: 5173, detail: 'node vite', pid: 32770 }],
 			[{ host: '::', port: 5173, detail: 'node vite', pid: 32770 }, { host: '0.0.0.0', port: 8000, detail: undefined, pid: undefined }],
 			[{ host: '0.0.0.0', port: 8000, detail: undefined, pid: undefined }],
 		]);
 		watch.dispose();
 		assert.strictEqual(pod.listeners.listen.size + pod.listeners.close.size, 0);
+	});
+
+	test('the ports the caller ignores (the workbench\'s own server\'s) are no candidates', () => {
+		const pod = new FakeWebPod();
+		const reports: CandidatePort[][] = [];
+		const watch = store.add(watchPodPorts(pod, c => reports.push(c), e => !!e.command?.includes('/opt/webcode-server/out/server-main.js'))!);
+		pod.emitListen('listen', { port: 8000, address: '127.0.0.1', runner: 'host', pid: 32768, command: 'node /opt/webcode-server/out/server-main.js --port 8000' });
+		pod.emitListen('listen', { port: 5173, address: '::', runner: 'host', pid: 32770, command: 'node vite' });
+		pod.emitListen('close', { port: 8000, address: '127.0.0.1', runner: 'host', pid: 32768, command: 'node /opt/webcode-server/out/server-main.js --port 8000' });
+		assert.deepStrictEqual(reports, [[], [{ host: '::', port: 5173, detail: 'node vite', pid: 32770 }]]);
+		watch.dispose();
 	});
 
 	test('a pod without listen events has no candidates', () => {

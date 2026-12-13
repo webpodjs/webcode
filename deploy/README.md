@@ -97,7 +97,7 @@ A release is deployed from its tag ([docs/contributing/release.md](../docs/contr
 |---|---|---|
 | App | `https://webpod.top` (Worker `webcode-app`, a Custom Domain) | `app/wrangler.toml` `[env.production]` |
 | Webview / extension host | `https://<frame>.webpodjs.com` (Worker `webcode-cdn`, the route `*.webpodjs.com/*` and a wildcard DNS record) | `cdn/wrangler.toml` `[env.production]`; the page's `VITE_WEBCODE_FRAMES` |
-| Execution | `https://webpodexec.top/webpod/v<version>/`, webpodjs/webpod-exec's (another site, for every webpod app); in Safari and on iPhone and iPad `https://exec.webpod.top/webpod/v<version>/` (webpod.top's site) | the page's `WEBCODE_EXEC_URL`, `WEBCODE_EXEC_SAME_SITE_URL` and `WEBCODE_EXEC_SAME_SITE`; `PROXY_ORIGINS` |
+| Execution | `https://webpodexec.top/` (its frame `webpod/v<version>/sdk/exec-frame.html`), webpodjs/webpod-exec's (another site, for every webpod app); in Safari and on iPhone and iPad `https://exec.webpod.top/webpod/v<version>/` (webpod.top's site) | the page's `WEBCODE_EXEC_URL`, `WEBCODE_EXEC_SAME_SITE_URL` and `WEBCODE_EXEC_SAME_SITE`; `PROXY_ORIGINS` |
 | Previews | `https://<id>.webpodsandbox.top`, the SDK's default | nothing |
 
 The cdn origin is another site than the app (webpodjs.com, WebPod's site), with names of one label under it, which
@@ -133,8 +133,9 @@ production's; no DNS record or certificate of its own. The top levels of the two
 that deploying one in WebCode's account touches neither production nor staging.
 
 It builds the page again with the deployment's addresses (`VITE_WEBCODE_FRAMES`, by default
-`https://{{uuid}}.webpodjs.com/{{quality}}/{{commit}}`; `WEBCODE_EXEC_URL`, by default webpodexec.top's files of
-`web/webpod.json`'s WebPod version; `WEBCODE_EXEC_SAME_SITE_URL`, by default exec.webpod.top's, and
+`https://{{uuid}}.webpodjs.com/{{quality}}/{{commit}}`; `WEBCODE_EXEC_URL`, by default `https://webpodexec.top/`, the
+site whose `webpod/v<version>/` has `web/webpod.json`'s WebPod version's files (the frame is
+`webpod/v<version>/sdk/exec-frame.html` there, as in the build's `dist/exec`); `WEBCODE_EXEC_SAME_SITE_URL`, by default exec.webpod.top's, and
 `WEBCODE_EXEC_SAME_SITE`, by default `webkit`), stages the sites (`build.sh`), runs their tests and deploys the cdn, then the
 app. A deploy replaces a site's files: a tab still open on the former commit loses its frames until it is reloaded.
 Afterwards `dist/web` is the deployment's page, not one for `vite preview`: `node scripts/build.mjs embedder` makes

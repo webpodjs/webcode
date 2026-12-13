@@ -58,6 +58,10 @@ class WebCodePodStorageContribution extends Disposable implements IWorkbenchCont
 	}
 
 	private show(storage: IWebCodePodStorage, workspace: URI): void {
+		// Asked for (an embed's temporary pod): nothing to tell.
+		if (storage.ephemeral) {
+			return;
+		}
 		if (storage.lost) {
 			this.showDeleted(storage.lost);
 		}

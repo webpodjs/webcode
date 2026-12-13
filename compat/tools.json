@@ -12,8 +12,8 @@
     },
     {
       "name": "@webpodjs/tool-pyodide",
-      "version": "314.0.8-wp.2",
-      "integrity": "sha512-/gjbk7aWUSEfQMGOwBqB94oS8AR9ebr/ynpFEcDYGof3fAfTHwccAuQVz6MHm7C//93V6syswpT+hhNwOA06yg==",
+      "version": "314.0.8-wp.4",
+      "integrity": "sha512-3lwYS5j+DysdF0NpnIANgqYUllBLv3GYZHP3FZqhMYd8Ng39hkDdrXqgrAzdOAaIlACfFRljONWd7N1QBihtHA==",
       "commands": [
         "python",
         "python3",
@@ -26,13 +26,14 @@
     },
     {
       "name": "@webpodjs/tool-cpython",
-      "version": "3.15.2-wp.4",
-      "integrity": "sha512-fABeLCex8cjm6c6wZ4Nd7UBgbMsUD9Las6N/8209R1WcUXPYJCIE6LyYWBptJopSQcHUo6aspSsHJiexK4NlwQ==",
+      "version": "3.15.2-wp.6",
+      "integrity": "sha512-lpButEGTY2pGZbq2O2l4kBcyl54nX3S1dhWVeTbzRnCRj4vnce9Afbps705g+m7y09qwD6+MugQ4nXkv5aNaIQ==",
       "commands": [
         "python3.15",
-        "cpython"
+        "cpython",
+        "pip3.15"
       ],
-      "for": "the Python extension's interpreter: CPython 3.15's WASI build on the host, with threads, subprocesses and sockets (docs/python.md)"
+      "for": "the Python extension's interpreter: CPython 3.15's WASI build on the host, with threads, subprocesses, sockets and its own pip (pip3.15) (docs/python.md)"
     },
     {
       "name": "@webpodjs/tool-ruff",

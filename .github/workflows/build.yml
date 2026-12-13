@@ -100,8 +100,13 @@ jobs:
       - name: Page tests
         run: npm test --prefix web
 
-      - name: SDK tests
-        run: npm test --prefix sdk
+      # The SDK's tests, and its npm package as the Publish SDK workflow packs it (publish-sdk.yml).
+      - name: SDK tests and package
+        working-directory: sdk
+        run: |
+          npm ci
+          npm test
+          npm pack --dry-run
 
       - name: Server package and page
         run: |
@@ -151,6 +156,16 @@ jobs:
         continue-on-error: true
         timeout-minutes: 8
         run: node preview.mjs
+
+      - name: Pods test (Manage Pods, Delete This Pod's Local Data)
+        working-directory: test/e2e
+        timeout-minutes: 8
+        run: node pods.mjs
+
+      - name: Host-only test (a pod without Linux; skipped before WebPod 0.6.0)
+        working-directory: test/e2e
+        timeout-minutes: 8
+        run: node hostonly.mjs
 
       - name: Files test (Download as Zip, Import Zip)
         working-directory: test/e2e

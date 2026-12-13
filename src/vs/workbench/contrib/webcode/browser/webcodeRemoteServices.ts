@@ -9,7 +9,6 @@ import { Disposable } from '../../../../base/common/lifecycle.js';
 import { Schemas } from '../../../../base/common/network.js';
 import { URI } from '../../../../base/common/uri.js';
 import { generateUuid } from '../../../../base/common/uuid.js';
-import { Extensions as ConfigurationExtensions, IConfigurationRegistry } from '../../../../platform/configuration/common/configurationRegistry.js';
 import { localize } from '../../../../nls.js';
 import { CommandsRegistry } from '../../../../platform/commands/common/commands.js';
 import { IContextKeyService } from '../../../../platform/contextkey/common/contextkey.js';
@@ -73,23 +72,19 @@ class WebCodeRemoteServicesContribution extends Disposable implements IWorkbench
 		Registry.as<ITerminalBackendRegistry>(TerminalExtensions.Backend).registerTerminalBackend(terminals);
 		terminalInstanceService.didRegisterBackend(terminals);
 
-		// Forwarded ports: previews of the pod, unless the page brings its own tunnel provider. Servers are
-		// found in terminal output; with the pod's listen events (WebPod 0.3.4), those also tell which ports
-		// listen ('hybrid': a forwarded port goes once its server stops). The guest's ports come in these
-		// events only with agents that watch them: once all images do, 'process' can find servers that
-		// print no URL.
-		const configurations = Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration);
-		const outputSource = [{ overrides: { 'remote.autoForwardPortsSource': 'output' } }];
-		configurations.registerDefaultConfigurations(outputSource);
+		// Forwarded ports: previews of the pod, unless the page brings its own tunnel provider. The ports that listen
+		// are the pod's listen events (WebPod 0.3.4), the candidates of VS Code's default 'process' source, which also
+		// finds servers that print no URL; WebPod 0.6's /proc/<pid>/fd lets the extension host's port scan tell a host
+		// process's port by its process (before it, WebCode set 'output' or 'hybrid'). Not the workbench's own server's
+		// port, which 'process' would forward.
+		const server = options.remoteEnvironment?.appRoot ? options.remoteEnvironment.appRoot + '/out/server-main.js' : undefined;
 		options.pod.then(pod => {
 			if (this._store.isDisposed) {
 				return;
 			}
-			const candidates = watchPodPorts(pod, ports => remoteExplorerService.onFoundNewCandidates(ports));
+			const candidates = watchPodPorts(pod, ports => remoteExplorerService.onFoundNewCandidates(ports), e => !!server && !!e.command?.includes(server));
 			if (candidates) {
 				this._register(candidates);
-				configurations.deregisterDefaultConfigurations(outputSource);
-				configurations.registerDefaultConfigurations([{ overrides: { 'remote.autoForwardPortsSource': 'hybrid' } }]);
 			}
 		}, () => { });
 		if (!environmentService.options?.tunnelProvider) {

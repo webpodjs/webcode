@@ -11,6 +11,8 @@ import './webcodeImportExport.js';
 import './webcodeWelcome.js';
 import './webcodePodSettings.js';
 import './webcodePodStorage.js';
+import './webcodePods.js';
+import './webcodeNeedsLinux.js';
 import './narrowLayout.js';
 import '../../../services/webcode/browser/webcodeRemoteExtensionsScanner.js';
 import '../../../services/webcode/browser/podExtensionManagementService.js';
