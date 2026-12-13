@@ -119,7 +119,7 @@ export class WebPodTerminalBackend extends Disposable implements ITerminalBacken
 	async getShellEnvironment(): Promise<IProcessEnvironment | undefined> { return this.getEnvironment(); }
 
 	private imageEnvironment(): Promise<Record<string, string>> {
-		this.imageEnv ??= this.pod.then(readEnvironment).catch(() => ({}));
+		this.imageEnv ??= this.pod.then(pod => readEnvironment(pod, this.options.linux !== false)).catch(() => ({}));
 		return this.imageEnv;
 	}
 	async setTerminalLayoutInfo(_layoutInfo?: ITerminalsLayoutInfoById): Promise<void> { }
@@ -137,9 +137,15 @@ export class WebPodTerminalBackend extends Disposable implements ITerminalBacken
 	restartPtyHost(): void { }
 }
 
-/** The environment a process of the pod starts with (`env -0`). */
-async function readEnvironment(pod: IWebPod): Promise<Record<string, string>> {
-	const proc = pod.spawn('env', ['-0']);
+/**
+ * The environment a process of the pod starts with: `env -0`'s, the guest's program. A pod without Linux has no such
+ * program to start (WebPod refuses it, and tells the page the pod needs Linux for it: the workbench's notification), and
+ * its shell's env is a builtin: node's, a host process.
+ */
+async function readEnvironment(pod: IWebPod, linux: boolean): Promise<Record<string, string>> {
+	const proc = linux
+		? pod.spawn('env', ['-0'])
+		: pod.spawn('node', ['-e', 'process.stdout.write(Object.entries(process.env).map(([k, v]) => k + "=" + v + "\\0").join(""))']);
 	const decoder = new TextDecoder();
 	const reader = proc.stdout.getReader();
 	let text = '';
