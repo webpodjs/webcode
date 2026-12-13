@@ -171,6 +171,14 @@ try {
   check("the settings: Linux, not Keep System Changes", titles.some((t) => /Linux/.test(t)) && !titles.some((t) => /Keep System Changes/.test(t)), JSON.stringify(titles));
   await page.evaluate(() => { void globalThis.webcodeWorkbench.commands.executeCommand("workbench.action.closeActiveEditor"); });
 
+  // Nothing so far needed Linux: no notification of it (the terminal's environment once came from `env`, which a pod
+  // without Linux has not got: its notification, which shows once a page, took the place of the one below).
+  await page.evaluate(() => globalThis.webcodeWorkbench.commands.executeCommand("notifications.showList")).catch(() => {});
+  await sleep(500);
+  const early = await page.locator(".notifications-toasts .notification-toast, .notifications-center .notification-list-item").allTextContents().catch(() => []);
+  await page.evaluate(() => globalThis.webcodeWorkbench.commands.executeCommand("notifications.hideList")).catch(() => {});
+  check("no notification that the pod needs Linux before a program of Linux", !early.some((t) => /needs Linux|not found in this pod/.test(t)), JSON.stringify(early));
+
   // A program of Linux: the notification, and Reopen with Linux.
   await page.locator(".terminal-wrapper .xterm").first().click();
   await run(page, "apk add git", /not found/);
