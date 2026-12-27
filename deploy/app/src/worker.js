@@ -1,9 +1,11 @@
 // The WebCode app origin's Worker (README.md). The workbench and the embed page are static assets, answered before
 // this Worker runs with the headers of _headers; the Worker answers the rest: the Open VSX proxy under /_gallery,
 // the pods' CORS proxy under /_proxy (git's smart HTTP, GitHub release downloads, Alpine's packages), GitHub's device
-// code flow under /_auth/github, the pages at / and /embed/ (on WebCode's former host, / goes to its own: MOVED_HOSTS),
+// code flow under /_auth/github, the pages at / and /embed/ (on WebCode's former host, / goes to its own: MOVED_HOSTS,
+// and /_migrate.html hands its origin's data to WebCode's: migrate.js),
 // the files staged as their precompressed copies (precompressed.js), 404 and 405 otherwise. Every response keeps the page cross-origin isolated.
 import { handleGitHubAuth } from "./auth.js";
+import { handleMigrate } from "./migrate.js";
 import { handleGallery } from "./gallery.js";
 import { handlePrecompressed } from "./precompressed.js";
 import { handleCorsProxy, listOf } from "./proxy/cors-proxy.js";
@@ -39,6 +41,8 @@ export default {
     if (proxy) return proxy;
     const auth = await handleGitHubAuth(req, { clientId: env.GITHUB_CLIENT_ID || undefined });
     if (auth) return auth;
+    const migrate = await handleMigrate(req, { app: env?.APP_ORIGIN, moved: listOf(env?.MOVED_HOSTS) });
+    if (migrate) return migrate;
     if (req.method !== "GET" && req.method !== "HEAD") {
       return new Response("method not allowed\n", { status: 405, headers: { Allow: "GET, HEAD", ...ISOLATION } });
     }

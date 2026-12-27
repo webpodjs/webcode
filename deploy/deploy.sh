@@ -48,6 +48,8 @@ if [ "$env" = staging ]; then
   export WEBCODE_CDN_PATH="${WEBCODE_CDN_PATH-stg}"
 fi
 export VITE_WEBCODE_FRAMES="${WEBCODE_FRAMES:-$frames}"
+# Production's page takes over what WebCode's former origin keeps, on a first visit (web/src/appDataMigration.ts).
+if [ "$env" = production ]; then export VITE_WEBCODE_MIGRATE_FROM="${WEBCODE_MIGRATE_FROM-https://webpod.top}"; fi
 export WEBCODE_EXEC_URL="${WEBCODE_EXEC_URL:-https://webpodexec.top/}"
 export WEBCODE_EXEC_SAME_SITE_URL="${WEBCODE_EXEC_SAME_SITE_URL-https://exec.webpod.top/webpod/v$version/}"
 export WEBCODE_EXEC_SAME_SITE="${WEBCODE_EXEC_SAME_SITE:-webkit}"

@@ -115,10 +115,16 @@ next site (WebPod's showcase) takes it, with `MOVED_HOSTS` and `APP_ORIGIN` (`ap
 answers 302 to code.webpod.top's, with its query (a link `https://webpod.top/?repo=...` opens the same project; 302, as
 the address is for the showcase later); the rest is served as before, above all the embed page (`/embed/`,
 `/embed/sdk.js`): SDK 0.2.0 and earlier default to `https://webpod.top` and check the embed's messages against that
-origin. What is in the site's storage stays at webpod.top: the app's (the secrets and the GitHub sign-in in IndexedDB,
-the settings' copies in localStorage, the server's chunks in the Cache API) is the origin's, and code.webpod.top starts
-without it; the pods are the execution origin's, partitioned by the top-level site, which is webpod.top for both, so
-they are there. A showcase on webpod.top keeps `/embed/*` (and what the embed page loads: `/assets/*`, the server's
+origin. What webpod.top's origin keeps comes over on the first visit to code.webpod.top
+(`web/src/appDataMigration.ts`, production's build: `VITE_WEBCODE_MIGRATE_FROM=https://webpod.top`, `deploy.sh`): the page
+frames webpod.top's `/_migrate.html` (`app/src/migrate.js`, on `MOVED_HOSTS` only, framed by `APP_ORIGIN` only, its messages to
+that origin only), the same site, which reads its IndexedDB databases (the workbench's state and settings; the secrets
+and the GitHub sign-in, decrypted there) and localStorage and hands them over; code.webpod.top keeps what it already
+has, seals the secrets with its own key, and webpod.top marks the move (`webcode.migratedTo`) and deletes nothing.
+WebKit keys a frame's IndexedDB by the top-level origin: in Safari and on iPhone and iPad only localStorage comes over,
+and the page says once that the user signs in to GitHub and enters secrets again (as on a failure). The server's
+chunks in the Cache API are downloaded again. The pods are the execution origin's, partitioned by the top-level site,
+which is webpod.top for both, so they are there. A showcase on webpod.top keeps `/embed/*` (and what the embed page loads: `/assets/*`, the server's
 files) on `webcode-app` with routes, or the SDKs published before 0.3.0 stop working.
 
 From a build of the repository (`node scripts/build.mjs`, with `dist/` and `lib/vscode-web`), or CI's `webcode-dist`
