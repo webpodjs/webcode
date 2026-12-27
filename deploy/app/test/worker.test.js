@@ -195,6 +195,21 @@ test("worker: / is the page, index.html, with the page's headers", async () => {
   assert.equal((await worker.fetch(req("/other"), { ASSETS })).status, 404);
 });
 
+test("worker: the page on WebCode's former host (MOVED_HOSTS) goes to APP_ORIGIN with its query; the embed page stays", async () => {
+  const ASSETS = { fetch: async () => new Response("<!doctype html>", { headers: { "Content-Type": "text/html" } }) };
+  const env = { ASSETS, MOVED_HOSTS: "webpod.top", APP_ORIGIN: "https://code.webpod.top" };
+  const old = (path) => worker.fetch(new Request("https://webpod.top" + path), env);
+  const r = await old("/?repo=github.com/a/b&file=x.ts");
+  assert.equal(r.status, 302);
+  assert.equal(r.headers.get("Location"), "https://code.webpod.top/?repo=github.com/a/b&file=x.ts");
+  assert.equal(r.headers.get("Cache-Control"), "no-store");
+  assert.equal((await old("/")).headers.get("Location"), "https://code.webpod.top/");
+  assert.equal((await old("/embed/?repo=github.com/a/b")).status, 200);
+  // the new host, and a host not listed: the page
+  assert.equal((await worker.fetch(new Request("https://code.webpod.top/?repo=github.com/a/b"), env)).status, 200);
+  assert.equal((await worker.fetch(new Request("https://webpod.top/"), { ASSETS, MOVED_HOSTS: "webpod.top" })).status, 200);
+});
+
 test("worker: /embed/ is the embed page, which other sites may frame; /embed goes there", async () => {
   const asked = [];
   const ASSETS = { fetch: async (r) => (asked.push(new URL(r.url).pathname), new Response("<!doctype html>", { headers: { "Content-Type": "text/html" } })) };

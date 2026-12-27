@@ -21,7 +21,7 @@ const WEBKIT_LINUX = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTM
 const SAME_SITE = { url: "https://exec.webpod.top/webpod/v0.7.0/", where: "webkit" };
 const FRAME = "https://exec.webpod.top/webpod/v0.7.0/sdk/exec-frame.html";
 const on = (userAgent: string, maxTouchPoints = 0) => ({ userAgent, maxTouchPoints });
-const choose = (config: { url: string; where: string }, platform: { userAgent: string; maxTouchPoints: number }, force?: string, host = "webpod.top") => chooseExecutionOrigin(config, platform, host, force);
+const choose = (config: { url: string; where: string }, platform: { userAgent: string; maxTouchPoints: number }, force?: string, host = "code.webpod.top") => chooseExecutionOrigin(config, platform, host, force);
 
 test("iOS and iPadOS: iPhone, iPad, iPod, or a Mac with a touch screen", () => {
   assert.equal(isAppleMobile(IPHONE, 5), true);

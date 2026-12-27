@@ -8,7 +8,7 @@
 # sites (build.sh), runs their tests and deploys them with wrangler, the cdn first (the page points at its files).
 #
 # Usage: deploy/deploy.sh [--env <environment>] [cdn] [app]   (default: both, wrangler.toml's top level)
-#   --env production   webpod.top and *.webpodjs.com
+#   --env production   code.webpod.top (and webpod.top, its former host) and *.webpodjs.com
 #   --env staging      staging.webpod.top (and workers.dev) and its own frames, *.webpodjs.com/stg/
 # Environment: WEBCODE_FRAMES (default https://{{uuid}}.webpodjs.com/{{quality}}/{{commit}}; staging's
 # https://{{uuid}}.webpodjs.com/stg/{{quality}}/{{commit}}, with WEBCODE_CDN_PATH=stg for build.sh), WEBCODE_EXEC_URL

@@ -44,7 +44,7 @@ export interface EmbedOptions {
 	 * one boots Linux).
 	 */
 	readonly linux?: boolean;
-	/** WebCode's origin. Default `https://webpod.top`. */
+	/** WebCode's origin. Default `https://code.webpod.top`. */
 	readonly origin?: string;
 	/** The iframe's size (CSS: a number is pixels). Default 100% by 600px. */
 	readonly width?: string | number;
@@ -131,7 +131,7 @@ export interface VM {
 	destroy(options?: { deleteStorage?: boolean }): Promise<void>;
 }
 
-const DEFAULT_ORIGIN = "https://webpod.top";
+const DEFAULT_ORIGIN = "https://code.webpod.top";
 const PROTOCOL = 1;
 /** How long the embed page has to say it is there. */
 const READY_TIMEOUT = 30000;

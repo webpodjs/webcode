@@ -229,7 +229,7 @@ jobs:
       - name: Pack
         run: tar -C dist -czf webcode-dist.tar.gz web exec server server-pack manifest.json
 
-      # Asked for by hand (Run workflow, deploy: production or staging): webpod.top and *.webpodjs.com, or staging
+      # Asked for by hand (Run workflow, deploy: production or staging): code.webpod.top and *.webpodjs.com, or staging
       # (deploy/README.md, "Deploy"). It builds the page again with the deployment's addresses, after the pack above.
       - name: Deploy
         if: github.event_name == 'workflow_dispatch' && inputs.deploy != 'none'

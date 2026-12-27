@@ -9,7 +9,7 @@ import { embedUrl } from "../src/index.ts";
 const query = (options: Parameters<typeof embedUrl>[0]) => Object.fromEntries([...new URL(embedUrl(options)).searchParams].map(([k], _, all) => [k, all.filter(([x]) => x === k).map(([, v]) => v).join("|")]));
 
 test("the embed page of WebCode's origin, or another", () => {
-  assert.equal(embedUrl(), "https://webpod.top/embed/");
+  assert.equal(embedUrl(), "https://code.webpod.top/embed/");
   assert.equal(embedUrl({ origin: "http://127.0.0.1:8080/whatever" }), "http://127.0.0.1:8080/embed/");
 });
 
