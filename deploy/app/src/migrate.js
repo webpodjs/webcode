@@ -49,32 +49,36 @@ async function dump(db) {
   }
   return { name: db.name, version: db.version, stores };
 }
+// Each database in a message of its own, as it is read: one that cannot be sent (a value structured clone refuses
+// across origins) or read is left out (skipped), not the others.
 async function collect(withDatabases) {
-  const databases = [];
+  const skipped = [];
   let secretList = [];
   if (withDatabases && !indexedDB.databases) throw new Error("indexedDB.databases() is not supported");
   for (const { name } of withDatabases ? await indexedDB.databases() : []) {
     if (!name || SKIP.has(name)) continue;
-    const db = await openExisting(name);
-    if (!db) continue;
     try {
-      if (name === "webcode-secrets") secretList = await secrets(db);
-      else databases.push(await dump(db));
-    } finally { db.close(); }
+      const db = await openExisting(name);
+      if (!db) continue;
+      try {
+        if (name === "webcode-secrets") secretList = await secrets(db);
+        else parent.postMessage({ type: "webcode-migrate:database", database: await dump(db) }, APP);
+      } finally { db.close(); }
+    } catch { skipped.push(name); }
   }
   const local = [];
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i);
     if (k !== null && k !== MARK && !k.startsWith("vscode-web.url-callbacks[")) local.push([k, localStorage.getItem(k)]);
   }
-  return { databases, secrets: secretList, localStorage: local };
+  return { data: { secrets: secretList, localStorage: local }, skipped };
 }
 addEventListener("message", async (e) => {
   if (e.origin !== APP || e.source !== parent || !e.data || typeof e.data.type !== "string") return;
   if (e.data.type === "webcode-migrate:get") {
     if (localStorage.getItem(MARK)) return parent.postMessage({ type: "webcode-migrate:data", migrated: true }, APP);
     let message;
-    try { message = { type: "webcode-migrate:data", data: await collect(e.data.databases !== false) }; } catch (err) { message = { type: "webcode-migrate:data", error: String((err && err.name) || "Error") + ": " + String((err && err.message) || err) }; }
+    try { message = { type: "webcode-migrate:data", ...(await collect(e.data.databases !== false)) }; } catch (err) { message = { type: "webcode-migrate:data", error: String((err && err.name) || "Error") + ": " + String((err && err.message) || err) }; }
     parent.postMessage(message, APP);
   } else if (e.data.type === "webcode-migrate:done") {
     localStorage.setItem(MARK, JSON.stringify({ to: APP, at: new Date().toISOString() }));
