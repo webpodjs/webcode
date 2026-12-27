@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<!-- WebCode's attach page (src/attach.ts, docs/embedding.md "A pod of the page's"): WebCode on the pod of the page that
+     opened it, which shares it (WebPod's pod.share()). Not cross-origin isolated (its opener must reach it; it boots no
+     pod), not framed. -->
+<html>
+	<head>
+		<meta charset="utf-8" />
+		<!-- The app's root: the page's relative URLs (the workbench, the server, the icons) are the app's. -->
+		<base href="../" />
+		<title>WebCode</title>
+		<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, interactive-widget=resizes-content" />
+		<meta name="robots" content="noindex" />
+		<link rel="icon" href="/vscode/favicon.ico" type="image/x-icon" />
+		<style>
+			html.webcode-attach-waiting, html.webcode-attach-waiting body { height: 100%; margin: 0; background: #1f1f1f; color: #ccc; }
+			#webcode-attach { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; text-align: center; }
+		</style>
+	</head>
+	<body aria-label="">
+		<div id="webcode-attach">Waiting for the pod of the page that opened WebCode…</div>
+		<script type="module" src="/src/attach.ts"></script>
+	</body>
+</html>

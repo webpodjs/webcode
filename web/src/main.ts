@@ -28,6 +28,9 @@ import { embedderOrigin, embedOptions } from "./embedOptions";
 import { embedSession } from "./embedSession";
 import { takeHandoff } from "./handoffStore";
 import { writeProjectFiles } from "./projectFiles";
+import { attachedPod } from "./attachedPod";
+import { TOOLS } from "./tools";
+import { RIPGREP_TOOL } from "./remoteServices";
 import type { ConstructionOptions, WorkbenchModule } from "./workbench";
 
 const VSCODE = new URL(__WEBCODE_VSCODE_PATH__, document.baseURI).href;
@@ -36,9 +39,11 @@ const WORKSPACE_ROOT = "/workspace";
 const params = new URL(location.href).searchParams;
 // The embed page (/embed/, embed.ts): in another site's frame, with a pod of that site's (docs/embedding.md).
 const embed = document.documentElement.hasAttribute("data-webcode-embed") ? embedOptions(params, embedderOrigin()) : undefined;
+// Attach mode (attachedPod.ts): another page's pod, which it shares with this one (/embed/?attach=1, /embed/attach.html).
+const attached = attachedPod();
 const podParam = params.get("pod");
-const withPod = embed !== undefined || podParam !== "off";
-const podId = embed?.podId ?? (podParam && podParam !== "off" ? podParam : "default");
+const withPod = embed !== undefined || attached !== undefined || podParam !== "off";
+const podId = embed?.podId ?? (attached ? "attached" : podParam && podParam !== "off" ? podParam : "default");
 // The page's query as it came: an embed's project (the URL becomes the project folder's).
 const query = location.search;
 // For tests (?e2e): a pod's storage as WebPod can report it, a boot that fails as it can (test/e2e/smoke.mjs). The
@@ -57,16 +62,18 @@ const workbenchScript = CHROMIUM ? probeNetwork(WORKBENCH_SCRIPT) : undefined;
 if (!embed) setUpBrowserIntegration();
 
 // WebCode's former host's data (settings, sign-ins, secrets), on the first visit to this one: before the workbench
-// opens any of it (appDataMigration.ts). Not in an embed, whose storage is its own.
-if (!embed) await migrateAppData(import.meta.env.VITE_WEBCODE_MIGRATE_FROM);
+// opens any of it (appDataMigration.ts). Not in an embed, whose storage is its own, nor on another page's pod (attach
+// mode: the page is up on it already).
+if (!embed && !attached) await migrateAppData(import.meta.env.VITE_WEBCODE_MIGRATE_FROM);
 
-// One tab per pod: wait until this tab has the pod before anything boots it. An embed's temporary pod is each tab's own.
-const tab = withPod && !embed?.ephemeral ? await holdPod(podId) : undefined;
+// One tab per pod: wait until this tab has the pod before anything boots it. An embed's temporary pod is each tab's own,
+// and another page's pod (attach mode) that page's.
+const tab = withPod && !embed?.ephemeral && !attached ? await holdPod(podId) : undefined;
 
 // ?repo= / ?template=: the project's folder is what the workbench opens; the page's URL becomes that folder's, so that a
 // reload opens it as it is (the workbench clones or creates it: openFromUrl.ts). A project of files, from the embed's
 // SDK (embedSession.ts) or handed to this page by another site (?import=, handoffStore.ts), is written by the page.
-const importId = withPod && !embed ? params.get("import") : null;
+const importId = withPod && !embed && !attached ? params.get("import") : null;
 const given = embed ? embedSession.files : importId ? await takeHandoff(importId).catch(() => undefined) : undefined;
 const project = !withPod ? undefined : given ? filesProject(given.name, WORKSPACE_ROOT, importId?.slice(0, 4)) : openFromUrl(params, WORKSPACE_ROOT);
 if (project) {
@@ -112,7 +119,15 @@ const fastNetwork = workbenchScript?.fast ?? Promise.race([
 // under 13-16 Mbit/s). Then the pod's assets (about 80 MB on a first visit) would share the link with it, and the first
 // screen wait for them all: the pod boots once the workbench is there.
 let pod: Promise<Pod> | undefined;
-if (withPod) {
+if (attached) {
+	// Booted by the page that shares it: WebCode's tools are registered in it here (at boot for a pod of its own).
+	pod = Promise.resolve(attached.pod);
+	void attached.pod.tools.register([...TOOLS, RIPGREP_TOOL]).catch((e) => console.warn("[webcode] the pod's tools:", e));
+	// The server starts once needed (server.ts lazyServer): its chunks download then.
+	downloadServerWhen(Promise.resolve());
+	if (import.meta.env.DEV || params.has("e2e")) (globalThis as { webcodePod?: Promise<Pod> }).webcodePod = pod;
+	console.info("[webcode] attached to the pod of " + attached.from);
+} else if (withPod) {
 	// ?podLog: all of WebPod's log (engine, FS and net Workers, host processes) on the console, not only warnings.
 	const onLog = params.has("podLog") ? { onLog: (level: string, text: string) => console.info("[webpod " + level + "] " + text) } : {};
 	const options = contributeNetworkBootOptions(contributeToolsBootOptions(contributeRemoteServicesBootOptions(contributeBootOptions({ id: podId, hostExec: { node: true, ...onLog }, ...onLog, ...(execution.frame ? { executionOrigin: execution.frame } : {}), ...(embed?.ephemeral ? { ephemeral: embed.ephemeral } : {}) }))));
@@ -207,8 +222,9 @@ async function main(): Promise<void> {
 			// For the start page's repository field: whether ?repo= takes the text.
 			{ id: "webcode.parseRepository", handler: (text: unknown) => typeof text === "string" && parseRepo(text) !== undefined },
 		],
-		// No sign-in in an embed: no URL callbacks, no GitHub device code flow (docs/embedding.md).
-		...(embed ? {} : authOptions(workbench)),
+		// No sign-in in an embed, nor in another page's pod (attach mode: its extension host is that page's): no URL
+		// callbacks, no GitHub device code flow (docs/embedding.md).
+		...(embed || attached ? {} : authOptions(workbench)),
 		webviewEndpoint: extensions.webviewEndpoint,
 		webcodeExtensions: extensions.webcodeExtensions,
 		// Read by the workbench's language services (src/vs/workbench/services/webcode/browser/webcodeLanguages.ts).
@@ -257,7 +273,7 @@ async function main(): Promise<void> {
 		// The first colors, before the theme loads: the default theme's (an embed's ?theme= its own).
 		initialColorTheme: { themeType: embed?.themeType ?? "dark" },
 		// Read by the workbench's IWebCodeService (src/vs/workbench/services/webcode).
-		webcode: workbenchPod ? { pod: workbenchPod, podId, workspaceRoot: opened, readOnlyTrees: serverFiles ? [serverFiles] : [], remoteEnvironment: { appRoot: SERVER_APP_ROOT }, openFromUrl: project, env: terminalEnv(), previewPage: new URL("preview.html", document.baseURI).href, storage: workbenchPod.then((p) => test?.podStorage ?? podStorage(p, executionHost)), constrainedDevice: constrainedDevice(), linux: LINUX, embed: embed && { files: embed.files.map((f) => opened + "/" + f), sidebar: embed.sidebar, terminal: embed.terminal, onPreview: (p: { port: number; url: string }) => embedSession.onPreview(p), ephemeral: !!embed.ephemeral }, ...(embed ? {} : { pods: podsOf({ id: podId, pod: workbenchPod }) }) } : undefined,
+		webcode: workbenchPod ? { pod: workbenchPod, podId, workspaceRoot: opened, readOnlyTrees: serverFiles ? [serverFiles] : [], remoteEnvironment: { appRoot: SERVER_APP_ROOT }, openFromUrl: project, env: terminalEnv(), previewPage: new URL("preview.html", document.baseURI).href, storage: workbenchPod.then((p) => test?.podStorage ?? podStorage(p, executionHost)), constrainedDevice: constrainedDevice(), linux: LINUX, embed: embed && { files: embed.files.map((f) => opened + "/" + f), sidebar: embed.sidebar, terminal: embed.terminal, onPreview: (p: { port: number; url: string }) => embedSession.onPreview(p), ephemeral: !!embed.ephemeral }, ...(embed || attached ? {} : { pods: podsOf({ id: podId, pod: workbenchPod }) }) } : undefined,
 	};
 	workbench.create(document.body, options);
 	// The embed's SDK drives the pod and the workbench from now on (embedChannel.ts).

@@ -21,6 +21,13 @@
   ! Cross-Origin-Embedder-Policy
   ! Document-Isolation-Policy
   Content-Security-Policy: frame-ancestors 'none'
+# The attach page runs WebCode on the pod of the page that opened it (web/src/attach.ts): not isolated either, so that
+# its opener reaches it (it boots no pod); not framed.
+/embed/attach.html
+  ! Cross-Origin-Opener-Policy
+  ! Cross-Origin-Embedder-Policy
+  ! Document-Isolation-Policy
+  Content-Security-Policy: frame-ancestors 'none'
 # What these paths name never changes (a commit or a content hash in them: web/vite.config.ts, cacheControl); the rest,
 # the page and the small indexes it reads first, is revalidated.
 /*
@@ -50,5 +57,8 @@
   ! Cache-Control
   Cache-Control: no-store
 /embed/handoff.html
+  ! Cache-Control
+  Cache-Control: no-store
+/embed/attach.html
   ! Cache-Control
   Cache-Control: no-store

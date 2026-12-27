@@ -13,6 +13,34 @@ export type Project =
 	| { readonly files: Readonly<Record<string, string | Uint8Array>>; readonly name?: string }
 	| { readonly folder: string };
 
+/**
+ * A pod of this page (WebPod's `Pod`, 0.8.0 and later): the embed, or WebCode's tab, attaches to it through one of its
+ * shares (`pod.share()`) and runs on it, booting none of its own. Only its `share` is used.
+ */
+export interface SharedPod {
+	share(options: { allow: Readonly<Record<string, boolean>>; onDetach?: "hangup" | "kill" | "keep" }): { readonly port: MessagePort; revoke(): void };
+}
+
+/**
+ * What WebCode asks of a pod it attaches to (the share's `allow`): its files, its processes (the server, terminals,
+ * tasks), its network (the editor's connection to the server, previews), host processes' trees (the server's files).
+ */
+export const WEBCODE_ALLOW: Readonly<Record<string, boolean>> = Object.freeze({ fs: true, spawn: true, net: true, hostExec: true });
+
+/**
+ * What a page that boots a pod for WebCode (`embed(element, { pod })`, `openOnPod(project, pod)`) passes to
+ * `Pod.boot`, merged into its own options: host processes (the server and the extension host run as WebPod's host
+ * node), the pod handed out once its workspace is served, and git's remotes, GitHub's release downloads and Alpine's
+ * packages through WebCode's CORS proxy at `origin` (whose PROXY_ORIGINS must list the pod's execution origin, where
+ * its net Worker makes the requests).
+ */
+export function podOptions(options: { origin?: string } = {}): { hostExec: { node: true }; waitFor: "workspace"; network: { corsProxy: string; routes: { host: string; via: "cors-proxy" }[] } } {
+	const origin = new URL(options.origin ?? DEFAULT_ORIGIN).origin;
+	// (web/src/network.ts's hosts)
+	const hosts = ["github.com", "gitlab.com", "bitbucket.org", "release-assets.githubusercontent.com", "objects.githubusercontent.com", "dl-cdn.alpinelinux.org"];
+	return { hostExec: { node: true }, waitFor: "workspace", network: { corsProxy: origin + "/_proxy", routes: hosts.map((host) => ({ host, via: "cors-proxy" as const })) } };
+}
+
 export interface EmbedOptions {
 	readonly project?: Project;
 	/** Files to open, relative to the project's folder; the first one is focused. */
@@ -31,8 +59,12 @@ export interface EmbedOptions {
 	readonly install?: "auto" | "never" | "prompt";
 	/** Wait for a click on Start before the pod boots (default `true`). */
 	readonly clickToStart?: boolean;
-	/** The pod's id: embeds with the same one share a pod. Default: the project's own. */
-	readonly pod?: string;
+	/**
+	 * The pod's id: embeds with the same one share a pod. Default: the project's own. Or a pod of this page
+	 * (`SharedPod`): the embed runs on it, shared with `WEBCODE_ALLOW`, and starts once attached (no click, no
+	 * cross-origin isolation needed in the embed); `ephemeral` and `linux` are the pod's then. Needs WebCode 0.4.0.
+	 */
+	readonly pod?: string | SharedPod;
 	/**
 	 * A pod that keeps nothing: in memory, gone when the embed goes (each tab its own). `maxBytes`: the most its
 	 * workspace and its home folder may each hold (whole MiB). Needs WebCode 0.3.0 at `origin` (an older one keeps it).
@@ -162,7 +194,8 @@ export function embedUrl(options: EmbedOptions = {}): string {
 	set("readonly", options.readonly ? "1" : undefined);
 	set("install", options.install);
 	set("autostart", options.clickToStart === false ? "1" : undefined);
-	set("pod", options.pod);
+	if (typeof options.pod === "object") set("attach", "1");
+	else set("pod", options.pod);
 	const maxBytes = typeof options.ephemeral === "object" ? options.ephemeral.maxBytes : undefined;
 	set("ephemeral", !options.ephemeral ? undefined : maxBytes ? Math.ceil(maxBytes / 1048576) + "M" : "1");
 	set("linux", options.linux === false ? "0" : undefined);
@@ -185,7 +218,8 @@ export async function embed(element: HTMLElement | string, options: EmbedOptions
 	iframe.style.cssText = "border:0;width:" + size(options.width, "100%") + ";height:" + size(options.height, "600px");
 	iframe.src = embedUrl(options);
 	const project = options.project && "files" in options.project ? options.project : undefined;
-	const channel = new Channel(iframe, origin, project && { name: project.name, files: project.files });
+	const pod = typeof options.pod === "object" ? options.pod : undefined;
+	const channel = new Channel(iframe, origin, project && { name: project.name, files: project.files }, pod);
 	target.replaceWith(iframe);
 	await channel.connected;
 	return channel.vm();
@@ -227,6 +261,52 @@ export async function open(project: Project, options: { origin?: string } = {}):
 	});
 }
 
+/** WebCode in a tab of its own on a pod of this page (openOnPod): ends with `close()`, or when either page goes. */
+export interface PodTab {
+	/** Ends WebCode's hold on the pod (its share): its server and terminals end, and the tab's workbench loses its server. */
+	close(): void;
+}
+
+/**
+ * Opens WebCode in a tab of its own on `pod`, a pod of this page, shared with `WEBCODE_ALLOW`: the same files and
+ * processes, no pod of its own. `project`: what it opens in the pod (`{ folder }`, or a repository or a template it
+ * clones or makes there; files: write them into the pod first). Call it on a click (browsers open tabs on a user's
+ * gesture), from a page whose Cross-Origin-Opener-Policy keeps its opener for WebCode's tab: not `same-origin`
+ * (`same-origin-allow-popups`, or none; in Chromium, Document-Isolation-Policy isolates a page and keeps it). WebCode
+ * takes pods only from the origins its deployment lists (VITE_WEBCODE_ATTACH_ORIGINS). Resolves once WebCode has
+ * attached. Needs WebCode 0.4.0.
+ */
+export async function openOnPod(project: Exclude<Project, { files: unknown }>, pod: SharedPod, options: { origin?: string } = {}): Promise<PodTab> {
+	const origin = new URL(options.origin ?? DEFAULT_ORIGIN).origin;
+	const url = new URL(embedUrl({ project, origin }));
+	const tab = window.open(new URL("/embed/attach.html" + url.search, origin).href, "_blank");
+	if (!tab) throw new EmbedError("the browser did not open a tab (openOnPod() needs a click)");
+	let share: { revoke(): void } | undefined;
+	await new Promise<void>((resolve, reject) => {
+		const timer = setTimeout(() => done(new EmbedError("WebCode's tab did not answer (does this page's Cross-Origin-Opener-Policy keep its opener?)")), READY_TIMEOUT);
+		const done = (error?: Error) => {
+			clearTimeout(timer);
+			removeEventListener("message", onMessage);
+			if (error) {
+				share?.revoke();
+				reject(error);
+			} else resolve();
+		};
+		const onMessage = (event: MessageEvent) => {
+			if (event.source !== tab || event.origin !== origin) return;
+			if (event.data?.type === "webcode-attach-ready" && !share) {
+				const s = pod.share({ allow: WEBCODE_ALLOW });
+				share = s;
+				tab.postMessage({ type: "webcode-attach", version: PROTOCOL }, origin, [s.port]);
+			} else if (event.data?.type === "webcode-attach-result") {
+				done(event.data.error ? new EmbedError(String(event.data.error)) : undefined);
+			}
+		};
+		addEventListener("message", onMessage);
+	});
+	return { close: () => share?.revoke() };
+}
+
 type Pending = { resolve(value: unknown): void; reject(error: Error): void };
 
 /** The embed's MessagePort, connected again when the embed page loads again (Reload Window). */
@@ -242,11 +322,15 @@ class Channel {
 	private readonly iframe: HTMLIFrameElement;
 	private readonly origin: string;
 	private readonly project: { name?: string; files: Readonly<Record<string, string | Uint8Array>> } | undefined;
+	/** A pod of this page the embed runs on (attach mode), and its share with the embed page that loaded last. */
+	private readonly pod: SharedPod | undefined;
+	private share: { revoke(): void } | undefined;
 
-	constructor(iframe: HTMLIFrameElement, origin: string, project: { name?: string; files: Readonly<Record<string, string | Uint8Array>> } | undefined) {
+	constructor(iframe: HTMLIFrameElement, origin: string, project: { name?: string; files: Readonly<Record<string, string | Uint8Array>> } | undefined, pod?: SharedPod) {
 		this.iframe = iframe;
 		this.origin = origin;
 		this.project = project;
+		this.pod = pod;
 		let connect!: () => void;
 		let fail!: (e: Error) => void;
 		this.connected = new Promise((resolve, reject) => ((connect = resolve), (fail = reject)));
@@ -258,9 +342,14 @@ class Channel {
 		addEventListener("message", this.onWindowMessage);
 	}
 
-	/** A new port for the page that just loaded; the files of the project again (it waits for them). */
+	/**
+	 * A new port for the page that just loaded; the files of the project again (it waits for them); a new share of the
+	 * page's pod (attach mode: one per page that attaches).
+	 */
 	private async connect(): Promise<void> {
 		this.port?.close();
+		this.share?.revoke();
+		this.share = undefined;
 		for (const p of this.pending.values()) p.reject(new EmbedError("the embed loaded again"));
 		this.pending.clear();
 		const { port1, port2 } = new MessageChannel();
@@ -268,6 +357,12 @@ class Channel {
 		port1.onmessage = (event) => this.receive(event.data);
 		this.iframe.contentWindow!.postMessage({ type: "webcode-embed-connect", version: PROTOCOL }, this.origin, [port2]);
 		if (this.project) await this.request("project", this.project);
+		if (this.pod) {
+			const share = this.pod.share({ allow: WEBCODE_ALLOW });
+			this.share = share;
+			// (it answers once attached: the embed starts then)
+			void this.requestWith([share.port], "pod.attach").catch(() => {});
+		}
 	}
 
 	private receive(message: { id?: number; result?: unknown; error?: { message: string; code?: string }; event?: string; data?: any }): void {
@@ -290,12 +385,17 @@ class Channel {
 	}
 
 	request(method: string, ...params: unknown[]): Promise<any> {
+		return this.requestWith([], method, ...params);
+	}
+
+	/** A request whose message transfers `transfer` (a share's port). */
+	private requestWith(transfer: Transferable[], method: string, ...params: unknown[]): Promise<any> {
 		const port = this.port;
 		if (!port) return Promise.reject(new EmbedError("the embed is not connected"));
 		const id = this.nextId++;
 		return new Promise((resolve, reject) => {
 			this.pending.set(id, { resolve, reject });
-			port.postMessage({ id, method, params });
+			port.postMessage({ id, method, params }, transfer);
 		});
 	}
 
@@ -320,6 +420,8 @@ class Channel {
 			diagnostics: () => this.request("diagnostics"),
 			editor: { open: (path, options) => this.request("editor.open", path, options ?? {}) },
 			destroy: async (options = {}) => {
+				// A pod of this page (attach mode) is this page's to dispose: the embed only lets go of it.
+				if (options.deleteStorage && this.pod) throw new EmbedError("deleteStorage: the pod is this page's (dispose it)", "EINVAL");
 				try {
 					// The embed closes its pod and deletes what it keeps; without deleteStorage the iframe just goes.
 					if (options.deleteStorage && this.port) await this.request("pod.dispose", { deleteStorage: true });
@@ -334,6 +436,8 @@ class Channel {
 		removeEventListener("message", this.onWindowMessage);
 		this.port?.close();
 		this.port = undefined;
+		this.share?.revoke();
+		this.share = undefined;
 		this.iframe.remove();
 	}
 

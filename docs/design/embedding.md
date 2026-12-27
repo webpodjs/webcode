@@ -122,6 +122,8 @@ When the iframe cannot be isolated, or the site prefers it, `open(project)` open
 
 **3. With WebPod 0.5**: temporary pods (`ephemeral`: WebPod's ephemeral pods, nothing kept), `destroy({ deleteStorage })` (`pod.dispose({ deleteStorage: true })`, or `Pod.deleteStorage` before Start), done; in the app, Manage Pods lists the pods of the execution origin and deletes one (`Pod.listStorage`, `Pod.deleteStorage`). To come: one running embed a page (measured), a site's embed pods listed and cleared from the SDK.
 
+**4. With WebPod 0.8**: a pod of the page's (`pod.share()`, `Pod.attach`): `embed(element, { pod })` runs the embed on the page's pod, shared with what WebCode needs (files, processes, network, host processes' trees), and `openOnPod(project, pod)` WebCode's tab, through the attach page (`/embed/attach.html`, no `Cross-Origin-Opener-Policy`; on WebCode's own origin, so for the origins its deployment lists only). WebCode boots no pod then, holds none of its storage, and its server listens on the pod's first free port from 8000; its processes end with the share. A site such as WebDSH, whose page runs the pod its agent works in, shows that pod in WebCode instead of copying the files.
+
 ## Open questions
 
 - Document-Isolation-Policy: answered. The execution origin, a cross-origin frame of the embed, needs it too: WebPod's execution origins send it (all versions); its Workers inherit the isolation. The Vite plugin's local execution origin does too, from WebPod 0.5.

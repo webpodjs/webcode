@@ -14,11 +14,13 @@ import { embedderOrigin, embedOptions, embedPodId, filesPodName, openInWebCodeUr
 import { type EmbedHost, embedSession } from "./embedSession";
 import { parseRepo } from "./openFromUrl";
 import { checkFiles, projectName } from "./projectFiles";
+import { attachPod, attachedLinux } from "./attachedPod";
 
 const params = new URL(location.href).searchParams;
 const options = embedOptions(params, embedderOrigin());
 const openUrl = openInWebCodeUrl(params, new URL("./", document.baseURI).href);
-const isolated = globalThis.crossOriginIsolated === true;
+// (attach mode: the pod is the embedding page's, which runs it: this page needs no SharedArrayBuffer)
+const isolated = globalThis.crossOriginIsolated === true || options.attach;
 const waitForFiles = params.has("files");
 let started = false;
 if (options.themeType === "light") document.documentElement.classList.add("light");
@@ -34,11 +36,24 @@ const channel = listenForSdk(params.get("origins")?.split(",").filter(Boolean), 
 		embedSession.files = { name: projectName(project?.name ?? params.get("name")), files: checkFiles(project?.files) };
 		render();
 	},
+	// Attach mode: the embedding page's pod, shared on the port that comes with this request (its pod.share()). The
+	// embed starts once it is attached. (A reload of this page gets a new share: the SDK asks again.)
+	"pod.attach": async (ports?: readonly MessagePort[]) => {
+		const port = ports?.[0];
+		if (!options.attach || !port) throw Object.assign(new Error("pod.attach: not an embed of the page's pod (?attach=1), or no port"), { code: "EINVAL" });
+		if (started) throw Object.assign(new Error("pod.attach: the embed has a pod"), { code: "EBUSY" });
+		const pod = await attachPod(port, embedderOrigin());
+		await start(attachedLinux(pod));
+	},
 	// vm.destroy(): the pod closed, and with deleteStorage what it keeps deleted (a temporary pod keeps nothing); before
-	// the embed started, what the project's pod kept from an earlier visit.
+	// the embed started, what the project's pod kept from an earlier visit. The embedding page's pod (attach mode) is
+	// that page's: the embed detaches from it.
 	"pod.dispose": async (opts?: { deleteStorage?: unknown }) => {
 		const deleteStorage = opts?.deleteStorage === true;
-		if (started) {
+		if (options.attach) {
+			if (deleteStorage) throw Object.assign(new Error("deleteStorage: the pod is the embedding page's"), { code: "EINVAL" });
+			if (started) await (await (await host).pod).dispose();
+		} else if (started) {
 			await (await (await host).pod).dispose({ deleteStorage });
 		} else if (deleteStorage && !options.ephemeral) {
 			const { deletePodStorage } = await import("./pods");
@@ -58,7 +73,9 @@ function render(): void {
 	document.querySelector(".webcode-embed")?.remove();
 	const files = embedSession.files;
 	const open: Action | undefined = !waitForFiles ? { label: "Open in WebCode", href: openUrl } : files ? { label: "Open in WebCode", run: () => handoff(files) } : undefined;
-	if (waitForFiles && !files) {
+	if (options.attach) {
+		if (!started) placeholder("Waiting for the page's pod…");
+	} else if (waitForFiles && !files) {
 		placeholder("Waiting for the project's files…");
 	} else if (!isolated) {
 		placeholder("WebCode cannot run in this frame: open it in a tab of its own.", open);
@@ -69,8 +86,11 @@ function render(): void {
 	}
 }
 
-/** Loads the workbench. A reload of the frame (Reload Window) starts again at once, in the same pod. */
-async function start(): Promise<void> {
+/**
+ * Loads the workbench. A reload of the frame (Reload Window) starts again at once, in the same pod. `linux`: an
+ * attached pod's (attach mode), whether it has Linux.
+ */
+async function start(linux?: boolean): Promise<void> {
 	if (started) return;
 	started = true;
 	document.querySelector(".webcode-embed")?.remove();
@@ -78,6 +98,7 @@ async function start(): Promise<void> {
 	const url = new URL(location.href);
 	url.searchParams.set("pod", podName());
 	url.searchParams.set("autostart", "1");
+	if (linux !== undefined) url.searchParams.set("linux", linux ? "1" : "0");
 	history.replaceState(history.state, "", url.href);
 	await import("./main");
 }
