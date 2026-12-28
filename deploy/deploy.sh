@@ -33,10 +33,16 @@ done
 [ -f "$root/dist/manifest.json" ] || { echo "no dist/manifest.json: build WebCode first (node scripts/build.mjs)" >&2; exit 1; }
 
 # A build's dist/ without its checkout (CI's webcode-dist artifact): the page is built on the workbench in dist/web.
+# lib/vscode-web must be that build's workbench: one left by another build (an earlier deploy's dist/) went under this
+# commit's path, and its server and frames refused it ("version mismatch"). The commit a workbench was built with is
+# in its product configuration.
 commit=$(node -p 'require(process.argv[1]).commit' "$root/dist/manifest.json")
-if [ ! -d "$root/lib/vscode-web" ]; then
-  [ -d "$root/dist/web/vscode/$commit" ] || { echo "no lib/vscode-web and no dist/web/vscode/$commit" >&2; exit 1; }
-  mkdir -p "$root/lib" && cp -R "$root/dist/web/vscode/$commit" "$root/lib/vscode-web"
+workbench_commit() { grep -oE '"?commit"?: ?"[0-9a-f]{40}"' "$1/out/vs/workbench/workbench.web.main.internal.js" 2>/dev/null | head -n 1 | grep -oE '[0-9a-f]{40}' || true; }
+if [ "$(workbench_commit "$root/lib/vscode-web")" != "$commit" ]; then
+  [ -d "$root/dist/web/vscode/$commit" ] || { echo "lib/vscode-web is not the workbench of $commit (dist/manifest.json), and there is no dist/web/vscode/$commit" >&2; exit 1; }
+  [ ! -d "$root/lib/vscode-web" ] || echo "deploy: lib/vscode-web is the workbench of $(workbench_commit "$root/lib/vscode-web"), not $commit: taking dist/web/vscode/$commit's"
+  rm -rf "$root/lib/vscode-web" && mkdir -p "$root/lib" && cp -R "$root/dist/web/vscode/$commit" "$root/lib/vscode-web"
+  [ "$(workbench_commit "$root/lib/vscode-web")" = "$commit" ] || { echo "dist/web/vscode/$commit is not the workbench of $commit" >&2; exit 1; }
 fi
 
 version=$(node -p 'require(process.argv[1]).version' "$root/web/webpod.json")
@@ -58,6 +64,19 @@ echo "deploy: frames $VITE_WEBCODE_FRAMES, execution origin $WEBCODE_EXEC_URL, o
 # for vite preview); no precompressed copies, which build.sh leaves out.
 node "$root/scripts/build.mjs" embedder --no-precompress
 sh "$here/build.sh" "$root/dist"
+
+# Before anything is deployed: the staged sites are one build's, dist/manifest.json's commit: the page's workbench (its
+# product configuration and its path), the server's (dist/server/product.json and the server pack's
+# builtin-extensions.json, which the page checks against the workbench) and the cdn's frames.
+fail_commit() { echo "deploy: $1 is $2, not $commit (dist/manifest.json): not deploying" >&2; exit 1; }
+public="$here/app/dist/public"
+for d in "$public"/vscode/*/; do [ "$(basename "$d")" = "$commit" ] || fail_commit "the app's workbench directory vscode/$(basename "$d")" "another commit's"; done
+c=$(workbench_commit "$root/dist/web/vscode/$commit"); [ "$c" = "$commit" ] || fail_commit "the page's workbench (dist/web/vscode/$commit)" "${c:-unknown}"
+c=$(node -p 'require(process.argv[1]).commit' "$root/dist/server/product.json" 2>/dev/null || true); [ "$c" = "$commit" ] || fail_commit "the server (dist/server/product.json)" "${c:-unknown}"
+c=$(node -p 'require(process.argv[1]).commit' "$public/webcode-server/builtin-extensions.json" 2>/dev/null || true); [ "$c" = "$commit" ] || fail_commit "the server pack (webcode-server/builtin-extensions.json)" "${c:-unknown}"
+quality=$(node -p 'require(process.argv[1]).quality' "$root/dist/manifest.json")
+[ -d "$here/cdn/dist/public/${WEBCODE_CDN_PATH:+$WEBCODE_CDN_PATH/}$quality/$commit" ] || fail_commit "the cdn's frames (${WEBCODE_CDN_PATH:+$WEBCODE_CDN_PATH/}$quality/<commit>)" "missing"
+echo "deploy: one build, $commit: the workbench, the server, the server pack and the frames"
 
 for site in $sites; do
   (cd "$here/$site" && npm install --no-audit --no-fund && npm test)
