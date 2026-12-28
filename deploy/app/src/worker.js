@@ -1,9 +1,11 @@
 // The WebCode app origin's Worker (README.md). The workbench and the embed page are static assets, answered before
 // this Worker runs with the headers of _headers; the Worker answers the rest: the Open VSX proxy under /_gallery,
 // the pods' CORS proxy under /_proxy (git's smart HTTP, GitHub release downloads, Alpine's packages), GitHub's device
-// code flow under /_auth/github, the pages at / and /embed/, the files staged as their precompressed copies
-// (precompressed.js), 404 and 405 otherwise. Every response keeps the page cross-origin isolated.
+// code flow under /_auth/github, the pages at / and /embed/ (on WebCode's former host, / goes to its own: MOVED_HOSTS,
+// and /_migrate.html hands its origin's data to WebCode's: migrate.js),
+// the files staged as their precompressed copies (precompressed.js), 404 and 405 otherwise. Every response keeps the page cross-origin isolated.
 import { handleGitHubAuth } from "./auth.js";
+import { handleMigrate } from "./migrate.js";
 import { handleGallery } from "./gallery.js";
 import { handlePrecompressed } from "./precompressed.js";
 import { handleCorsProxy, listOf } from "./proxy/cors-proxy.js";
@@ -39,12 +41,20 @@ export default {
     if (proxy) return proxy;
     const auth = await handleGitHubAuth(req, { clientId: env.GITHUB_CLIENT_ID || undefined });
     if (auth) return auth;
+    const migrate = await handleMigrate(req, { app: env?.APP_ORIGIN, moved: listOf(env?.MOVED_HOSTS) });
+    if (migrate) return migrate;
     if (req.method !== "GET" && req.method !== "HEAD") {
       return new Response("method not allowed\n", { status: 405, headers: { Allow: "GET, HEAD", ...ISOLATION } });
     }
+    const { hostname, pathname, search } = new URL(req.url);
+    // WebCode's former host (MOVED_HOSTS: webpod.top): its page goes to WebCode's own (APP_ORIGIN), with its query (a
+    // folder, a repository). The rest is still answered there: the embed page and what it loads, for the sites that
+    // embed WebCode from there (an SDK that names it: its messages go to that origin).
+    if (pathname === "/" && env?.APP_ORIGIN && listOf(env.MOVED_HOSTS).includes(hostname)) {
+      return new Response(null, { status: 302, headers: { Location: new URL("/" + search, env.APP_ORIGIN).href, "Cache-Control": "no-store", ...ISOLATION } });
+    }
     // The pages at / and /embed/: static assets serve files by their exact path (html_handling "none": no redirect of
     // callback.html and the like), so these come here; their index.html with its headers (_headers).
-    const { pathname, search } = new URL(req.url);
     if ((pathname === "/" || pathname === "/embed/") && env?.ASSETS) {
       const index = pathname + "index.html";
       const page = await env.ASSETS.fetch(new Request(new URL(index, req.url), { method: req.method, headers: req.headers }));

@@ -8,7 +8,7 @@
 # sites (build.sh), runs their tests and deploys them with wrangler, the cdn first (the page points at its files).
 #
 # Usage: deploy/deploy.sh [--env <environment>] [cdn] [app]   (default: both, wrangler.toml's top level)
-#   --env production   webpod.top and *.webpodjs.com
+#   --env production   code.webpod.top (and webpod.top, its former host) and *.webpodjs.com
 #   --env staging      staging.webpod.top (and workers.dev) and its own frames, *.webpodjs.com/stg/
 # Environment: WEBCODE_FRAMES (default https://{{uuid}}.webpodjs.com/{{quality}}/{{commit}}; staging's
 # https://{{uuid}}.webpodjs.com/stg/{{quality}}/{{commit}}, with WEBCODE_CDN_PATH=stg for build.sh), WEBCODE_EXEC_URL
@@ -48,6 +48,8 @@ if [ "$env" = staging ]; then
   export WEBCODE_CDN_PATH="${WEBCODE_CDN_PATH-stg}"
 fi
 export VITE_WEBCODE_FRAMES="${WEBCODE_FRAMES:-$frames}"
+# Production's page takes over what WebCode's former origin keeps, on a first visit (web/src/appDataMigration.ts).
+if [ "$env" = production ]; then export VITE_WEBCODE_MIGRATE_FROM="${WEBCODE_MIGRATE_FROM-https://webpod.top}"; fi
 export WEBCODE_EXEC_URL="${WEBCODE_EXEC_URL:-https://webpodexec.top/}"
 export WEBCODE_EXEC_SAME_SITE_URL="${WEBCODE_EXEC_SAME_SITE_URL-https://exec.webpod.top/webpod/v$version/}"
 export WEBCODE_EXEC_SAME_SITE="${WEBCODE_EXEC_SAME_SITE:-webkit}"

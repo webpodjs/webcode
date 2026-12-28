@@ -2,6 +2,10 @@
 
 The versions of `@webpodjs/webcode-sdk`, and the WebCode each needs at `origin`.
 
+## Unreleased
+
+- `origin` defaults to `https://code.webpod.top`, WebCode's address now. `https://webpod.top`, the former default, keeps WebCode's embed page (`/embed/`), so pages on SDK 0.2.0 and earlier keep working.
+
 ## 0.2.0
 
 Needs WebCode 0.3.0 for what is new; the rest works with WebCode 0.2.0.

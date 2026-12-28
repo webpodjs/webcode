@@ -4,9 +4,9 @@ A browser-based development environment built on [WebPod](https://github.com/web
 
 The editor (the VS Code web workbench) runs in the browser page; the workspace is a WebPod pod booting in parallel in the same page, and the Node side of the editor (extension host, Node extensions) runs in WebPod's host mode where possible.
 
-Use it at [webpod.top](https://webpod.top).
+Use it at [code.webpod.top](https://code.webpod.top).
 
-> **Public preview (0.3.1).** WebCode works for everyday web projects (Node, TypeScript, Vite, git, extensions from Open VSX), but it is an early release: some things work differently from VS Code on the desktop, some do not work yet, and data in a pod should be backed up (pushed, or downloaded as a zip). See the [release notes](docs/release-notes/0.3.1.md) ([中文](docs/release-notes/0.3.1.zh-CN.md); [0.3.0](docs/release-notes/0.3.0.md), [0.2.0](docs/release-notes/0.2.0.md), [0.1.0](docs/release-notes/0.1.0.md)) and the known limitations below. Please [report issues](https://github.com/webpodjs/webcode/issues/new).
+> **Public preview (0.4.0).** WebCode works for everyday web projects (Node, TypeScript, Vite, git, extensions from Open VSX), but it is an early release: some things work differently from VS Code on the desktop, some do not work yet, and data in a pod should be backed up (pushed, or downloaded as a zip). See the [release notes](docs/release-notes/0.4.0.md) ([中文](docs/release-notes/0.4.0.zh-CN.md); [0.3.1](docs/release-notes/0.3.1.md), [0.3.0](docs/release-notes/0.3.0.md), [0.2.0](docs/release-notes/0.2.0.md), [0.1.0](docs/release-notes/0.1.0.md)) and the known limitations below. Please [report issues](https://github.com/webpodjs/webcode/issues/new).
 
 ## Known limitations
 
