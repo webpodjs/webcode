@@ -62,7 +62,10 @@ sh deploy/deploy.sh --env production        # the cdn (*.webpodjs.com), then the
 ```
 
 `deploy.sh` builds the page again with production's addresses (it needs Node and `npm ci` in `web/`; the workbench
-and the server are the Release's), stages the two sites, runs their tests and deploys the cdn first. Or, without a
+and the server are the Release's), stages the two sites, runs their tests and deploys the cdn first. It takes the workbench
+from `dist/web/vscode/<commit>` when `lib/vscode-web` is another build's (an earlier deploy's), and it stops before
+deploying anything unless the workbench, the server, the server pack and the frames are all of `dist/manifest.json`'s
+commit: a page whose workbench is another build's cannot connect to its server. Or, without a
 checkout: Actions, the build workflow, Run workflow from the tag (Use workflow from: Tags, `v0.1.0`) with
 `deploy: production`, which builds the tag again and deploys that build (the repository's `CLOUDFLARE_API_TOKEN` and
 `CLOUDFLARE_ACCOUNT_ID` secrets).
