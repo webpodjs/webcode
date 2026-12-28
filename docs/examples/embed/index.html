@@ -3,7 +3,7 @@
      the SDK, which WebCode serves at /embed/sdk.js, and the page driving it: a command run in the pod, a file written and
      opened, the editor's problems, the project opened in WebCode in a tab of its own. Its server runs in a terminal of
      the embed once the user trusts the folder (terminal: "npm start"), and shows beside the editor; the page gets its
-     address (vm.onPreview). Serve it from any origin (serve.mjs). ?webcode=<origin>: WebCode's, https://webpod.top by
+     address (vm.onPreview). Serve it from any origin (serve.mjs). ?webcode=<origin>: WebCode's, https://code.webpod.top by
      default. -->
 <html lang="en">
 <head>
@@ -30,7 +30,7 @@
 	<div id="webcode"></div>
 	<pre id="log"></pre>
 	<script type="module">
-		const origin = new URL(location.href).searchParams.get("webcode") ?? "https://webpod.top";
+		const origin = new URL(location.href).searchParams.get("webcode") ?? "https://code.webpod.top";
 		const $ = (id) => document.getElementById(id);
 		const status = (text) => ($("status").textContent = text);
 		const { embed, open } = await import(new URL("/embed/sdk.js", origin).href).catch((e) => {

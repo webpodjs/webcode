@@ -95,7 +95,7 @@ A release is deployed from its tag ([docs/contributing/release.md](../docs/contr
 
 | Origin | Where | Configured in |
 |---|---|---|
-| App | `https://webpod.top` (Worker `webcode-app`, a Custom Domain) | `app/wrangler.toml` `[env.production]` |
+| App | `https://code.webpod.top` (Worker `webcode-app`, a Custom Domain; `https://webpod.top`, its former host, too: below) | `app/wrangler.toml` `[env.production]` |
 | Webview / extension host | `https://<frame>.webpodjs.com` (Worker `webcode-cdn`, the route `*.webpodjs.com/*` and a wildcard DNS record) | `cdn/wrangler.toml` `[env.production]`; the page's `VITE_WEBCODE_FRAMES` |
 | Execution | `https://webpodexec.top/` (its frame `webpod/v<version>/sdk/exec-frame.html`), webpodjs/webpod-exec's (another site, for every webpod app); in Safari and on iPhone and iPad `https://exec.webpod.top/webpod/v<version>/` (webpod.top's site) | the page's `WEBCODE_EXEC_URL`, `WEBCODE_EXEC_SAME_SITE_URL` and `WEBCODE_EXEC_SAME_SITE`; `PROXY_ORIGINS` |
 | Previews | `https://<id>.webpodsandbox.top`, the SDK's default | nothing |
@@ -110,6 +110,23 @@ the cdn's wildcard route would otherwise take it (a route comes before a Custom 
 under the wildcard). webpod.top's Custom Domain moves from the former demo's Worker (webpodjs/webpod-examples, `webpod-top`):
 detach it there first (Workers & Pages, the Worker, Settings, Domains & Routes), then deploy the app.
 
+WebCode moved from `webpod.top` to `code.webpod.top`. webpod.top stays a Custom Domain of `webcode-app` until its
+next site (WebPod's showcase) takes it, with `MOVED_HOSTS` and `APP_ORIGIN` (`app/wrangler.toml`): its page (`/`)
+answers 302 to code.webpod.top's, with its query (a link `https://webpod.top/?repo=...` opens the same project; 302, as
+the address is for the showcase later); the rest is served as before, above all the embed page (`/embed/`,
+`/embed/sdk.js`): SDK 0.2.0 and earlier default to `https://webpod.top` and check the embed's messages against that
+origin. What webpod.top's origin keeps comes over on the first visit to code.webpod.top
+(`web/src/appDataMigration.ts`, production's build: `VITE_WEBCODE_MIGRATE_FROM=https://webpod.top`, `deploy.sh`): the page
+frames webpod.top's `/_migrate.html` (`app/src/migrate.js`, on `MOVED_HOSTS` only, framed by `APP_ORIGIN` only, its messages to
+that origin only), the same site, which reads its IndexedDB databases (the workbench's state and settings; the secrets
+and the GitHub sign-in, decrypted there) and localStorage and hands them over; code.webpod.top keeps what it already
+has, seals the secrets with its own key, and webpod.top marks the move (`webcode.migratedTo`) and deletes nothing.
+WebKit keys a frame's IndexedDB by the top-level origin: in Safari and on iPhone and iPad only localStorage comes over,
+and the page says once that the user signs in to GitHub and enters secrets again. Each database comes in a message of its own (one that cannot be sent is left out, and the page says some data did not come over); a failed or timed-out move is tried again on the next visits, three times in all, and then the page says the same as in WebKit. The server's
+chunks in the Cache API are downloaded again. The pods are the execution origin's, partitioned by the top-level site,
+which is webpod.top for both, so they are there. A showcase on webpod.top keeps `/embed/*` (and what the embed page loads: `/assets/*`, the server's
+files) on `webcode-app` with routes, or the SDKs published before 0.3.0 stop working.
+
 From a build of the repository (`node scripts/build.mjs`, with `dist/` and `lib/vscode-web`), or CI's `webcode-dist`
 artifact unpacked into `dist/` of a checkout of its commit (`tar -xzf webcode-dist.tar.gz -C dist`), logged in with
 `npx wrangler login` or `CLOUDFLARE_API_TOKEN`:
@@ -117,7 +134,7 @@ artifact unpacked into `dist/` of a checkout of its commit (`tar -xzf webcode-di
 ```sh
 sh deploy/deploy.sh --env production cdn # the frames on *.webpodjs.com (touches no app)
 sh deploy/deploy.sh --env staging        # staging.webpod.top and its frames (*.webpodjs.com/stg/), to try a build first
-sh deploy/deploy.sh --env production     # both: webpod.top and *.webpodjs.com
+sh deploy/deploy.sh --env production     # both: code.webpod.top (and webpod.top) and *.webpodjs.com
 ```
 
 Staging is a Worker of its own for the app (`webcode-app-staging`, production's variables) on `staging.webpod.top`, a

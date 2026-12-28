@@ -7,7 +7,7 @@ footer show it. `productService.version` stays VS Code's: extensions' `engines.v
 packs compare with it.
 
 Branches: work goes to `develop` (pull requests); `main` is what was released; a release is a tag `v<version>` on
-`main`. Production (webpod.top and *.webpodjs.com, [deploy/README.md](../../deploy/README.md)) is deployed from a tag,
+`main`. Production (code.webpod.top and *.webpodjs.com, [deploy/README.md](../../deploy/README.md)) is deployed from a tag,
 by hand.
 
 ## Prepare (on develop)
@@ -58,7 +58,7 @@ git checkout v0.1.0
 gh release download v0.1.0 -p 'webcode-0.1.0-dist.tar.gz' -p SHA256SUMS
 sha256sum -c SHA256SUMS
 mkdir -p dist && tar -xzf webcode-0.1.0-dist.tar.gz -C dist
-sh deploy/deploy.sh --env production        # the cdn (*.webpodjs.com), then the app (webpod.top)
+sh deploy/deploy.sh --env production        # the cdn (*.webpodjs.com), then the app (code.webpod.top)
 ```
 
 `deploy.sh` builds the page again with production's addresses (it needs Node and `npm ci` in `web/`; the workbench

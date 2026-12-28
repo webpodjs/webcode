@@ -10,6 +10,7 @@ import { createRemoteResourceProvider } from "./remoteResources";
 import { contributeRemoteServicesBootOptions } from "./remoteServices";
 import { LINUX, SERVER_APP_ROOT, constrainedDevice, contributeBootOptions, createWebSocketFactory, downloadServerWhen, terminalEnv } from "./server";
 import { authOptions } from "./auth";
+import { migrateAppData } from "./appDataMigration";
 import { browserCommands, setUpBrowserIntegration } from "./browser";
 import { extensionOptions } from "./extensions";
 import { LANGUAGES, loadMessages } from "./languages";
@@ -54,6 +55,10 @@ const workbenchScript = CHROMIUM ? probeNetwork(WORKBENCH_SCRIPT) : undefined;
 
 // Installing the app, the keyboard in full screen (browser.ts): not in an embed, which is not the app.
 if (!embed) setUpBrowserIntegration();
+
+// WebCode's former host's data (settings, sign-ins, secrets), on the first visit to this one: before the workbench
+// opens any of it (appDataMigration.ts). Not in an embed, whose storage is its own.
+if (!embed) await migrateAppData(import.meta.env.VITE_WEBCODE_MIGRATE_FROM);
 
 // One tab per pod: wait until this tab has the pod before anything boots it. An embed's temporary pod is each tab's own.
 const tab = withPod && !embed?.ephemeral ? await holdPod(podId) : undefined;

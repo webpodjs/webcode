@@ -16,6 +16,8 @@ interface ImportMetaEnv {
 	readonly VITE_WEBCODE_PROXY?: string;
 	/** The git hosts routed through it, comma-separated. */
 	readonly VITE_WEBCODE_PROXY_GIT_HOSTS?: string;
+	/** WebCode's former origin, whose data the first visit takes over (src/appDataMigration.ts). */
+	readonly VITE_WEBCODE_MIGRATE_FROM?: string;
 }
 
 declare module "virtual:webpod" {
