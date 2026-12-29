@@ -11,11 +11,19 @@ import type { Pod } from "@webpodjs/sdk";
 import { createPodWebSocketFactory } from "./pod-socket";
 import { bootsLinux, LINUX_STORAGE_KEY } from "./podMode";
 import type { WebSocketFactory } from "./workbench";
+import { attachedPod } from "./attachedPod";
 
 /** Where the page serves the packed server (server-tree.json, its chunks). */
 const SERVER_URL = new URL("webcode-server/", document.baseURI).href;
-/** The server's port in the pod. */
+/** The server's port in the pod: this one, or in another page's pod (attach mode) the first free one from it. */
 const PORT = 8000;
+
+/** The first port from `from` (to `from` + 99) that is not in `used`. */
+export function firstFreePort(used: Iterable<number>, from = PORT): number {
+	const taken = new Set(used);
+	for (let p = from; p < from + 100; p++) if (!taken.has(p)) return p;
+	throw new Error("no free port for the server from " + from + " to " + (from + 99));
+}
 /** Where host processes see the server: server/pack.mjs's prefix. */
 export const SERVER_APP_ROOT = "/opt/webcode-server";
 /** The server's data (settings, logs, extensions): in the pod's home, kept in its storage. */
@@ -246,12 +254,16 @@ async function addServerTree(pod: Pod): Promise<ServerManifest> {
 	return manifest;
 }
 
-/** Starts the server as a host process: resolves once it listens. */
-async function startServer(pod: Pod, manifest: ServerManifest): Promise<void> {
+/**
+ * Starts the server as a host process: resolves with its port once it listens. In another page's pod (attach mode)
+ * that page, or another WebCode attached to the pod, may listen on PORT already: the first free port from it.
+ */
+async function startServer(pod: Pod, manifest: ServerManifest): Promise<number> {
 	const t0 = performance.now();
+	const port = attachedPod() ? firstFreePort((await pod.net.listening()).map((l) => l.port)) : PORT;
 	const p = pod.spawn("node", [
 		manifest.prefix + "/out/server-main.js",
-		"--host", "127.0.0.1", "--port", String(PORT),
+		"--host", "127.0.0.1", "--port", String(port),
 		// Only this page reaches the port (through its pod): no token.
 		"--without-connection-token", "--accept-server-license-terms",
 		"--server-data-dir", SERVER_DATA_DIR,
@@ -278,7 +290,8 @@ async function startServer(pod: Pod, manifest: ServerManifest): Promise<void> {
 	void pump(p.stderr, (t) => console.warn("[webcode] server:", t.trimEnd())).catch(() => {});
 	p.exit.then((e) => failed(new Error("the server exited: " + JSON.stringify(e))), failed);
 	await ready;
-	log(manifest.version + " (" + manifest.commit.slice(0, 8) + ") listening on " + PORT + " after " + Math.round(performance.now() - t0) + " ms");
+	log(manifest.version + " (" + manifest.commit.slice(0, 8) + ") listening on " + port + " after " + Math.round(performance.now() - t0) + " ms");
+	return port;
 }
 
 /** The server's log folders kept: it makes one per start (<data dir>/data/logs/<start time>), and removes none. */
@@ -297,11 +310,12 @@ async function pruneServerLogs(pod: Pod): Promise<void> {
 }
 
 /**
- * Whether the server starts when the workbench first needs it rather than at once: on constrained devices (or with
- * ?lazyServer; ?eagerServer: at once). See createWebSocketFactory.
+ * Whether the server starts when the workbench first needs it rather than at once: on constrained devices and in
+ * another page's pod (attach mode: that page's processes have the memory first), or with ?lazyServer; ?eagerServer: at
+ * once. See createWebSocketFactory.
  */
 function lazyServer(): boolean {
-	return !params.has("eagerServer") && (params.has("lazyServer") || constrainedDevice());
+	return !params.has("eagerServer") && (params.has("lazyServer") || constrainedDevice() || attachedPod() !== undefined);
 }
 
 let downloadWhenSet = false;
@@ -332,14 +346,15 @@ export function createWebSocketFactory(pod: Promise<Pod>): WebSocketFactory | un
 	tree.catch(() => {});
 	void pod.then(writeShellEnv).catch((e) => console.warn("[webcode] terminals' shell startup file:", e));
 	const server = Promise.all([pod, needed, tree]).then(async ([p, , manifest]) => {
-		await startServer(p, manifest);
+		const port = await startServer(p, manifest);
 		// After it started (its folder of this start exists), off the way of the connection.
 		void pruneServerLogs(p).catch((e) => console.warn("[webcode] server: removing old logs:", e));
-		return p;
+		return { pod: p, port };
 	});
 	server.catch((e) => console.error("[webcode] server:", e));
 	return createPodWebSocketFactory(async (debugLabel) => {
 		if (!/-Management-/.test(debugLabel)) wanted("a connection " + debugLabel.replace(/-[0-9a-f-]{36}$/, ""));
-		return (await server).net.connect(PORT);
+		const { pod: p, port } = await server;
+		return p.net.connect(port);
 	});
 }

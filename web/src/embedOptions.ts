@@ -14,6 +14,11 @@ export interface EmbedOptions {
 	/** `?autostart=1`: start without the click. */
 	readonly autostart: boolean;
 	/**
+	 * `?attach=1`: the embedding page's pod, which it shares with the embed (the SDK's `embed(element, { pod })`,
+	 * attachedPod.ts): the embed boots none, waits for it instead of a click, and needs no cross-origin isolation.
+	 */
+	readonly attach: boolean;
+	/**
 	 * `?ephemeral=1`: a pod that keeps nothing (WebPod's ephemeral pod: in memory, gone with the page, each tab its own);
 	 * `?ephemeral=<n>M`: with at most n MiB in the workspace and in the home folder each.
 	 */
@@ -82,6 +87,7 @@ export function embedOptions(params: URLSearchParams, embedder: string): EmbedOp
 		podId: embedPodId(embedder, podName),
 		podName,
 		autostart: params.get("autostart") === "1",
+		attach: params.get("attach") === "1",
 		...(mib ? { ephemeral: { maxBytes: mib * 1048576 } } : ephemeral === "1" ? { ephemeral: true as const } : {}),
 		files: params.getAll("file").map(relativePath).filter((f): f is string => f !== undefined).slice(0, 20),
 		sidebar,
