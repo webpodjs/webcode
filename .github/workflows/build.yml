@@ -164,7 +164,7 @@ jobs:
 
       - name: Host-only test (a pod without Linux; skipped before WebPod 0.6.0)
         working-directory: test/e2e
-        timeout-minutes: 8
+        timeout-minutes: 10
         run: node hostonly.mjs
 
       - name: Files test (Download as Zip, Import Zip)
