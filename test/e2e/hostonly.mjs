@@ -230,13 +230,19 @@ try {
   await waitFor(locked, "the pod", () => !!globalThis.webcodePod, 60000);
   await locked.evaluate(async () => {
     const pod = await globalThis.webcodePod;
-    await pod.exec("node", ["-e", "require('fs').mkdirSync('/root/.webpod/.lock', { recursive: true })"]);
+    // (taken as wpm takes it: once a wpm of the boot's lets go of it, which removes it then)
+    await pod.exec("node", ["-e", "const fs = require('fs'); fs.mkdirSync('/root/.webpod', { recursive: true }); for (;;) { try { fs.mkdirSync('/root/.webpod/.lock'); break; } catch (e) { if (e.code !== 'EEXIST') throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100); } }"]);
   });
-  await locked.reload({ waitUntil: "domcontentloaded" });
-  const up = await waitFor(locked, "the pod, the lock there", async () => !!globalThis.webcodePod && !!(await globalThis.webcodePod.then(() => true, () => false)), 150000).then(() => true, () => false);
+  // Another tab takes the pod over: this one closes it (its home as it is, the lock in it).
+  const taker = await context.newPage();
+  await taker.goto(new URL(pageUrl).origin + "/?pod=hostonly-lock&e2e&linux=0", { waitUntil: "domcontentloaded" });
+  await taker.getByRole("button", { name: "Use it here" }).click({ timeout: 60000 });
+  await waitFor(taker, "the workbench", () => !!globalThis.webcodeWorkbench, 120000).catch(() => {});
+  const up = await waitFor(taker, "the pod, the lock there", async () => !!globalThis.webcodePod && !!(await globalThis.webcodePod.then(() => true, () => false)), 150000).then(() => true, () => false);
   check("another wpm's lock: the pod opens", up);
-  const toolsNotice = up ? await notification(locked, "The pod's tools (git, Python, search) could not be set up", 30000) : { item: null, all: [] };
+  const toolsNotice = up ? await notification(taker, "The pod's tools (git, Python, search) could not be set up", 30000) : { item: null, all: [] };
   check("another wpm's lock: the notification that the tools could not be set up", !!toolsNotice.item, toolsNotice.item ? "" : JSON.stringify(toolsNotice.all));
+  await taker.close();
   await locked.close();
 } finally {
   await browser.close();
