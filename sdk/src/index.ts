@@ -62,7 +62,7 @@ export interface EmbedOptions {
 	/**
 	 * The pod's id: embeds with the same one share a pod. Default: the project's own. Or a pod of this page
 	 * (`SharedPod`): the embed runs on it, shared with `WEBCODE_ALLOW`, and starts once attached (no click, no
-	 * cross-origin isolation needed in the embed); `ephemeral` and `linux` are the pod's then. Needs WebCode 0.4.0.
+	 * cross-origin isolation needed in the embed); `ephemeral` and `linux` are the pod's then. Needs WebCode 0.5.0.
 	 */
 	readonly pod?: string | SharedPod;
 	/**
@@ -274,7 +274,7 @@ export interface PodTab {
  * gesture), from a page whose Cross-Origin-Opener-Policy keeps its opener for WebCode's tab: not `same-origin`
  * (`same-origin-allow-popups`, or none; in Chromium, Document-Isolation-Policy isolates a page and keeps it). WebCode
  * takes pods only from the origins its deployment lists (VITE_WEBCODE_ATTACH_ORIGINS). Resolves once WebCode has
- * attached. Needs WebCode 0.4.0.
+ * attached. Needs WebCode 0.5.0.
  */
 export async function openOnPod(project: Exclude<Project, { files: unknown }>, pod: SharedPod, options: { origin?: string } = {}): Promise<PodTab> {
 	const origin = new URL(options.origin ?? DEFAULT_ORIGIN).origin;
