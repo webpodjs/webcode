@@ -272,39 +272,49 @@ export interface PodTab {
  * processes, no pod of its own. `project`: what it opens in the pod (`{ folder }`, or a repository or a template it
  * clones or makes there; files: write them into the pod first). Call it on a click (browsers open tabs on a user's
  * gesture), from a page whose Cross-Origin-Opener-Policy keeps its opener for WebCode's tab: not `same-origin`
- * (`same-origin-allow-popups`, or none; in Chromium, Document-Isolation-Policy isolates a page and keeps it). WebCode
- * takes pods only from the origins its deployment lists (VITE_WEBCODE_ATTACH_ORIGINS). Resolves once WebCode has
- * attached. Needs WebCode 0.5.0.
+ * (`same-origin-allow-popups`, or none; in Chromium, Document-Isolation-Policy isolates a page and keeps it: Firefox and
+ * Safari isolate a page, as a pod's needs, only with `same-origin`, so this is for Chromium). WebCode takes pods only
+ * from the origins its deployment lists (VITE_WEBCODE_ATTACH_ORIGINS). Resolves once WebCode has attached; when its tab
+ * loads again (Reload Window), it attaches again, on a new share. Needs WebCode 0.5.0.
  */
 export async function openOnPod(project: Exclude<Project, { files: unknown }>, pod: SharedPod, options: { origin?: string } = {}): Promise<PodTab> {
 	const origin = new URL(options.origin ?? DEFAULT_ORIGIN).origin;
 	const url = new URL(embedUrl({ project, origin }));
 	const tab = window.open(new URL("/embed/attach.html" + url.search, origin).href, "_blank");
 	if (!tab) throw new EmbedError("the browser did not open a tab (openOnPod() needs a click)");
+	// The tab's share, a new one each time the attach page loads (a Reload Window too): the tab says it is ready again,
+	// and the earlier share is revoked. Listened to until close().
 	let share: { revoke(): void } | undefined;
+	let attached: ((error?: Error) => void) | undefined;
+	const onMessage = (event: MessageEvent) => {
+		if (event.source !== tab || event.origin !== origin) return;
+		if (event.data?.type === "webcode-attach-ready") {
+			share?.revoke();
+			const s = pod.share({ allow: WEBCODE_ALLOW });
+			share = s;
+			tab.postMessage({ type: "webcode-attach", version: PROTOCOL }, origin, [s.port]);
+		} else if (event.data?.type === "webcode-attach-result") {
+			attached?.(event.data.error ? new EmbedError(String(event.data.error)) : undefined);
+		}
+	};
+	const close = () => {
+		removeEventListener("message", onMessage);
+		share?.revoke();
+		share = undefined;
+	};
+	addEventListener("message", onMessage);
 	await new Promise<void>((resolve, reject) => {
-		const timer = setTimeout(() => done(new EmbedError("WebCode's tab did not answer (does this page's Cross-Origin-Opener-Policy keep its opener?)")), READY_TIMEOUT);
-		const done = (error?: Error) => {
+		const timer = setTimeout(() => attached?.(new EmbedError("WebCode's tab did not answer (does this page's Cross-Origin-Opener-Policy keep its opener?)")), READY_TIMEOUT);
+		attached = (error) => {
+			attached = undefined;
 			clearTimeout(timer);
-			removeEventListener("message", onMessage);
 			if (error) {
-				share?.revoke();
+				close();
 				reject(error);
 			} else resolve();
 		};
-		const onMessage = (event: MessageEvent) => {
-			if (event.source !== tab || event.origin !== origin) return;
-			if (event.data?.type === "webcode-attach-ready" && !share) {
-				const s = pod.share({ allow: WEBCODE_ALLOW });
-				share = s;
-				tab.postMessage({ type: "webcode-attach", version: PROTOCOL }, origin, [s.port]);
-			} else if (event.data?.type === "webcode-attach-result") {
-				done(event.data.error ? new EmbedError(String(event.data.error)) : undefined);
-			}
-		};
-		addEventListener("message", onMessage);
 	});
-	return { close: () => share?.revoke() };
+	return { close };
 }
 
 type Pending = { resolve(value: unknown): void; reject(error: Error): void };
