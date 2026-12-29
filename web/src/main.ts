@@ -15,7 +15,7 @@ import { browserCommands, setUpBrowserIntegration } from "./browser";
 import { extensionOptions } from "./extensions";
 import { LANGUAGES, loadMessages } from "./languages";
 import { serverTreeFiles } from "./serverFiles";
-import { contributeToolsBootOptions } from "./tools";
+import { contributeToolsBootOptions, registerTools, type ToolLock } from "./tools";
 import { contributeNetworkBootOptions } from "./network";
 import { holdPod } from "./tabs";
 import { phoneConfigurationDefaults, preventPageZoom } from "./phone";
@@ -119,8 +119,10 @@ const fastNetwork = workbenchScript?.fast ?? Promise.race([
 // under 13-16 Mbit/s). Then the pod's assets (about 80 MB on a first visit) would share the link with it, and the first
 // screen wait for them all: the pod boots once the workbench is there.
 let pod: Promise<Pod> | undefined;
+/** Why the pod's tools could not be registered at its boot (registerTools), if they could not. */
+let toolsFailure: string | undefined;
 if (attached) {
-	// Booted by the page that shares it: WebCode's tools are registered in it here (at boot for a pod of its own).
+	// Booted by the page that shares it: WebCode's tools are registered in it here (once it is up, for a pod of its own too).
 	pod = Promise.resolve(attached.pod);
 	void attached.pod.tools.register([...TOOLS, RIPGREP_TOOL]).catch((e) => console.warn("[webcode] the pod's tools:", e));
 	// The server starts once needed (server.ts lazyServer): its chunks download then.
@@ -131,7 +133,13 @@ if (attached) {
 	// ?podLog: all of WebPod's log (engine, FS and net Workers, host processes) on the console, not only warnings.
 	const onLog = params.has("podLog") ? { onLog: (level: string, text: string) => console.info("[webpod " + level + "] " + text) } : {};
 	const options = contributeNetworkBootOptions(contributeToolsBootOptions(contributeRemoteServicesBootOptions(contributeBootOptions({ id: podId, hostExec: { node: true, ...onLog }, ...onLog, ...(execution.frame ? { executionOrigin: execution.frame } : {}), ...(embed?.ephemeral ? { ephemeral: embed.ephemeral } : {}) }))));
-	const boot = test?.podBootError ? () => Promise.reject(Object.assign(new Error(test.podBootError!.message), { code: test.podBootError!.code })) : () => bootPod(options);
+	// The tools once the pod is up (registerTools): a failure to register them leaves the pod up without them. `tools: []`
+	// in the boot, as the image's would be registered there otherwise.
+	const { tools: podTools, ...rest } = options as Record<string, unknown> & { tools?: ToolLock[] };
+	const boot = test?.podBootError ? () => Promise.reject(Object.assign(new Error(test.podBootError!.message), { code: test.podBootError!.code })) : () => bootPod({ ...rest, tools: [] }).then(async (p) => {
+		toolsFailure = await registerTools(p, podTools ?? []);
+		return p;
+	});
 	pod = fastNetwork.then((fast) => (fast ? undefined : workbenchModule.catch(() => undefined))).then(boot);
 	// The server's tree (25 MB): on a fast network at once, on a slow one after the pod's assets (the files and a
 	// terminal show sooner, Node extensions come a little later). A host-only pod's are host-exec's: then at once.
@@ -276,6 +284,9 @@ async function main(): Promise<void> {
 		webcode: workbenchPod ? { pod: workbenchPod, podId, workspaceRoot: opened, readOnlyTrees: serverFiles ? [serverFiles] : [], remoteEnvironment: { appRoot: SERVER_APP_ROOT }, openFromUrl: project, env: terminalEnv(), previewPage: new URL("preview.html", document.baseURI).href, storage: workbenchPod.then((p) => test?.podStorage ?? podStorage(p, executionHost)), constrainedDevice: constrainedDevice(), linux: LINUX, embed: embed && { files: embed.files.map((f) => opened + "/" + f), sidebar: embed.sidebar, terminal: embed.terminal, onPreview: (p: { port: number; url: string }) => embedSession.onPreview(p), ephemeral: !!embed.ephemeral }, ...(embed || attached ? {} : { pods: podsOf({ id: podId, pod: workbenchPod }) }) } : undefined,
 	};
 	workbench.create(document.body, options);
+	void pod?.then(() => {
+		if (toolsFailure) void workbench.window.showInformationMessage("The pod's tools (git, Python, search) could not be set up: " + toolsFailure + ". WebCode tries again in a minute or so; reload the page if they are still missing.");
+	}, () => {});
 	// The embed's SDK drives the pod and the workbench from now on (embedChannel.ts).
 	if (embed && workbenchPod) embedSession.attach({ pod: workbenchPod, folder: opened, executeCommand: (id, ...args) => workbench.commands.executeCommand(id, ...args) });
 	// For tests (?e2e) and the console under vite dev: the workbench's commands, and its URI class.

@@ -8,7 +8,8 @@
 // shell) runs a command, node and the default tools (coreutils' ls) in it, and search finds a file's text (ripgrep's
 // tool). A program that needs Linux (apk) is not found: a notification offers to reopen the pod with Linux, which loads
 // the page with ?linux=1, the same pod, its files there. The setting's copy in the page's storage ("0") boots the
-// pod without Linux too, without ?linux.
+// pod without Linux too, without ?linux. A lock of another wpm in the pod's home: the pod opens without its tools, and a
+// notification says so.
 // Serves dist/web with vite preview (serve.mjs) unless --no-serve. Skipped with a WebPod before 0.6.0 (web/webpod.json),
 // which has no host terminals and refuses tools in a host-only pod; --any-webpod runs it anyway (a newer WebPod's
 // packages in place of that version's).
@@ -221,6 +222,22 @@ try {
   const nativeFound = native ? { item: nativeToast } : await notification(other, "fake-elf needs Linux", 1000);
   check("a native executable: the notification says it needs Linux, and why", !!nativeFound.item, nativeFound.item ? "" : JSON.stringify(nativeFound.all));
   await other.evaluate(() => localStorage.removeItem("webcode.pod.linux"));
+
+  // A lock of another wpm in the pod's home (left by a tab that closed the pod while it was installing tools): the
+  // tools' registration waits a minute for it, then fails. The pod opens without them, and a notification says so.
+  const locked = await context.newPage();
+  await locked.goto(new URL(pageUrl).origin + "/?pod=hostonly-lock&e2e&linux=0", { waitUntil: "domcontentloaded" });
+  await waitFor(locked, "the pod", () => !!globalThis.webcodePod, 60000);
+  await locked.evaluate(async () => {
+    const pod = await globalThis.webcodePod;
+    await pod.exec("node", ["-e", "require('fs').mkdirSync('/root/.webpod/.lock', { recursive: true })"]);
+  });
+  await locked.reload({ waitUntil: "domcontentloaded" });
+  const up = await waitFor(locked, "the pod, the lock there", async () => !!globalThis.webcodePod && !!(await globalThis.webcodePod.then(() => true, () => false)), 150000).then(() => true, () => false);
+  check("another wpm's lock: the pod opens", up);
+  const toolsNotice = up ? await notification(locked, "The pod's tools (git, Python, search) could not be set up", 30000) : { item: null, all: [] };
+  check("another wpm's lock: the notification that the tools could not be set up", !!toolsNotice.item, toolsNotice.item ? "" : JSON.stringify(toolsNotice.all));
+  await locked.close();
 } finally {
   await browser.close();
   await server?.stop();
