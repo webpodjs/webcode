@@ -11,7 +11,10 @@ const PROTOCOL = 1;
 
 type Handler = (...params: any[]) => unknown;
 
-/** Waits for the parent window's port, then answers it: `before` at once, the rest once the embed has started. */
+/**
+ * Waits for the parent window's port, then answers it: `before` at once, the rest once the embed has started. A
+ * request's transferred ports (the pod's share, attach mode) come to its handler after its params.
+ */
 export function listenForSdk(allowed: readonly string[] | undefined, before: Record<string, Handler>, host: Promise<EmbedHost>): { send(event: string, data: unknown): void } {
 	let port: MessagePort | undefined;
 	const send = (event: string, data: unknown) => port?.postMessage({ event, data });
@@ -32,7 +35,7 @@ export function listenForSdk(allowed: readonly string[] | undefined, before: Rec
 				const handler = Object.hasOwn(handlers, method) ? handlers[method] : undefined;
 				try {
 					if (!handler) throw Object.assign(new Error("no method " + method), { code: "ENOSYS" });
-					p.postMessage({ id, result: await handler(...params) });
+					p.postMessage({ id, result: await handler(...params, ...(e.ports.length ? [e.ports] : [])) });
 				} catch (error) {
 					const err = error as { message?: string; code?: string };
 					p.postMessage({ id, error: { message: String(err?.message ?? error), ...(typeof err?.code === "string" ? { code: err.code } : {}) } });

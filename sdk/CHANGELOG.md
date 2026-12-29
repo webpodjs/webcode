@@ -2,9 +2,12 @@
 
 The versions of `@webpodjs/webcode-sdk`, and the WebCode each needs at `origin`.
 
-## Unreleased
+## 0.3.0
+
+Needs WebCode 0.5.0 for a pod of the page's (`embed(element, { pod })`, `openOnPod`); the rest needs what it needed in 0.2.0.
 
 - `origin` defaults to `https://code.webpod.top`, WebCode's address now. `https://webpod.top`, the former default, keeps WebCode's embed page (`/embed/`), so pages on SDK 0.2.0 and earlier keep working.
+- `embed(element, { pod })` with a pod of the page's (WebPod 0.8.0's `pod.share()`): the embed runs on it, shared with `WEBCODE_ALLOW`, and starts once attached; `openOnPod(project, pod)`: WebCode in a tab of its own on it, through the attach page, for the origins WebCode's deployment lists (Chromium only), attached again when the tab reloads; `podOptions({ origin })`: what WebCode needs of the pod, for `Pod.boot`. Needs WebCode 0.5.0; an older embed page boots a pod of its own and ignores the page's.
 
 ## 0.2.0
 

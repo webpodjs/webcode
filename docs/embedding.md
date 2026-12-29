@@ -90,6 +90,28 @@ A page without a bundler imports it from WebCode, which serves the same module a
 - **A project of files** (`project: { files, name }`, `files=1` in the URL): the SDK gives the files once connected, before the embed starts (Start waits for them). The page writes them into `/workspace/<name>` before the workbench reads the folder, unless the folder has files already (an earlier visit's, with the user's changes). Its pod is named after a hash of the name and the files: other files, another pod. Up to 10,000 files, 64 MB.
 - **`open(project)`** opens the project in WebCode in a tab of its own, the user's own WebCode, which the site has no hold on afterwards. A repository or a template goes by URL. Files go through the handoff page, `/embed/handoff.html`: WebCode's page cuts itself off from its opener (`Cross-Origin-Opener-Policy`), the handoff page does not; it tells its opener it is ready, takes the files it posts, keeps them in the app origin's IndexedDB and becomes WebCode's page with `?import=<id>` (`web/src/handoff.ts`, `handoffStore.ts`), which writes them into a new folder of the user's pod, `/workspace/<name>-<4 hex digits>`, recorded as not trusted as a project a link makes ([workspace-trust.md](workspace-trust.md)). Call `open()` on a click (browsers open tabs on a user's gesture), from a page without `Cross-Origin-Opener-Policy: same-origin`: that header cuts the page off from the tab it opens too. An embed of files does the same for its own Open in WebCode.
 
+## A pod of the page's
+
+A page that runs a pod of its own (WebPod 0.8.0 and later: `pod.share()`) can show WebCode on it rather than on a pod of the embed's: the same files and processes, in the page and in the editor. WebCode attaches to a share of the pod (WebPod's `Pod.attach`) and boots none.
+
+```js
+import { Pod } from "@webpodjs/sdk";
+import { embed, openOnPod, podOptions } from "@webpodjs/webcode-sdk";
+
+const pod = await Pod.boot({ id: "my-app", ...podOptions() });  // podOptions(): what WebCode needs of the pod
+const vm = await embed("editor", { pod, project: { folder: "/workspace/app" } });
+button.onclick = async () => {
+  const tab = await openOnPod({ folder: "/workspace/app" }, pod);  // WebCode in a tab of its own, on the same pod
+  // tab.close(): its share ends
+};
+```
+
+- **`podOptions({ origin })`** is what WebCode needs of the pod, merged into the page's own `Pod.boot` options: host processes (`hostExec: { node: true }`: the server and the extension host run as WebPod's host node), `waitFor: "workspace"`, and git's remotes, GitHub's release downloads and Alpine's packages routed through WebCode's CORS proxy at `origin` (`/_proxy`). The proxy answers the execution origins its deployment lists (`PROXY_ORIGINS`), where the pods' net Workers make the requests: a page on another execution origin than WebCode's has it listed there, or routes those hosts otherwise.
+- **`embed(element, { pod })`**: the SDK shares the pod with the embed page (`/embed/?attach=1`) once it is connected, with `WEBCODE_ALLOW` (files, processes, network, host processes' trees), a new share each time the embed page loads (Reload Window) and the earlier one revoked. The embed starts once attached, without a click, and needs no cross-origin isolation of its own: the pod runs in the page, which does (in Chromium, with `Document-Isolation-Policy`; elsewhere, `Cross-Origin-Opener-Policy` and `Cross-Origin-Embedder-Policy`). `ephemeral` and `linux` are the pod's: the embed runs Linux where the pod has it. The editor's server listens on the first free port of the pod from 8000. `vm.destroy()` revokes the share: the server, terminals and tasks WebCode started end (the share's `onDetach`, `hangup`), the pod and its files stay the page's; `destroy({ deleteStorage: true })` is an `EmbedError` of code `EINVAL` (the page disposes its pod).
+- **`openOnPod(project, pod, { origin })`** opens WebCode in a tab of its own on the pod, through the attach page, `/embed/attach.html`: it tells its opener it is ready, takes the share's port, attaches (`web/src/attach.ts`) and becomes WebCode's workbench on that pod with the project (`{ folder }`, or a repository or a template it clones or makes there; a project of files: write them into the pod first). It resolves once WebCode has attached, with a `PodTab`. When the tab loads again (Reload Window), it attaches again, on a new share, and the earlier one is revoked. `close()` revokes the share and stops answering the tab: WebCode's processes in the pod end, and the tab's workbench loses its server. Call it on a click, from a page whose `Cross-Origin-Opener-Policy` keeps its opener for the tab: not `same-origin` (`same-origin-allow-popups`, or none; in Chromium, `Document-Isolation-Policy` isolates a page that keeps it). So it is for Chromium: Firefox and Safari isolate a page, as a pod needs, only with `same-origin`, which leaves the tab no opener. The attach page sends no `Cross-Origin-Opener-Policy`, and is not framed.
+- **Only listed origins open WebCode on their pod.** The attach page is WebCode's own origin, the user's settings and extensions' state: it takes a pod from WebCode's own origin and from those its deployment lists (`VITE_WEBCODE_ATTACH_ORIGINS`, comma-separated, at build; by default `https://dsh.webpod.top`, WebDSH), and answers the others with an error. It signs in to nothing, as an embed. An embed (`/embed/?attach=1`) takes the pod of any page that frames it, as it takes its SDK's channel: the embed's storage is that site's.
+- `embed({ pod })` and `openOnPod` need WebCode 0.5.0 at `origin`, and WebPod 0.8.0 in the page (`pod.share`) and in WebCode.
+
 ## An example
 
 [examples/embed/index.html](examples/embed/index.html) is a site's page with WebCode in it: a project of files embedded with the SDK, and buttons that drive it (a command run in the pod, a file written and opened, the editor's problems, Open in WebCode). Its server (`terminal: "npm start"`) runs in a terminal of the embed once the user trusts the folder, and shows beside the editor (`view: "both"`); the page logs its address (`onPreview`). Serve it from any origin, as a site would:
@@ -110,7 +132,8 @@ Any site can frame `/embed/` and drive it with the SDK. What keeps the user's ow
 - **No sign-in**: nothing an embed has gives access to the user's accounts.
 - **Workspace Trust**: nothing of the project runs (installs, a `terminal` command, tasks) until the user trusts it in the embed; `vm.run` is the site's own command, in the site's own pod.
 - **A handoff asks the user.** The handoff page shows which site gives the project and how many files, and imports nothing until the user chooses Open there (a click on WebCode's page, which the site cannot make): a site cannot import files into the user's WebCode by itself. They go into a new folder of the user's pod, under Workspace Trust.
-- **Only `/embed/` is framed**: the app's other pages refuse framing (`frame-ancestors 'none'`), as does the handoff page.
+- **A pod of the page's** (above): an embed runs on the page's pod with what the share allows; the attach page, on WebCode's own origin, takes pods from the listed origins only.
+- **Only `/embed/` is framed**: the app's other pages refuse framing (`frame-ancestors 'none'`), as do the handoff and attach pages.
 
 ## Trying it locally
 

@@ -243,14 +243,14 @@ function proxies(): Plugin {
  * Framing, as deployed (deploy/app/_headers, worker.js): the embed page (/embed/) is the one page of the app that other
  * sites may frame (their isolated pages: Cross-Origin-Resource-Policy), and other sites import the SDK from there; the
  * app's other pages refuse it. Their HTML only: under the dev server and vite preview the workbench's frames are served
- * from this server too, on names under localhost. The handoff page is not isolated: its opener, another site's page,
- * must reach it (handoff.ts).
+ * from this server too, on names under localhost. The handoff page and the attach page are not isolated: their opener,
+ * another site's page, must reach them (handoff.ts, attach.ts).
  */
 function framing(): Plugin {
   const ISOLATION = /^cross-origin-(opener|embedder)-policy$/i;
   const middleware: Connect.NextHandleFunction = (req, res, next) => {
     const path = (req.url ?? "/").split("?")[0];
-    if (path === "/embed/handoff.html") {
+    if (path === "/embed/handoff.html" || path === "/embed/attach.html") {
       const setHeader = res.setHeader.bind(res);
       res.setHeader = (name, value) => (ISOLATION.test(name) ? res : setHeader(name, value));
       res.setHeader("Content-Security-Policy", "frame-ancestors 'none'");
@@ -316,8 +316,8 @@ export default defineConfig(({ command }) => ({
   preview: { port: 8080 },
   build: {
     target: "es2022",
-    // The app's page, the embed page and the handoff page (embed/, docs/embedding.md).
-    rolldownOptions: { input: { main: resolve(import.meta.dirname, "index.html"), embed: resolve(import.meta.dirname, "embed", "index.html"), handoff: resolve(import.meta.dirname, "embed", "handoff.html") } },
+    // The app's page, the embed page, the handoff page and the attach page (embed/, docs/embedding.md).
+    rolldownOptions: { input: { main: resolve(import.meta.dirname, "index.html"), embed: resolve(import.meta.dirname, "embed", "index.html"), handoff: resolve(import.meta.dirname, "embed", "handoff.html"), attach: resolve(import.meta.dirname, "embed", "attach.html") } },
   },
   define: {
     __WEBCODE_VSCODE_PATH__: JSON.stringify(command === "build" ? VSCODE_PATH : "vscode/"),
