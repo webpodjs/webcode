@@ -42,7 +42,7 @@ if (options.themeType === "light") document.documentElement.classList.add("light
 let attach!: (host: EmbedHost) => void;
 embedSession.attach = (host) => attach(host);
 const host = new Promise<EmbedHost>((resolve) => (attach = resolve));
-const channel = listenForSdk(params.get("origins")?.split(",").filter(Boolean), {
+const channel = listenForSdk(params.get("origins")?.split(",").filter(Boolean), embedderOrigin(), {
 	// The project's files, once, before the embed starts (the SDK gives them again when this page loads again: then
 	// they are in the pod already).
 	project: (project: { name?: unknown; files?: unknown }) => {

@@ -3,7 +3,9 @@
  *  Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 // The SDK's channel on the embed page (docs/embedding.md, sdk/): a MessagePort that the parent window gives, and
-// only it (from the origins of ?origins=, when the URL lists them). Requests `{ id, method, params }` are answered
+// only it, of the embedding site's origin, which the embed's pods and storage are named after (embedderOrigin: the
+// top-level page's): a frame of another origin's in that site's page (an ad, a widget) does not drive that site's pods.
+// And of the origins of ?origins=, when the URL lists them. Requests `{ id, method, params }` are answered
 // `{ id, result }` or `{ id, error }`; events go as `{ event, data }`. The pod's files are the project folder's only.
 import type { EmbedHost } from "./embedSession";
 import { FEATURES } from "./provision.ts";
@@ -12,19 +14,24 @@ const PROTOCOL = 1;
 
 type Handler = (...params: any[]) => unknown;
 
+/** Whether the parent window, of `origin`, may drive the embed of `embedder`'s (embedderOrigin), given ?origins=. */
+export function controlsEmbed(origin: string, embedder: string, allowed: readonly string[] | undefined): boolean {
+	return origin !== "null" && origin === embedder && (!allowed || allowed.includes(origin));
+}
+
 /**
  * Waits for the parent window's port, then answers it: `before` at once, the rest once the embed has started. A
  * request's transferred ports (the pod's share, attach mode) come to its handler after its params.
  */
-export function listenForSdk(allowed: readonly string[] | undefined, before: Record<string, Handler>, host: Promise<EmbedHost>): { send(event: string, data: unknown): void } {
+export function listenForSdk(allowed: readonly string[] | undefined, embedder: string, before: Record<string, Handler>, host: Promise<EmbedHost>): { send(event: string, data: unknown): void } {
 	let port: MessagePort | undefined;
 	const send = (event: string, data: unknown) => port?.postMessage({ event, data });
 	const handlers = { ...before, ...started(host, send) };
 	if (window.parent !== window) {
 		addEventListener("message", (event) => {
 			if (event.source !== window.parent || event.data?.type !== "webcode-embed-connect" || !event.ports[0]) return;
-			if (allowed && !allowed.includes(event.origin)) {
-				console.warn("[webcode] the embedding page's origin is not in ?origins=: " + event.origin);
+			if (!controlsEmbed(event.origin, embedder, allowed)) {
+				console.warn("[webcode] " + event.origin + " may not drive this embed: " + (event.origin !== embedder ? "the site's page is " + embedder + "'s" : "not in ?origins="));
 				return;
 			}
 			// The parent connects again when this page loads again; a page has one port.
