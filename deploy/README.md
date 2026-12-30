@@ -110,24 +110,28 @@ the cdn's wildcard route would otherwise take it (a route comes before a Custom 
 under the wildcard). webpod.top's Custom Domain moves from the former demo's Worker (webpodjs/webpod-examples, `webpod-top`):
 detach it there first (Workers & Pages, the Worker, Settings, Domains & Routes), then deploy the app.
 
-**The sites' partitions.** WebCode's tab on a site's pod (the SDK's `openOnPod`) is at `https://<key>-code.webpod.top`,
+**The sites' partitions.** WebCode's tab on a site's pod (the SDK's `openOnPod`) is at `https://<key>-code.webpodapps.top`,
 an origin for each site (`<key>`: the first 16 hex digits of SHA-256 of the site's origin; docs/embedding.md, "Sites
-apart"), served by `webcode-app` too: the route `*-code.webpod.top/*` (`app/wrangler.toml`; staging's
-`<key>-code-staging.webpod.top`, the route `*-code-staging.webpod.top/*`). The page's `VITE_WEBCODE_PARTITIONS`
-(`deploy.sh`, `WEBCODE_PARTITIONS`) and the Worker's `PARTITIONS` name them (`https://{key}-code.webpod.top`). Names of one
-label under webpod.top: its proxied wildcard DNS record (`*`, `AAAA 100::`; the records of other names come first) and
-Universal SSL cover them. They have a Worker of their own, `webcode-sites` (`app/wrangler.toml`'s
-`[env.production-sites]`; staging's `webcode-sites-staging`, `[env.staging-sites]`), with the app's code and files,
-which deploy.sh deploys after the app's: it answers every request there (`run_worker_first = true`), and each with
-`Content-Security-Policy: frame-src 'self' <SITE_FRAMES>; object-src 'none'`, so that no document there frames the
-execution origin or the previews (docs/embedding.md, "Sites apart"). It answers neither the app's pages (`/`, every
-page but `/embed/attach.html`) nor sign-in (`/_auth`); the attach page, the files it loads and the gallery as on
-code.webpod.top. On another name the route matches (`foo-code.webpod.top`: not 16 hex digits) it answers 404 to
-everything. The workbench's frames there are the cdn's copies below `site/` (`stg/site/` on staging: build.sh stages
-them, `VITE_WEBCODE_SITE_FRAMES` and the Worker's `SITE_FRAMES` name them), which `cdn/_headers` answers with a
-`frame-src` of those copies alone. They are webpod.top's site, as code.webpod.top:
-the browser's HTTP cache, partitioned by the top-level site, has the workbench's files once for all of them; what keeps a
-site's storage apart is its origin (IndexedDB, localStorage, service workers are per origin; WebCode sets no cookies).
+apart"); staging's at `<key>-code-staging.webpodapps.top`. The page's `VITE_WEBCODE_PARTITIONS` (`deploy.sh`,
+`WEBCODE_PARTITIONS`) and the Worker's `PARTITIONS` name them (`https://{key}-code.webpodapps.top`). They are on a
+domain of their own, webpodapps.top (a zone of WebCode's account), not webpod.top: the tab is a top-level page of
+another site than the user's WebCode (code.webpod.top), so what the browser keeps by the top-level site (a frame's
+storage, the HTTP cache) is not the user's WebCode's there. Names of one label under webpodapps.top: its proxied
+wildcard DNS record (`*`, `AAAA 100::`) and Universal SSL cover them. They have a Worker of their own, `webcode-sites`
+(`app/wrangler.toml`'s `[env.production-sites]`, the route `*-code.webpodapps.top/*` of the zone webpodapps.top;
+staging's `webcode-sites-staging`, `[env.staging-sites]`, `*-code-staging.webpodapps.top/*`), with the app's code
+and files, which deploy.sh deploys after the app's: it answers every request there (`run_worker_first = true`), and
+each with `Content-Security-Policy: frame-src 'self' <SITE_FRAMES>; object-src 'none'`, so that no document there
+frames the execution origin or the previews (all the partitions are one site, webpodapps.top: in a frame there, the
+execution origin would have the storage of every site's tab; docs/embedding.md, "Sites apart"). It answers neither the
+app's pages (`/`, every page but `/embed/attach.html`) nor sign-in (`/_auth`); the attach page, the files it loads
+and the gallery as on code.webpod.top. On another name the route matches (`foo-code.webpodapps.top`: not 16 hex
+digits) it answers 404 to everything. The workbench's frames there are the cdn's copies below `site/` (`stg/site/` on
+staging: build.sh stages them, `VITE_WEBCODE_SITE_FRAMES` and the Worker's `SITE_FRAMES` name them), which
+`cdn/_headers` answers with a `frame-src` of those copies alone. The browser's HTTP cache, partitioned by the
+top-level site, has the workbench's files once for all the partitions (one site), apart from code.webpod.top's: a
+user's first tab on a site's pod downloads the workbench once more. What keeps one site's storage apart from another's
+is its origin (IndexedDB, localStorage, service workers are per origin; WebCode sets no cookies).
 
 WebCode moved from `webpod.top` to `code.webpod.top`. webpod.top stays a Custom Domain of `webcode-app` until its
 next site (WebPod's showcase) takes it, with `MOVED_HOSTS` and `APP_ORIGIN` (`app/wrangler.toml`): its page (`/`)

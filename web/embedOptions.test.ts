@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { controlsEmbed, inFolder } from "./src/embedChannel.ts";
-import { embedOptions, embedPodId, filesPodName, openInWebCodeUrl } from "./src/embedOptions.ts";
+import { embedderOrigin, embedOptions, embedPodId, filesPodName, onWebCodeSite, openInWebCodeUrl } from "./src/embedOptions.ts";
 
 const SITE = "https://docs.example";
 const options = (query: string, embedder = SITE) => embedOptions(new URLSearchParams(query), embedder);
@@ -114,4 +114,38 @@ test("the embed's channel: from the embedding site's own page only (the origin i
   assert.ok(!controlsEmbed("null", "null", undefined));
   assert.ok(controlsEmbed("https://docs.example", "https://docs.example", ["https://docs.example"]));
   assert.ok(!controlsEmbed("https://docs.example", "https://docs.example", ["https://other.example"]));
+});
+
+test("no embed in a page of WebCode's own sites: webpod.top's and the partitions' webpodapps.top", () => {
+  for (const origin of ["https://webpod.top", "https://code.webpod.top", "https://staging.webpod.top", "https://dsh.webpod.top", "https://0123456789abcdef-code.webpodapps.top", "https://webpodapps.top", "http://a.b.webpod.top:8080"]) {
+    assert.ok(onWebCodeSite(origin), origin);
+  }
+  for (const origin of ["https://example.com", "https://notwebpod.top", "https://webpod.top.example", "https://webpodjs.com", "https://xwebpodapps.top", "http://localhost:8091", "null", ""]) {
+    assert.ok(!onWebCodeSite(origin), origin);
+  }
+});
+
+test("the embedding site: the top-level page's, else the parent's referrer in a frame of the top, else not known", () => {
+  const g = globalThis as Record<string, unknown>;
+  const saved = { window: g.window, location: g.location, document: g.document };
+  const at = (frame: { top: boolean; nested?: boolean; ancestors?: string[]; referrer?: string }) => {
+    const top = {}, parent = frame.nested ? {} : top;
+    const self = frame.top ? undefined : {};
+    const win = self ?? top;
+    Object.assign(win, { top, parent: frame.top ? top : parent });
+    g.window = win;
+    g.location = { origin: "https://code.example", ancestorOrigins: frame.ancestors };
+    g.document = { referrer: frame.referrer ?? "" };
+    return embedderOrigin();
+  };
+  try {
+    assert.equal(at({ top: true }), "https://code.example");
+    assert.equal(at({ top: false, ancestors: ["https://ad.example", "https://site.example"], nested: true }), "https://site.example");
+    assert.equal(at({ top: false, referrer: "https://site.example/page?x" }), "https://site.example");
+    // Firefox: no ancestorOrigins.
+    assert.equal(at({ top: false, nested: true, referrer: "https://ad.example/" }), "null");
+    assert.equal(at({ top: false, referrer: "" }), "null");
+  } finally {
+    Object.assign(g, saved);
+  }
 });

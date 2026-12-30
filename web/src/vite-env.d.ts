@@ -22,7 +22,7 @@ interface ImportMetaEnv {
 	readonly VITE_WEBCODE_MIGRATE_FROM?: string;
 	/** The origins that may open the attach page on WebCode's own origin, comma-separated (src/attachOrigins.ts). */
 	readonly VITE_WEBCODE_ATTACH_ORIGINS?: string;
-	/** The sites' partition origins, with {key} in the host (src/partition.ts): https://{key}-code.webpod.top. */
+	/** The sites' partition origins, with {key} in the host (src/partition.ts): https://{key}-code.webpodapps.top. */
 	readonly VITE_WEBCODE_PARTITIONS?: string;
 }
 

@@ -59,18 +59,39 @@ export function embedPodId(embedder: string, name: string): string {
 
 /**
  * The origin of the site that embeds the page: the top-level page's (`location.ancestorOrigins`: Chromium, Safari),
- * else the parent's (`document.referrer`, unless its referrer policy leaves it out); the page's own when it is not in a
- * frame.
+ * else, in a frame of the top-level page, the parent's (`document.referrer`: the SDK's iframe has
+ * `referrerpolicy="origin"`); the page's own when it is not in a frame. "null" when it is not known (Firefox in a
+ * frame of a frame, a parent whose referrer policy leaves it out): the embed page does not start then (embed.ts).
  */
 export function embedderOrigin(): string {
 	if (window.top === window) return location.origin;
 	const ancestors = location.ancestorOrigins;
 	if (ancestors?.length) return ancestors[ancestors.length - 1];
+	if (window.parent !== window.top) return "null";
 	try {
 		return new URL(document.referrer).origin;
 	} catch {
 		return "null";
 	}
+}
+
+/**
+ * The sites of WebCode's own pages (webpod.top: code.webpod.top, staging.webpod.top) and of the sites' partitions
+ * (webpodapps.top: docs/embedding.md, "Sites apart"). The browser keeps a frame's storage by the top-level site: in a
+ * page of one of them the embed's frames of the execution origin and of the previews would have that site's, the user's
+ * pods and previews in WebCode, or those of every site's tab.
+ */
+const WEBCODE_SITES = ["webpod.top", "webpodapps.top"];
+
+/** Whether `origin` is of one of WebCode's sites (WEBCODE_SITES): its host is the site's name or one under it. */
+export function onWebCodeSite(origin: string): boolean {
+	let host: string;
+	try {
+		host = new URL(origin).hostname;
+	} catch {
+		return false;
+	}
+	return WEBCODE_SITES.some((site) => host === site || host.endsWith("." + site));
 }
 
 /** The options of the embed page's URL, in a page of `embedder` (embedderOrigin). */

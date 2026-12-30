@@ -55,17 +55,19 @@ PROXY_ORIGINS = "https://webpodexec.top,https://exec.webpod.top"
 GITHUB_CLIENT_ID = "Ov23limKQr0p5Njf9He6"
 MOVED_HOSTS = "webpod.top"
 APP_ORIGIN = "https://code.webpod.top"
-PARTITIONS = "https://{key}-code.webpod.top"
+PARTITIONS = "https://{key}-code.webpodapps.top"
 
-# The sites' partitions, the attach page for each site's pod (<key>-code.webpod.top: docs/embedding.md, "Sites apart"):
-# a Worker of their own, the same code and files, which answers every request there (run_worker_first), each with the
-# sites' Content-Security-Policy (worker.js, siteCsp): their documents frame the sites' frames only (SITE_FRAMES, the
-# cdn's site/ copies: cdn/_headers), not the execution origin, nor the previews. *-code.webpod.top: names of one label
-# under webpod.top, which its proxied wildcard DNS record and Universal SSL cover (README.md, "Deploy").
+# The sites' partitions, the attach page for each site's pod (<key>-code.webpodapps.top: docs/embedding.md, "Sites
+# apart"): on a site of their own, webpodapps.top, not WebCode's (webpod.top), so that WebCode's tab there is a top-level
+# page of another site than the user's WebCode. A Worker of their own, the same code and files, which answers every
+# request there (run_worker_first), each with the sites' Content-Security-Policy (worker.js, siteCsp): their documents
+# frame the sites' frames only (SITE_FRAMES, the cdn's site/ copies: cdn/_headers), not the execution origin, nor the
+# previews (all the partitions are one site, webpodapps.top). *-code.webpodapps.top: names of one label under
+# webpodapps.top, which its proxied wildcard DNS record and Universal SSL cover (README.md, "Deploy").
 [env.production-sites]
 name = "webcode-sites"
 workers_dev = false
-routes = [{ pattern = "*-code.webpod.top/*", zone_name = "webpod.top" }]
+routes = [{ pattern = "*-code.webpodapps.top/*", zone_name = "webpodapps.top" }]
 
 [env.production-sites.assets]
 directory = "dist/public"
@@ -78,7 +80,7 @@ GALLERY_UPSTREAM = "https://open-vsx.org"
 PROXY_GIT_HOSTS = "github.com,gitlab.com,bitbucket.org"
 PROXY_ORIGINS = "https://webpodexec.top,https://exec.webpod.top"
 GITHUB_CLIENT_ID = ""
-PARTITIONS = "https://{key}-code.webpod.top"
+PARTITIONS = "https://{key}-code.webpodapps.top"
 SITE_FRAMES = "https://*.webpodjs.com/site/"
 
 # Staging: a Worker of its own, production's variables, on staging.webpod.top (webpod.top's site, as the same-site
@@ -94,13 +96,13 @@ GALLERY_UPSTREAM = "https://open-vsx.org"
 PROXY_GIT_HOSTS = "github.com,gitlab.com,bitbucket.org"
 PROXY_ORIGINS = "https://webpodexec.top,https://exec.webpod.top"
 GITHUB_CLIENT_ID = "Ov23limKQr0p5Njf9He6"
-PARTITIONS = "https://{key}-code-staging.webpod.top"
+PARTITIONS = "https://{key}-code-staging.webpodapps.top"
 
-# Staging's partitions (<key>-code-staging.webpod.top), as production's, with staging's frames (stg/site/).
+# Staging's partitions (<key>-code-staging.webpodapps.top), as production's, with staging's frames (stg/site/).
 [env.staging-sites]
 name = "webcode-sites-staging"
 workers_dev = false
-routes = [{ pattern = "*-code-staging.webpod.top/*", zone_name = "webpod.top" }]
+routes = [{ pattern = "*-code-staging.webpodapps.top/*", zone_name = "webpodapps.top" }]
 
 [env.staging-sites.assets]
 directory = "dist/public"
@@ -113,5 +115,5 @@ GALLERY_UPSTREAM = "https://open-vsx.org"
 PROXY_GIT_HOSTS = "github.com,gitlab.com,bitbucket.org"
 PROXY_ORIGINS = "https://webpodexec.top,https://exec.webpod.top"
 GITHUB_CLIENT_ID = ""
-PARTITIONS = "https://{key}-code-staging.webpod.top"
+PARTITIONS = "https://{key}-code-staging.webpodapps.top"
 SITE_FRAMES = "https://*.webpodjs.com/stg/site/"

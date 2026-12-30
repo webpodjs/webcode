@@ -10,7 +10,7 @@
 // own. The SDK (sdk/) drives it over the parent's MessagePort (embedChannel.ts); with ?files, the project's files come
 // from it, before the embed starts.
 import { listenForSdk } from "./embedChannel";
-import { embedderOrigin, embedOptions, embedPodId, filesPodName, openInWebCodeUrl } from "./embedOptions";
+import { embedderOrigin, embedOptions, embedPodId, filesPodName, onWebCodeSite, openInWebCodeUrl } from "./embedOptions";
 import { type EmbedHost, embedSession } from "./embedSession";
 import { parseRepo } from "./openFromUrl";
 import { checkFiles, projectName } from "./projectFiles";
@@ -25,6 +25,16 @@ import { partitionOfOrigin } from "./partition";
 if (partitionOfOrigin(PARTITIONS, location.origin)) {
 	document.body.textContent = "WebCode is not embedded from this address.";
 	throw new Error("[webcode] the embed page on a site's partition");
+}
+// Nor in a page of WebCode's own sites (embedOptions.ts, onWebCodeSite): its frames would have their storage; nor where
+// the embedding site is not known (embedderOrigin): its pods and storage are named after it.
+if (window.top !== window && embedderOrigin() === "null") {
+	document.body.textContent = "WebCode does not know which site embeds it: the iframe needs referrerpolicy=\"origin\" (or a browser that names the top-level page).";
+	throw new Error("[webcode] the embed page in a page of an unknown site (Firefox: a frame of a frame, or a parent without a referrer)");
+}
+if (window.top !== window && onWebCodeSite(embedderOrigin())) {
+	document.body.textContent = "WebCode is not embedded in a page of its own sites.";
+	throw new Error("[webcode] the embed page in a page of WebCode's own sites (" + embedderOrigin() + ")");
 }
 
 const params = new URL(location.href).searchParams;

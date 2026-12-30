@@ -17,7 +17,7 @@
 # on the app's own site, default exec.webpod.top's files of that version; empty: none) and WEBCODE_EXEC_SAME_SITE (where
 # the page uses it: webkit, the default, for Safari and every browser on iPhone and iPad; ios; all; none) (README.md,
 # "Why these origins"); WEBCODE_PARTITIONS (the sites' partition origins, with {key}: production's
-# https://{key}-code.webpod.top, staging's https://{key}-code-staging.webpod.top; empty: none) and WEBCODE_SITE_FRAMES
+# https://{key}-code.webpodapps.top, staging's https://{key}-code-staging.webpodapps.top; empty: none) and WEBCODE_SITE_FRAMES
 # (the frames there, default https://{{uuid}}.webpodjs.com/site/{{quality}}/{{commit}}; staging's .../stg/site/...); wrangler's own
 # (CLOUDFLARE_API_TOKEN, ...).
 set -eu
@@ -64,8 +64,8 @@ if [ "$env" = staging ]; then site_frames='https://{{uuid}}.webpodjs.com/stg/sit
 export VITE_WEBCODE_SITE_FRAMES="${WEBCODE_SITE_FRAMES:-$site_frames}"
 # The sites' partitions (docs/embedding.md, "Sites apart"), as app/wrangler.toml's PARTITIONS: the page's and the Worker's.
 partitions=""
-if [ "$env" = production ]; then partitions='https://{key}-code.webpod.top'; fi
-if [ "$env" = staging ]; then partitions='https://{key}-code-staging.webpod.top'; fi
+if [ "$env" = production ]; then partitions='https://{key}-code.webpodapps.top'; fi
+if [ "$env" = staging ]; then partitions='https://{key}-code-staging.webpodapps.top'; fi
 export VITE_WEBCODE_PARTITIONS="${WEBCODE_PARTITIONS-$partitions}"
 # Production's page takes over what WebCode's former origin keeps, on a first visit (web/src/appDataMigration.ts).
 if [ "$env" = production ]; then export VITE_WEBCODE_MIGRATE_FROM="${WEBCODE_MIGRATE_FROM-https://webpod.top}"; fi

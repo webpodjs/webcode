@@ -304,3 +304,19 @@ test("_headers: every page of the build is not stored, as fileHeaders says", () 
     assert.equal(fileHeaders(page)["Cache-Control"], "no-store", page);
   }
 });
+
+test("the deployments' partitions: on webpodapps.top, another site than WebCode's, the sites' Workers' routes", () => {
+  const toml = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
+  const section = (name) => toml.split(/^(?=\[)/m).find((s) => s.startsWith("[" + name + "]\n")) ?? "";
+  const partitions = { production: "https://{key}-code.webpodapps.top", staging: "https://{key}-code-staging.webpodapps.top" };
+  for (const [env, origin] of Object.entries(partitions)) {
+    assert.match(section("env." + env + ".vars"), new RegExp('^PARTITIONS = "' + origin.replace(/[.{}]/g, "\\$&") + '"$', "m"), env);
+    assert.match(section("env." + env + "-sites.vars"), new RegExp('^PARTITIONS = "' + origin.replace(/[.{}]/g, "\\$&") + '"$', "m"), env + "-sites");
+    const host = new URL(origin.replace("{key}", "k")).hostname.replace(/^k/, "*");
+    assert.match(section("env." + env + "-sites"), new RegExp('^routes = \\[\\{ pattern = "' + host.replace(/[.*]/g, "\\$&") + '/\\*", zone_name = "webpodapps.top" \\}\\]$', "m"), env + "-sites");
+  }
+  // None on WebCode's own zone.
+  assert.doesNotMatch(toml, /-code[^"]*\.webpod\.top/);
+  const deploy = readFileSync(new URL("../../deploy.sh", import.meta.url), "utf8");
+  for (const [env, origin] of Object.entries(partitions)) assert.ok(deploy.includes('"$env" = ' + env + " ]; then partitions='" + origin + "'"), env);
+});

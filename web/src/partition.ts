@@ -4,7 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 // A site's partition (docs/embedding.md, "Sites apart"): the key of the origin of the page that embeds WebCode or opens it
 // on its pod, SHA-256 of the origin, its first 16 hex digits. It names that site's pods in an embed, and the origin of
-// the attach page for that site's pod, the deployment's partition origin with the key in it (`https://{key}-code.webpod.top`):
+// the attach page for that site's pod, the deployment's partition origin with the key in it (`https://{key}-code.webpodapps.top`):
 // an origin of its own, whose storage (settings, the workbench's state) is that site's only, apart from the user's
 // WebCode and from other sites'. WebDSH's embedding SDK names its partitions the same way. Synchronous (no
 // crypto.subtle): the SDK computes it in a click's handler.

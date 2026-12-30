@@ -286,6 +286,9 @@ export async function embed(element: HTMLElement | string, options: EmbedOptions
 	if (target.id) iframe.id = target.id;
 	iframe.title = "WebCode";
 	iframe.allow = "cross-origin-isolated; clipboard-read; clipboard-write";
+	// The embed page names its pods after the embedding site: where the browser does not name the top-level page
+	// (Firefox), the referrer is its only word for it.
+	iframe.referrerPolicy = "origin";
 	const size = (v: string | number | undefined, d: string) => (v === undefined ? d : typeof v === "number" ? v + "px" : v);
 	iframe.style.cssText = "border:0;width:" + size(options.width, "100%") + ";height:" + size(options.height, "600px");
 	iframe.src = embedUrl(options);
@@ -358,7 +361,7 @@ export interface PodTabOptions extends Provision {
 	/**
 	 * Where WebCode's tab keeps its settings and the workbench's state. `site` (the default): this site's partition, an
 	 * origin of its own that WebCode's deployment names for the site's key (`partitionKey(location.origin)`; on
-	 * code.webpod.top, `https://<key>-code.webpod.top`), apart from the user's WebCode and from other sites; any site
+	 * code.webpod.top, `https://<key>-code.webpodapps.top`), apart from the user's WebCode and from other sites; any site
 	 * may, and the user is asked once there. `shared`: WebCode's own origin, with the user's settings, for the origins
 	 * WebCode's deployment lists only (VITE_WEBCODE_ATTACH_ORIGINS), as before WebCode 0.7.0.
 	 */
@@ -368,7 +371,7 @@ export interface PodTabOptions extends Provision {
 /**
  * The partition of a site (`origin`: an origin, or a URL), as WebCode and WebDSH name it: SHA-256 of the origin, its
  * first 16 hex digits. Its pods in an embed are `embed-<key>-<name>`; WebCode's tab on its pods is on the origin
- * WebCode's deployment names for the key (`https://<key>-code.webpod.top`).
+ * WebCode's deployment names for the key (`https://<key>-code.webpodapps.top`).
  */
 export function partitionKey(origin: string): string {
 	let serialized: string;
@@ -468,7 +471,7 @@ export async function openOnPod(project: Exclude<Project, { files: unknown }>, p
 	return { close };
 }
 
-/** The origin of WebCode's tab for the pods of `site`: WebCode's partition origins (`https://{key}-code.webpod.top`) for its key. */
+/** The origin of WebCode's tab for the pods of `site`: WebCode's partition origins (`https://{key}-code.webpodapps.top`) for its key. */
 function partitionOrigin(partitions: string, site: string): string | undefined {
 	try {
 		const url = new URL(partitions.replace("{key}", partitionKey(site)));

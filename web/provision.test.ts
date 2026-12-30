@@ -17,7 +17,7 @@ test("SHA-256, as node's", () => {
   }
 });
 
-const PROD = "https://{key}-code.webpod.top";
+const PROD = "https://{key}-code.webpodapps.top";
 
 test("a site's partition: its key, and the attach page's origin for it", () => {
   assert.equal(partitionKey("https://example.com"), "100680ad546ce6a5");
@@ -30,13 +30,13 @@ test("a site's partition: its key, and the attach page's origin for it", () => {
   assert.equal(partitionTemplate(undefined, at("https:", "code.webpod.top")), undefined);
   assert.equal(partitionTemplate(undefined, at("http:", "127.0.0.1", "4173")), undefined);
   for (const bad of ["https://code.webpod.top", "https://{key}{key}.x", "https://x.top/{key}", "ftp://{key}.x"]) assert.equal(partitionTemplate(bad, at("https:", "code.webpod.top")), undefined, bad);
-  assert.equal(partitionOrigin(PROD, "100680ad546ce6a5"), "https://100680ad546ce6a5-code.webpod.top");
-  assert.equal(partitionOfOrigin(PROD, "https://100680ad546ce6a5-code.webpod.top"), "100680ad546ce6a5");
+  assert.equal(partitionOrigin(PROD, "100680ad546ce6a5"), "https://100680ad546ce6a5-code.webpodapps.top");
+  assert.equal(partitionOfOrigin(PROD, "https://100680ad546ce6a5-code.webpodapps.top"), "100680ad546ce6a5");
   assert.equal(partitionOfOrigin("http://{key}.localhost:5173", "http://100680ad546ce6a5.localhost:5173"), "100680ad546ce6a5");
-  for (const origin of ["https://code.webpod.top", "https://100680ad546ce6a5-code-staging.webpod.top", "https://100680ad546ce6a-code.webpod.top", "https://x100680ad546ce6a5-code.webpod.top", "http://100680ad546ce6a5-code.webpod.top", "https://100680AD546CE6A5-code.webpod.top", "https://100680ad546ce6a5-code.webpod.top.evil.example"]) {
+  for (const origin of ["https://code.webpod.top", "https://100680ad546ce6a5-code-staging.webpodapps.top", "https://100680ad546ce6a-code.webpodapps.top", "https://x100680ad546ce6a5-code.webpodapps.top", "http://100680ad546ce6a5-code.webpodapps.top", "https://100680AD546CE6A5-code.webpodapps.top", "https://100680ad546ce6a5-code.webpodapps.top.evil.example"]) {
     assert.equal(partitionOfOrigin(PROD, origin), undefined, origin);
   }
-  assert.equal(partitionOfOrigin(undefined, "https://100680ad546ce6a5-code.webpod.top"), undefined);
+  assert.equal(partitionOfOrigin(undefined, "https://100680ad546ce6a5-code.webpodapps.top"), undefined);
 });
 
 test("the attach page in a site's partition takes that site's pod only, whichever site it is", () => {
@@ -232,13 +232,13 @@ test("on a site's partition, a site's extension in its pod only: no browser entr
     if (url.includes("/missing/")) return new Response("", { status: 404 });
     return Response.json(url.includes("/web/") ? { browser: "./web.js" } : { main: "./a.js" });
   }) as typeof fetch;
-  assert.equal(await siteTabExtension({ id: "pub.node" }, "https://k-code.webpod.top/_gallery", gallery), undefined);
-  assert.match((await siteTabExtension({ id: "pub.web", version: "1.2.3" }, "https://k-code.webpod.top/_gallery", gallery)) ?? "", /browser entry/);
-  assert.equal(await siteTabExtension({ id: "pub.missing" }, "https://k-code.webpod.top/_gallery", gallery), "its manifest: 404 from the gallery");
+  assert.equal(await siteTabExtension({ id: "pub.node" }, "https://k-code.webpodapps.top/_gallery", gallery), undefined);
+  assert.match((await siteTabExtension({ id: "pub.web", version: "1.2.3" }, "https://k-code.webpodapps.top/_gallery", gallery)) ?? "", /browser entry/);
+  assert.equal(await siteTabExtension({ id: "pub.missing" }, "https://k-code.webpodapps.top/_gallery", gallery), "its manifest: 404 from the gallery");
   assert.deepEqual(urls, [
-    "https://k-code.webpod.top/_gallery/api/pub/node/latest/file/package.json",
-    "https://k-code.webpod.top/_gallery/api/pub/web/1.2.3/file/package.json",
-    "https://k-code.webpod.top/_gallery/api/pub/missing/latest/file/package.json",
+    "https://k-code.webpodapps.top/_gallery/api/pub/node/latest/file/package.json",
+    "https://k-code.webpodapps.top/_gallery/api/pub/web/1.2.3/file/package.json",
+    "https://k-code.webpodapps.top/_gallery/api/pub/missing/latest/file/package.json",
   ]);
   const vsix = (manifest: object) => zip([{ name: "extension/package.json", data: JSON.stringify(manifest), deflate: true }]);
   assert.equal(await siteTabExtension({ vsix: vsix({ main: "./a.js" }), name: "a.vsix" }, "", gallery), undefined);
