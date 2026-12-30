@@ -44,8 +44,10 @@ const channel = listenForSdk(params.get("origins")?.split(",").filter(Boolean), 
 	// The site's GitHub sign-in, for the workbench's GitHub session (in memory: attachedGitHub.ts); null or none: no
 	// session. Once the embed has started, it is the workbench's at its next load (the SDK gives it again then).
 	"github.set": (session: unknown) => {
+		const github = parseGitHubSession(session);
+		if (session != null && !github) throw Object.assign(new Error("github.set: not a GitHub session"), { code: "EINVAL" });
 		if (started) return { applied: false };
-		embedSession.github = parseGitHubSession(session);
+		embedSession.github = github;
 		return { applied: true };
 	},
 	// The site's settings, profile and extensions (provision.ts), once, before the embed starts.

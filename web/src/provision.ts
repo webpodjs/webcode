@@ -10,7 +10,7 @@
  * What this WebCode takes from a site, as its pages' ready messages say (the SDK checks a site's options against it):
  * the same names as WebDSH's embed.
  */
-export const FEATURES: readonly string[] = ["pod", "github", "config.settings", "config.profile", "config.extensions", "partition"];
+export const FEATURES: readonly string[] = ["pod.attach", "github", "config.settings", "config.profile", "config.extensions", "partition"];
 
 /** An extension to install into the pod: a gallery id (`publisher.name`, a version or not), or a VSIX's bytes. */
 export type ExtensionSpec = { readonly id: string; readonly version?: string; readonly preRelease?: boolean } | { readonly vsix: Uint8Array; readonly name: string };

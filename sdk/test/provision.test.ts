@@ -54,9 +54,9 @@ test("openOnPod: WebCode's tab in the site's partition, with what it gives", asy
   assert.equal(new URL(p.opened[0]).origin, site);
   assert.equal(new URL(p.opened[0]).pathname, "/embed/attach.html");
   // Another origin's message is not the tab's.
-  p.from("https://code.example", { type: "webcode-attach-ready", version: 1, features: ["pod"] });
+  p.from("https://code.example", { type: "webcode-attach-ready", version: 1, features: ["pod.attach"] });
   assert.equal(p.posted.length, 0);
-  p.from(site, { type: "webcode-attach-ready", version: 1, features: ["pod", "github", "config.settings", "config.profile", "config.extensions", "partition"] });
+  p.from(site, { type: "webcode-attach-ready", version: 1, features: ["pod.attach", "github", "config.settings", "config.profile", "config.extensions", "partition"] });
   await tick();
   assert.equal(p.posted.length, 1);
   const { message, origin, transfer } = p.posted[0];
@@ -64,13 +64,11 @@ test("openOnPod: WebCode's tab in the site's partition, with what it gives", asy
   assert.equal(transfer?.length, 1);
   assert.equal(message.type, "webcode-attach");
   assert.deepEqual(message.github, { accessToken: "t", scopes: ["repo"], account: { id: "7", label: "octo" } });
-  assert.deepEqual(message.settings, { "editor.fontSize": 15 });
-  assert.deepEqual(message.extensions, [{ id: "a.b" }, { vsix: new Uint8Array([1]) }]);
-  assert.deepEqual(message.profile, { name: "P", contents: '{"settings":"{}"}' });
+  assert.deepEqual(message.provision, { settings: { "editor.fontSize": 15 }, extensions: [{ id: "a.b" }, { vsix: new Uint8Array([1]) }], profile: { name: "P", contents: '{"settings":"{}"}' } });
   p.from(site, { type: "webcode-attach-result" });
   const tab = await done;
   // The tab loads again: a new share, the earlier one revoked.
-  p.from(site, { type: "webcode-attach-ready", version: 1, features: ["pod", "github", "config.settings", "config.profile", "config.extensions", "partition"] });
+  p.from(site, { type: "webcode-attach-ready", version: 1, features: ["pod.attach", "github", "config.settings", "config.profile", "config.extensions", "partition"] });
   await tick();
   assert.equal(p.shares.length, 2);
   assert.ok(p.shares[0].revoked && !p.shares[1].revoked);
@@ -94,9 +92,10 @@ test("openOnPod: the user does not open it (an error with its code)", async () =
   const p = page();
   const site = "https://" + partitionKey("https://app.example") + ".site.code.example";
   const done = openOnPod({ folder: "/w" }, p.pod, { origin: "https://code.example" });
-  p.from(site, { type: "webcode-attach-ready", version: 1, features: ["pod", "partition"] });
+  p.from(site, { type: "webcode-attach-ready", version: 1, features: ["pod.attach", "partition"] });
   await tick();
   assert.equal(p.posted[0].message.github, undefined);
+  assert.equal(p.posted[0].message.provision, undefined);
   p.from(site, { type: "webcode-attach-result", error: "the user did not open WebCode", code: "EPERM" });
   await assert.rejects(done, (e: EmbedError) => e.code === "EPERM");
   assert.ok(p.shares[0].revoked);

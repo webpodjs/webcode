@@ -38,7 +38,7 @@ test("an embed's pod: named after the site's partition; the name before, for its
 });
 
 test("what a site gives: settings without Workspace Trust's, a profile of JSON, gallery ids and VSIXs", () => {
-  assert.deepEqual(FEATURES, ["pod", "github", "config.settings", "config.profile", "config.extensions", "partition"]);
+  assert.deepEqual(FEATURES, ["pod.attach", "github", "config.settings", "config.profile", "config.extensions", "partition"]);
   assert.deepEqual(parseProvision(undefined), { provision: {}, dropped: [] });
   const { provision, dropped } = parseProvision({
     settings: { "editor.fontSize": 15, "security.workspace.trust.enabled": false, "window.title": "x" },

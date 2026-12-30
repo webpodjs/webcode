@@ -35,7 +35,7 @@ test("?attach=1: the embedding page's pod", () => {
 test("the opener's GitHub sign-in: taken as the SDK passes it, anything else left out", () => {
   const session = { accessToken: "gho_x", scopes: ["repo", "workflow", "user:email", "read:user"], account: { id: 7, label: "octo" } };
   assert.deepEqual(parseGitHubSession(session), { ...session, account: { id: "7", label: "octo" } });
-  for (const bad of [undefined, null, "gho_x", {}, { ...session, accessToken: "" }, { ...session, scopes: "repo" }, { ...session, scopes: [1] }, { ...session, account: undefined }, { ...session, account: { id: "", label: "octo" } }, { ...session, account: { id: 7 } }, { ...session, account: { id: {}, label: "octo" } }]) {
+  for (const bad of [undefined, null, "gho_x", {}, { ...session, accessToken: "" }, { ...session, scopes: "repo" }, { ...session, scopes: [1] }, { ...session, account: undefined }, { ...session, account: { id: "", label: "octo" } }, { ...session, account: { id: 7 } }, { ...session, account: { id: {}, label: "octo" } }, { ...session, account: { id: "octo", label: "octo" } }, { ...session, account: { id: 7, label: "x".repeat(101) } }, { ...session, accessToken: "x".repeat(4097) }, { ...session, scopes: Array(33).fill("repo") }]) {
     assert.equal(parseGitHubSession(bad), undefined, JSON.stringify(bad));
   }
 });

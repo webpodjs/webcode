@@ -409,7 +409,7 @@ export async function openOnPod(project: Exclude<Project, { files: unknown }>, p
 			share?.revoke();
 			share = undefined;
 			// (WebCode 0.6.0 lists no features, and takes github)
-			const features: string[] = Array.isArray(event.data.features) ? event.data.features : ["pod", "github"];
+			const features: string[] = Array.isArray(event.data.features) ? event.data.features : ["pod.attach", "github"];
 			const error = missing(features, options, "WebCode at " + origin);
 			if (error) return void attached?.(error);
 			const s = pod.share({ allow: WEBCODE_ALLOW });
@@ -417,7 +417,8 @@ export async function openOnPod(project: Exclude<Project, { files: unknown }>, p
 			const post = (github: Record<string, unknown> | null) => {
 				// (closed, or the tab loaded again, meanwhile)
 				if (share !== s) return;
-				tab.postMessage({ type: "webcode-attach", version: PROTOCOL, ...(github ? { github } : {}), ...configOf(options) }, origin, [s.port]);
+				const provision = configOf(options);
+				tab.postMessage({ type: "webcode-attach", version: PROTOCOL, ...(github ? { github } : {}), ...(Object.keys(provision).length ? { provision } : {}) }, origin, [s.port]);
 			};
 			if (typeof options.github === "function") void githubOf(options.github).then(post);
 			else post(sessionOf(options.github));
@@ -574,6 +575,9 @@ class Channel {
 		} else if (message.event === "preview") {
 			this.forwarded.set(message.data.port, message.data);
 			for (const l of this.previews) l(message.data);
+		} else if (message.event === "github.request" && this.provision.github !== undefined) {
+			// (the embed asks for the site's GitHub sign-in again: WebDSH's embed does when git's credentials are refused)
+			void githubOf(this.provision.github).then((session) => this.request("github.set", session)).catch(() => {});
 		} else if (message.event === "run.output") {
 			this.runs.get(message.data.id)?.output.enqueue(message.data.text);
 		} else if (message.event === "run.exit") {
