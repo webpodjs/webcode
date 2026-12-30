@@ -8,23 +8,27 @@
 // storage, and its own processes (the server, terminals) end when WebCode goes. The entry page sets it before it
 // loads main.ts.
 import { Pod } from "@webpodjs/sdk";
+import type { GitHubSession } from "./attachedGitHub";
 
 /** WebPod's Pod.attach (0.8.0 and later). */
 type Attach = (port: MessagePort, options?: { timeoutMs?: number }) => Promise<Pod>;
 
-let attached: { pod: Pod; from: string } | undefined;
+let attached: { pod: Pod; from: string; github?: GitHubSession } | undefined;
 
-/** Attaches to the pod shared on `port` by `from` (an origin, for the page to say whose pod it is). */
-export async function attachPod(port: MessagePort, from: string): Promise<Pod> {
+/**
+ * Attaches to the pod shared on `port` by `from` (an origin, for the page to say whose pod it is), with the GitHub
+ * sign-in that page gave, if any (attachedGitHub.ts).
+ */
+export async function attachPod(port: MessagePort, from: string, github?: GitHubSession): Promise<Pod> {
 	const attach = (Pod as unknown as { attach?: Attach }).attach;
 	if (typeof attach !== "function") throw new Error("attaching to another page's pod needs WebPod 0.8.0 or later");
 	const pod = await attach.call(Pod, port);
-	attached = { pod, from };
+	attached = { pod, from, ...(github ? { github } : {}) };
 	return pod;
 }
 
 /** The pod this page attached to (attach mode), else undefined. */
-export function attachedPod(): { readonly pod: Pod; readonly from: string } | undefined {
+export function attachedPod(): { readonly pod: Pod; readonly from: string; readonly github?: GitHubSession } | undefined {
 	return attached;
 }
 

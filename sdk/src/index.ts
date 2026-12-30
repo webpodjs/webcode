@@ -261,6 +261,18 @@ export async function open(project: Project, options: { origin?: string } = {}):
 	});
 }
 
+/** A GitHub sign-in of this page's, for WebCode's tab on its pod (openOnPod's `github`). */
+export interface GitHubSession {
+	/** An OAuth token of the account. */
+	readonly accessToken: string;
+	/** The token's scopes. */
+	readonly scopes: readonly string[];
+	readonly account: { readonly id: string | number; readonly label: string };
+}
+
+/** The scopes VS Code's GitHub extension asks for: a session of a token with these is the one it uses. */
+export const GITHUB_SCOPES: readonly string[] = Object.freeze(["repo", "workflow", "user:email", "read:user"]);
+
 /** WebCode in a tab of its own on a pod of this page (openOnPod): ends with `close()`, or when either page goes. */
 export interface PodTab {
 	/** Ends WebCode's hold on the pod (its share): its server and terminals end, and the tab's workbench loses its server. */
@@ -276,8 +288,13 @@ export interface PodTab {
  * Safari isolate a page, as a pod's needs, only with `same-origin`, so this is for Chromium). WebCode takes pods only
  * from the origins its deployment lists (VITE_WEBCODE_ATTACH_ORIGINS). Resolves once WebCode has attached; when its tab
  * loads again (Reload Window), it attaches again, on a new share. Needs WebCode 0.5.0.
+ *
+ * `github`: this page's GitHub sign-in, for WebCode's GitHub session in that tab (Accounts, the GitHub extension), or a
+ * function that returns it (or none), asked each time the tab loads. WebCode keeps it in that tab's memory only. Its
+ * `scopes` are the token's: the GitHub extension uses the session only if they are the ones it asks for
+ * (`GITHUB_SCOPES`). Needs WebCode 0.6.0; an earlier one ignores it.
  */
-export async function openOnPod(project: Exclude<Project, { files: unknown }>, pod: SharedPod, options: { origin?: string } = {}): Promise<PodTab> {
+export async function openOnPod(project: Exclude<Project, { files: unknown }>, pod: SharedPod, options: { origin?: string; github?: GitHubSession | (() => GitHubSession | undefined | Promise<GitHubSession | undefined>) } = {}): Promise<PodTab> {
 	const origin = new URL(options.origin ?? DEFAULT_ORIGIN).origin;
 	const url = new URL(embedUrl({ project, origin }));
 	const tab = window.open(new URL("/embed/attach.html" + url.search, origin).href, "_blank");
@@ -292,7 +309,14 @@ export async function openOnPod(project: Exclude<Project, { files: unknown }>, p
 			share?.revoke();
 			const s = pod.share({ allow: WEBCODE_ALLOW });
 			share = s;
-			tab.postMessage({ type: "webcode-attach", version: PROTOCOL }, origin, [s.port]);
+			const post = (github: GitHubSession | undefined) => {
+				// (closed, or the tab loaded again, meanwhile)
+				if (share !== s) return;
+				tab.postMessage({ type: "webcode-attach", version: PROTOCOL, ...(github ? { github: { accessToken: github.accessToken, scopes: [...github.scopes], account: { id: String(github.account.id), label: github.account.label } } } : {}) }, origin, [s.port]);
+			};
+			const github = options.github;
+			if (typeof github !== "function") post(github);
+			else Promise.resolve().then(github).then(post, () => post(undefined));
 		} else if (event.data?.type === "webcode-attach-result") {
 			attached?.(event.data.error ? new EmbedError(String(event.data.error)) : undefined);
 		}
