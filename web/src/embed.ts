@@ -10,11 +10,13 @@
 // own. The SDK (sdk/) drives it over the parent's MessagePort (embedChannel.ts); with ?files, the project's files come
 // from it, before the embed starts.
 import { listenForSdk } from "./embedChannel";
-import { embedderOrigin, embedOptions, embedPodId, filesPodName, openInWebCodeUrl } from "./embedOptions";
+import { embedderOrigin, embedOptions, embedPodId, filesPodName, legacyEmbedPodId, openInWebCodeUrl } from "./embedOptions";
 import { type EmbedHost, embedSession } from "./embedSession";
 import { parseRepo } from "./openFromUrl";
 import { checkFiles, projectName } from "./projectFiles";
 import { attachPod, attachedLinux } from "./attachedPod";
+import { parseGitHubSession } from "./attachedGitHub";
+import { parseProvision } from "./provision";
 
 const params = new URL(location.href).searchParams;
 const options = embedOptions(params, embedderOrigin());
@@ -22,6 +24,9 @@ const openUrl = openInWebCodeUrl(params, new URL("./", document.baseURI).href);
 // (attach mode: the pod is the embedding page's, which runs it: this page needs no SharedArrayBuffer)
 const isolated = globalThis.crossOriginIsolated === true || options.attach;
 const waitForFiles = params.has("files");
+// ?provision=1: the site's settings, profile, extensions and GitHub sign-in come from the SDK (config.apply), before it starts.
+const waitForProvision = params.has("provision");
+let provided = false;
 let started = false;
 if (options.themeType === "light") document.documentElement.classList.add("light");
 
@@ -35,6 +40,23 @@ const channel = listenForSdk(params.get("origins")?.split(",").filter(Boolean), 
 		if (!waitForFiles || embedSession.files || started) return;
 		embedSession.files = { name: projectName(project?.name ?? params.get("name")), files: checkFiles(project?.files) };
 		render();
+	},
+	// The site's GitHub sign-in, for the workbench's GitHub session (in memory: attachedGitHub.ts); null or none: no
+	// session. Once the embed has started, it is the workbench's at its next load (the SDK gives it again then).
+	"github.set": (session: unknown) => {
+		if (started) return { applied: false };
+		embedSession.github = parseGitHubSession(session);
+		return { applied: true };
+	},
+	// The site's settings, profile and extensions (provision.ts), once, before the embed starts.
+	"config.apply": (config: unknown) => {
+		if (started) return { applied: false };
+		const { provision, dropped } = parseProvision(config);
+		for (const reason of dropped) console.warn("[webcode] left out of the site's configuration: " + reason);
+		embedSession.provision = provision;
+		provided = true;
+		render();
+		return { applied: true, dropped };
 	},
 	// Attach mode: the embedding page's pod, shared on the port that comes with this request (its pod.share()). The
 	// embed starts once it is attached. (A reload of this page gets a new share: the SDK asks again.)
@@ -58,6 +80,7 @@ const channel = listenForSdk(params.get("origins")?.split(",").filter(Boolean), 
 		} else if (deleteStorage && !options.ephemeral) {
 			const { deletePodStorage } = await import("./pods");
 			await deletePodStorage(embedPodId(embedderOrigin(), podName()));
+			await deletePodStorage(legacyEmbedPodId(embedderOrigin(), podName())).catch(() => {});
 		}
 	},
 }, host);
@@ -75,8 +98,8 @@ function render(): void {
 	const open: Action | undefined = !waitForFiles ? { label: "Open in WebCode", href: openUrl } : files ? { label: "Open in WebCode", run: () => handoff(files) } : undefined;
 	if (options.attach) {
 		if (!started) placeholder("Waiting for the page's pod…");
-	} else if (waitForFiles && !files) {
-		placeholder("Waiting for the project's files…");
+	} else if ((waitForFiles && !files) || (waitForProvision && !provided)) {
+		placeholder("Waiting for the project…");
 	} else if (!isolated) {
 		placeholder("WebCode cannot run in this frame: open it in a tab of its own.", open);
 	} else if (options.autostart) {
@@ -95,12 +118,29 @@ async function start(linux?: boolean): Promise<void> {
 	started = true;
 	document.querySelector(".webcode-embed")?.remove();
 	document.documentElement.classList.remove("webcode-embed-waiting", "light");
+	if (!options.attach && !options.ephemeral) embedSession.podId = await keptPodId();
 	const url = new URL(location.href);
 	url.searchParams.set("pod", podName());
 	url.searchParams.set("autostart", "1");
 	if (linux !== undefined) url.searchParams.set("linux", linux ? "1" : "0");
 	history.replaceState(history.state, "", url.href);
 	await import("./main");
+}
+
+/**
+ * The pod's id: the site's partition's (embedPodId), or the one an earlier WebCode named it with (legacyEmbedPodId) where
+ * that one has storage and the new one none, so that a site's embed keeps its files.
+ */
+async function keptPodId(): Promise<string> {
+	const id = embedPodId(embedderOrigin(), podName());
+	const legacy = legacyEmbedPodId(embedderOrigin(), podName());
+	try {
+		const { listPodIds } = await import("./pods");
+		const ids = new Set(await listPodIds());
+		return !ids.has(id) && ids.has(legacy) ? legacy : id;
+	} catch {
+		return id;
+	}
 }
 
 /** The pod's name: a project of files has its own (unless ?pod= names one), from its name and files. */

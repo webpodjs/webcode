@@ -30,6 +30,8 @@ import { takeHandoff } from "./handoffStore";
 import { writeProjectFiles } from "./projectFiles";
 import { attachedPod } from "./attachedPod";
 import { attachedSecrets } from "./attachedGitHub";
+import { installExtensions, needsGallery } from "./provision";
+import { partitionKey, partitionOfHost } from "./partition";
 import { TOOLS } from "./tools";
 import { RIPGREP_TOOL } from "./remoteServices";
 import type { ConstructionOptions, WorkbenchModule } from "./workbench";
@@ -42,9 +44,19 @@ const params = new URL(location.href).searchParams;
 const embed = document.documentElement.hasAttribute("data-webcode-embed") ? embedOptions(params, embedderOrigin()) : undefined;
 // Attach mode (attachedPod.ts): another page's pod, which it shares with this one (/embed/?attach=1, /embed/attach.html).
 const attached = attachedPod();
+// A site's partition (partition.ts) is the attach page's for that site's pod: not WebCode's app (its own pods, sign-in).
+if (!attached && partitionOfHost(location.hostname)) {
+	document.body.textContent = "This address is WebCode on a site's pod: the site opens it.";
+	throw new Error("[webcode] a site's partition, without its pod");
+}
 const podParam = params.get("pod");
 const withPod = embed !== undefined || attached !== undefined || podParam !== "off";
-const podId = embed?.podId ?? (attached ? "attached" : podParam && podParam !== "off" ? podParam : "default");
+// Another page's pod (attach mode): named after that page's site, whose workbench state is then its own.
+const podId = embedSession.podId ?? embed?.podId ?? (attached ? "attached-" + partitionKey(attached.from) : podParam && podParam !== "off" ? podParam : "default");
+// What the site gives besides its pod (an embed's SDK, the attach page's opener): its GitHub sign-in, its settings,
+// profile and extensions (provision.ts).
+const github = embed ? embedSession.github : attached?.github;
+const provision = embed ? embedSession.provision : attached?.provision;
 // The page's query as it came: an embed's project (the URL becomes the project folder's).
 const query = location.search;
 // For tests (?e2e): a pod's storage as WebPod can report it, a boot that fails as it can (test/e2e/smoke.mjs). The
@@ -129,7 +141,7 @@ if (attached) {
 	// The server starts once needed (server.ts lazyServer): its chunks download then.
 	downloadServerWhen(Promise.resolve());
 	if (import.meta.env.DEV || params.has("e2e")) (globalThis as { webcodePod?: Promise<Pod> }).webcodePod = pod;
-	console.info("[webcode] attached to the pod of " + attached.from + (attached.github ? ", with its GitHub sign-in (" + attached.github.account.label + ")" : ""));
+	console.info("[webcode] attached to the pod of " + attached.from + (attached.github ? ", with its GitHub sign-in (" + attached.github.account.label + ")" : "") + (attached.partition ? ", in its partition" : ""));
 } else if (withPod) {
 	// ?podLog: all of WebPod's log (engine, FS and net Workers, host processes) on the console, not only warnings.
 	const onLog = params.has("podLog") ? { onLog: (level: string, text: string) => console.info("[webpod " + level + "] " + text) } : {};
@@ -208,8 +220,8 @@ async function main(): Promise<void> {
 
 	const webSocketFactory = pod && createWebSocketFactory(pod);
 	const remoteAuthority = webSocketFactory ? "webpod+" + podId : undefined;
-	// An embed has no extension gallery (docs/embedding.md).
-	const extensions = extensionOptions({ gallery: !embed });
+	// An embed has no extension gallery (docs/embedding.md), unless the site lists extensions of it to install.
+	const extensions = extensionOptions({ gallery: !embed || needsGallery(provision) });
 	const provider = remoteAuthority
 		? createWorkspaceProvider(params, remoteAuthority, WORKSPACE_ROOT, workbench.URI)
 		: { workspace: undefined, trusted: true, open: async () => false };
@@ -232,9 +244,12 @@ async function main(): Promise<void> {
 			{ id: "webcode.parseRepository", handler: (text: unknown) => typeof text === "string" && parseRepo(text) !== undefined },
 		],
 		// No sign-in in an embed, nor in another page's pod (attach mode: its extension host is that page's): no URL
-		// callbacks, no GitHub device code flow (docs/embedding.md). The page that shares its pod may give its GitHub
-		// sign-in with it: then the workbench's secrets are in memory, with that session (attachedGitHub.ts).
-		...(embed ? {} : attached ? (attached.github ? { secretStorageProvider: attachedSecrets(attached.github) } : {}) : authOptions(workbench)),
+		// callbacks, no GitHub device code flow (docs/embedding.md). The site may give its GitHub sign-in (the embed's
+		// SDK, the page that shares its pod): then the workbench's secrets are in memory, with that session
+		// (attachedGitHub.ts).
+		...(embed || attached ? (github ? { secretStorageProvider: attachedSecrets(github) } : {}) : authOptions(workbench)),
+		// The site's profile (an exported .code-profile): the workbench makes it and uses it.
+		...(provision?.profile ? { profile: provision.profile } : {}),
 		webviewEndpoint: extensions.webviewEndpoint,
 		webcodeExtensions: extensions.webcodeExtensions,
 		// Read by the workbench's language services (src/vs/workbench/services/webcode/browser/webcodeLanguages.ts).
@@ -279,6 +294,10 @@ async function main(): Promise<void> {
 			...phoneConfigurationDefaults(),
 			...extensions.configurationDefaults,
 			...embed?.configurationDefaults,
+			// The site's own (provision.ts: not Workspace Trust's).
+			...provision?.settings,
+			// A site's partition (attach.ts): the window's title says whose pod it is.
+			...(attached?.partition ? { "window.title": "${dirty}${activeEditorShort}${separator}${rootName}${separator}" + new URL(attached.from).host + "${separator}${appName}" } : {}),
 		},
 		// The first colors, before the theme loads: the default theme's (an embed's ?theme= its own).
 		initialColorTheme: { themeType: embed?.themeType ?? "dark" },
@@ -289,6 +308,8 @@ async function main(): Promise<void> {
 	void pod?.then(() => {
 		if (toolsFailure) void workbench.window.showInformationMessage("The pod's tools (git, Python, search) could not be set up: " + toolsFailure + ". WebCode tries again in a minute or so; reload the page if they are still missing.");
 	}, () => {});
+	// The site's extensions, installed into the pod once the workbench is there (those it has already are left alone).
+	if (provision?.extensions?.length && workbenchPod && remoteAuthority) void provideExtensions(workbench, provision.extensions, workbenchPod, remoteAuthority);
 	// The embed's SDK drives the pod and the workbench from now on (embedChannel.ts).
 	if (embed && workbenchPod) embedSession.attach({ pod: workbenchPod, folder: opened, executeCommand: (id, ...args) => workbench.commands.executeCommand(id, ...args) });
 	// For tests (?e2e) and the console under vite dev: the workbench's commands, and its URI class.
@@ -296,3 +317,19 @@ async function main(): Promise<void> {
 }
 
 main().catch((e) => console.error("[webcode] the workbench failed to load", e));
+
+/** Installs the site's extensions into the pod with the workbench's command (the gallery's, or a VSIX written into the pod). */
+async function provideExtensions(workbench: WorkbenchModule, specs: NonNullable<NonNullable<typeof provision>["extensions"]>, pod: Promise<Pod>, authority: string): Promise<void> {
+	try {
+		const { installed, failed } = await installExtensions(specs, await pod, (what, options) => workbench.commands.executeCommand(
+			"workbench.extensions.installExtension",
+			options.vsix ? workbench.URI.from({ scheme: "vscode-remote", authority, path: what }) : what,
+			{ donotSync: true, ...(options.installPreReleaseVersion ? { installPreReleaseVersion: true } : {}) },
+		));
+		if (installed.length) console.info("[webcode] the site's extensions, installed: " + installed.join(", "));
+		for (const f of failed) console.warn("[webcode] the site's extension " + f.what + " could not be installed: " + f.error);
+		if (failed.length) void workbench.window.showInformationMessage("Extensions of the site could not be installed: " + failed.map((f) => f.what).join(", ") + ".");
+	} catch (e) {
+		console.warn("[webcode] the site's extensions:", e);
+	}
+}

@@ -9,26 +9,37 @@
 // loads main.ts.
 import { Pod } from "@webpodjs/sdk";
 import type { GitHubSession } from "./attachedGitHub";
+import type { Provision } from "./provision";
 
 /** WebPod's Pod.attach (0.8.0 and later). */
 type Attach = (port: MessagePort, options?: { timeoutMs?: number }) => Promise<Pod>;
 
-let attached: { pod: Pod; from: string; github?: GitHubSession } | undefined;
+/** What the page that shares its pod gave with it, besides the pod. */
+export interface AttachGiven {
+	/** Its GitHub sign-in (attachedGitHub.ts). */
+	readonly github?: GitHubSession;
+	/** Its settings, profile and extensions (provision.ts). */
+	readonly provision?: Provision;
+	/** The attach page is that site's partition (`<key>.site.<host>`: partition.ts), not WebCode's own origin. */
+	readonly partition?: boolean;
+}
+
+let attached: ({ pod: Pod; from: string } & AttachGiven) | undefined;
 
 /**
- * Attaches to the pod shared on `port` by `from` (an origin, for the page to say whose pod it is), with the GitHub
- * sign-in that page gave, if any (attachedGitHub.ts).
+ * Attaches to the pod shared on `port` by `from` (an origin, for the page to say whose pod it is), with what that
+ * page gave with it.
  */
-export async function attachPod(port: MessagePort, from: string, github?: GitHubSession): Promise<Pod> {
+export async function attachPod(port: MessagePort, from: string, given: AttachGiven = {}): Promise<Pod> {
 	const attach = (Pod as unknown as { attach?: Attach }).attach;
 	if (typeof attach !== "function") throw new Error("attaching to another page's pod needs WebPod 0.8.0 or later");
 	const pod = await attach.call(Pod, port);
-	attached = { pod, from, ...(github ? { github } : {}) };
+	attached = { pod, from, ...given };
 	return pod;
 }
 
 /** The pod this page attached to (attach mode), else undefined. */
-export function attachedPod(): { readonly pod: Pod; readonly from: string; readonly github?: GitHubSession } | undefined {
+export function attachedPod(): ({ readonly pod: Pod; readonly from: string } & AttachGiven) | undefined {
 	return attached;
 }
 

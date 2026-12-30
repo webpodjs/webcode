@@ -4,11 +4,14 @@
  *--------------------------------------------------------------------------------------------*/
 // The embed page's URL (/embed/, docs/embedding.md): what it asks of the workbench besides the project (?repo=,
 // ?template=: openFromUrl.ts) and the folder (?folder=: workspace.ts), and the embed's pod.
+import { partitionKey } from "./partition.ts";
 
 /** What an embed's URL asks for. */
 export interface EmbedOptions {
 	/** The pod: the embedding site's, of its name (embedPodId). */
 	readonly podId: string;
+	/** The id the same pod had before WebCode 0.7.0 (legacyEmbedPodId): the page goes on with it where it has storage. */
+	readonly legacyPodId: string;
 	/** The pod's name: `?pod=`, else the project's own (a hash of its parameters), the same from visit to visit. */
 	readonly podName: string;
 	/** `?autostart=1`: start without the click. */
@@ -48,10 +51,16 @@ const POD_NAME = /^[\w.-]{1,40}$/;
 const PROJECT = ["repo", "ref", "template", "name", "folder", "workspace"];
 
 /**
- * An embed's pod: `embed-<hash of the embedding site's origin>-<name>`. Never one of the app's own (`default`, the
- * user's), and never another site's, even where the browser does not partition a frame's storage by its site.
+ * An embed's pod: `embed-<the embedding site's partition key>-<name>` (partition.ts). Never one of the app's own
+ * (`default`, the user's), and never another site's, even where the browser does not partition a frame's storage by
+ * its site.
  */
 export function embedPodId(embedder: string, name: string): string {
+	return "embed-" + partitionKey(embedder) + "-" + name;
+}
+
+/** An embed's pod as WebCode named it before 0.7.0: with a 32-bit hash of the site's origin, which another site could match. */
+export function legacyEmbedPodId(embedder: string, name: string): string {
 	return "embed-" + hash(embedder) + "-" + name;
 }
 
@@ -85,6 +94,7 @@ export function embedOptions(params: URLSearchParams, embedder: string): EmbedOp
 	const mib = Number(/^([1-9]\d{0,5})M$/.exec(ephemeral ?? "")?.[1] ?? 0);
 	return {
 		podId: embedPodId(embedder, podName),
+		legacyPodId: legacyEmbedPodId(embedder, podName),
 		podName,
 		autostart: params.get("autostart") === "1",
 		attach: params.get("attach") === "1",

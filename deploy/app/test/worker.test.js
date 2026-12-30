@@ -227,6 +227,20 @@ test("worker: /embed/ is the embed page, which other sites may frame; /embed goe
   assert.equal((await worker.fetch(req("/embed/other"), { ASSETS })).status, 404);
 });
 
+test("worker: a site's partition answers neither the app's pages nor sign-in; the gallery and the files it does", async () => {
+  const asked = [];
+  const ASSETS = { fetch: async (r) => (asked.push(new URL(r.url).pathname), new Response("x", { headers: { "Content-Type": "text/html" } })) };
+  const site = (path, init) => worker.fetch(new Request("https://0123456789abcdef.site.code.example" + path, init), { ASSETS, GITHUB_CLIENT_ID: "id" });
+  assert.equal((await site("/")).status, 404);
+  assert.equal((await site("/embed/")).status, 404);
+  assert.equal((await site("/_auth/github/login/device/code", { method: "POST" })).status, 405);
+  // (the attach page and the app's files are static assets, answered before the Worker)
+  assert.deepEqual(asked, []);
+  assert.equal((await site("/_gallery/nope")).status, 404);
+  // Not a partition: the page.
+  assert.equal((await worker.fetch(new Request("https://0123456789abcdeg.site.code.example/"), { ASSETS })).status, 200);
+});
+
 test("worker: gallery under /_gallery, 404 / 405 otherwise, isolated", async () => {
   const r = await worker.fetch(req("/missing"), {});
   assert.equal(r.status, 404);

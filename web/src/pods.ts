@@ -33,6 +33,11 @@ export async function deletePodStorage(id: string): Promise<void> {
 	await Pod.deleteStorage(id, where);
 }
 
+/** The ids of the pods that keep storage where the pods run. */
+export async function listPodIds(): Promise<string[]> {
+	return (await Pod.listStorage(where)).map((p) => p.id);
+}
+
 /** The page's URL for pod `id`: its default folder (?e2e kept, for tests). */
 export function podUrl(id: string): string {
 	const url = new URL(location.pathname, location.href);

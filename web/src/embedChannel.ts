@@ -6,6 +6,7 @@
 // only it (from the origins of ?origins=, when the URL lists them). Requests `{ id, method, params }` are answered
 // `{ id, result }` or `{ id, error }`; events go as `{ event, data }`. The pod's files are the project folder's only.
 import type { EmbedHost } from "./embedSession";
+import { FEATURES } from "./provision.ts";
 
 const PROTOCOL = 1;
 
@@ -42,7 +43,7 @@ export function listenForSdk(allowed: readonly string[] | undefined, before: Rec
 				}
 			};
 		});
-		window.parent.postMessage({ type: "webcode-embed-ready", version: PROTOCOL }, "*");
+		window.parent.postMessage({ type: "webcode-embed-ready", version: PROTOCOL, features: FEATURES }, "*");
 	}
 	return { send };
 }

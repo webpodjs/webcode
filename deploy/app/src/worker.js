@@ -4,6 +4,8 @@
 // code flow under /_auth/github, the pages at / and /embed/ (on WebCode's former host, / goes to its own: MOVED_HOSTS,
 // and /_migrate.html hands its origin's data to WebCode's: migrate.js),
 // the files staged as their precompressed copies (precompressed.js), 404 and 405 otherwise. Every response keeps the page cross-origin isolated.
+// A site's partition, <key>.site.<the app's host> (docs/embedding.md, "Sites apart"), is the attach page's for that
+// site's pod: there the Worker answers neither the app's pages (/, /embed/) nor sign-in.
 import { handleGitHubAuth } from "./auth.js";
 import { handleMigrate } from "./migrate.js";
 import { handleGallery } from "./gallery.js";
@@ -12,6 +14,9 @@ import { handleCorsProxy, listOf } from "./proxy/cors-proxy.js";
 import { gitRequests, hostsOf } from "./proxy/git.js";
 import { releaseDownloads } from "./proxy/github-releases.js";
 import { alpinePackages } from "./proxy/alpine.js";
+
+/** A site's partition's host: `<16 hex digits>.site.<the app's host>` (web/src/partition.ts). */
+export const PARTITION_HOST = /^[0-9a-f]{16}\.site\./;
 
 const ISOLATION = {
   "Cross-Origin-Opener-Policy": "same-origin",
@@ -37,9 +42,10 @@ export default {
     // The zone's cache (caches.default): on a custom domain; on workers.dev it keeps nothing.
     const gallery = await handleGallery(req, { upstream: env.GALLERY_UPSTREAM || undefined, cache: globalThis.caches?.default, waitUntil: ctx && ((p) => ctx.waitUntil(p)) });
     if (gallery) return gallery;
+    const partition = PARTITION_HOST.test(new URL(req.url).hostname);
     const proxy = await handleCorsProxy(req, { kinds: [gitRequests(hostsOf(env.PROXY_GIT_HOSTS)), releaseDownloads, alpinePackages], origins: listOf(env.PROXY_ORIGINS) });
     if (proxy) return proxy;
-    const auth = await handleGitHubAuth(req, { clientId: env.GITHUB_CLIENT_ID || undefined });
+    const auth = partition ? null : await handleGitHubAuth(req, { clientId: env.GITHUB_CLIENT_ID || undefined });
     if (auth) return auth;
     const migrate = await handleMigrate(req, { app: env?.APP_ORIGIN, moved: listOf(env?.MOVED_HOSTS) });
     if (migrate) return migrate;
@@ -55,7 +61,7 @@ export default {
     }
     // The pages at / and /embed/: static assets serve files by their exact path (html_handling "none": no redirect of
     // callback.html and the like), so these come here; their index.html with its headers (_headers).
-    if ((pathname === "/" || pathname === "/embed/") && env?.ASSETS) {
+    if ((pathname === "/" || pathname === "/embed/") && env?.ASSETS && !partition) {
       const index = pathname + "index.html";
       const page = await env.ASSETS.fetch(new Request(new URL(index, req.url), { method: req.method, headers: req.headers }));
       const headers = new Headers(page.headers);

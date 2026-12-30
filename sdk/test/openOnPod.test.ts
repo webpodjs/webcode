@@ -37,10 +37,12 @@ function pod() {
   };
 }
 
+// WebCode's own origin (partition: "shared", for the origins its deployment lists), as before WebCode 0.7.0; a site's
+// partition: provision.test.ts.
 test("openOnPod: a share for each load of WebCode's tab, the earlier one revoked; none after close()", async () => {
   const { sent, post } = page();
   const p = pod();
-  const opening = openOnPod({ folder: "/workspace/app" }, p, { origin: ORIGIN });
+  const opening = openOnPod({ folder: "/workspace/app" }, p, { origin: ORIGIN, partition: "shared" });
   post({ type: "webcode-attach-ready", version: 1 }, {});
   post({ type: "webcode-attach-ready", version: 1 }, undefined, "https://other.example.com");
   assert.equal(p.shares.length, 0, "only WebCode's tab, from its origin");
@@ -64,7 +66,7 @@ test("openOnPod: a share for each load of WebCode's tab, the earlier one revoked
 test("openOnPod: refused, the share is revoked and nothing more is shared", async () => {
   const { post } = page();
   const p = pod();
-  const opening = openOnPod({ folder: "/workspace/app" }, p, { origin: ORIGIN });
+  const opening = openOnPod({ folder: "/workspace/app" }, p, { origin: ORIGIN, partition: "shared" });
   post({ type: "webcode-attach-ready", version: 1 });
   post({ type: "webcode-attach-result", error: "https://app.example.com may not open WebCode on its pod" });
   await assert.rejects(opening, /may not open WebCode on its pod/);
@@ -79,7 +81,7 @@ test("openOnPod: the page's GitHub sign-in with each share, asked again for each
   type Session = { accessToken: string; scopes: string[]; account: { id: number; label: string } };
   let account: Session | undefined = { accessToken: "gho_a", scopes: ["repo", "workflow"], account: { id: 7, label: "octo" } };
   let pending: ((s: Session | undefined) => void) | undefined;
-  const opening = openOnPod({ folder: "/workspace/app" }, p, { origin: ORIGIN, github: () => (pending ? new Promise<Session | undefined>((resolve) => (pending = resolve)) : account) });
+  const opening = openOnPod({ folder: "/workspace/app" }, p, { origin: ORIGIN, partition: "shared", github: () => (pending ? new Promise<Session | undefined>((resolve) => (pending = resolve)) : account) });
   post({ type: "webcode-attach-ready", version: 1 });
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.deepEqual(sent[0].github, { accessToken: "gho_a", scopes: ["repo", "workflow"], account: { id: "7", label: "octo" } });
@@ -103,7 +105,7 @@ test("openOnPod: the page's GitHub sign-in with each share, asked again for each
 
 test("openOnPod: a session given as it is", async () => {
   const { sent, post } = page();
-  const opening = openOnPod({ folder: "/workspace/app" }, pod(), { origin: ORIGIN, github: { accessToken: "gho_b", scopes: ["repo"], account: { id: "9", label: "cat" } } });
+  const opening = openOnPod({ folder: "/workspace/app" }, pod(), { origin: ORIGIN, partition: "shared", github: { accessToken: "gho_b", scopes: ["repo"], account: { id: "9", label: "cat" } } });
   post({ type: "webcode-attach-ready", version: 1 });
   assert.deepEqual(sent[0].github, { accessToken: "gho_b", scopes: ["repo"], account: { id: "9", label: "cat" } });
   post({ type: "webcode-attach-result" });
