@@ -59,13 +59,15 @@ export function embedPodId(embedder: string, name: string): string {
 
 /**
  * The origin of the site that embeds the page: the top-level page's (`location.ancestorOrigins`: Chromium, Safari),
- * else the parent's (`document.referrer`, unless its referrer policy leaves it out); the page's own when it is not in a
- * frame.
+ * else, in a frame of the top-level page, the parent's (`document.referrer`: the SDK's iframe has
+ * `referrerpolicy="origin"`); the page's own when it is not in a frame. "null" when it is not known (Firefox in a
+ * frame of a frame, a parent whose referrer policy leaves it out): the embed page does not start then (embed.ts).
  */
 export function embedderOrigin(): string {
 	if (window.top === window) return location.origin;
 	const ancestors = location.ancestorOrigins;
 	if (ancestors?.length) return ancestors[ancestors.length - 1];
+	if (window.parent !== window.top) return "null";
 	try {
 		return new URL(document.referrer).origin;
 	} catch {

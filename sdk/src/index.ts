@@ -286,6 +286,9 @@ export async function embed(element: HTMLElement | string, options: EmbedOptions
 	if (target.id) iframe.id = target.id;
 	iframe.title = "WebCode";
 	iframe.allow = "cross-origin-isolated; clipboard-read; clipboard-write";
+	// The embed page names its pods after the embedding site: where the browser does not name the top-level page
+	// (Firefox), the referrer is its only word for it.
+	iframe.referrerPolicy = "origin";
 	const size = (v: string | number | undefined, d: string) => (v === undefined ? d : typeof v === "number" ? v + "px" : v);
 	iframe.style.cssText = "border:0;width:" + size(options.width, "100%") + ";height:" + size(options.height, "600px");
 	iframe.src = embedUrl(options);

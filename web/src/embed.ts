@@ -26,7 +26,12 @@ if (partitionOfOrigin(PARTITIONS, location.origin)) {
 	document.body.textContent = "WebCode is not embedded from this address.";
 	throw new Error("[webcode] the embed page on a site's partition");
 }
-// Nor in a page of WebCode's own sites (embedOptions.ts, onWebCodeSite): its frames would have their storage.
+// Nor in a page of WebCode's own sites (embedOptions.ts, onWebCodeSite): its frames would have their storage; nor where
+// the embedding site is not known (embedderOrigin): its pods and storage are named after it.
+if (window.top !== window && embedderOrigin() === "null") {
+	document.body.textContent = "WebCode does not know which site embeds it: the iframe needs referrerpolicy=\"origin\" (or a browser that names the top-level page).";
+	throw new Error("[webcode] the embed page in a page of an unknown site (Firefox: a frame of a frame, or a parent without a referrer)");
+}
 if (window.top !== window && onWebCodeSite(embedderOrigin())) {
 	document.body.textContent = "WebCode is not embedded in a page of its own sites.";
 	throw new Error("[webcode] the embed page in a page of WebCode's own sites (" + embedderOrigin() + ")");
