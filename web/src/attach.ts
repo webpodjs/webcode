@@ -9,9 +9,11 @@
 // itself off from its opener (Cross-Origin-Opener-Policy): this page does not, and boots no pod.
 //
 // This page is WebCode's own origin (its settings, its extensions' state): only the origins of ATTACH_ORIGINS (the
-// app's own, and those the deployment names) may give it a pod. It signs in to nothing (main.ts), as an embed.
+// app's own, and those the deployment names) may give it a pod. It signs in to nothing itself (main.ts), as an embed;
+// such a page may give it its GitHub sign-in with the pod, which the workbench then has in memory (attachedGitHub.ts).
 import { ATTACH_ORIGINS, acceptsOpener } from "./attachOrigins";
 import { attachPod, attachedLinux } from "./attachedPod";
+import { parseGitHubSession } from "./attachedGitHub";
 
 const VERSION = 1;
 const opener = window.opener as Window | null;
@@ -31,7 +33,7 @@ if (!opener) {
 			return;
 		}
 		try {
-			const pod = await attachPod(event.ports[0], event.origin);
+			const pod = await attachPod(event.ports[0], event.origin, parseGitHubSession(event.data.github));
 			opener.postMessage({ type: "webcode-attach-result" }, event.origin);
 			const url = new URL(location.href);
 			url.searchParams.set("linux", attachedLinux(pod) ? "1" : "0");

@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { acceptsOpener, ATTACH_ORIGINS, listOf } from "./src/attachOrigins.ts";
 import { embedOptions } from "./src/embedOptions.ts";
+import { attachedSecrets, GITHUB_SESSIONS_KEY, parseGitHubSession } from "./src/attachedGitHub.ts";
 
 const OWN = "https://code.webpod.top";
 
@@ -29,4 +30,28 @@ test("?attach=1: the embedding page's pod", () => {
   assert.equal(options("repo=github.com/o/r").attach, false);
   assert.equal(options("repo=github.com/o/r&attach=1").attach, true);
   assert.equal(options("attach=0").attach, false);
+});
+
+test("the opener's GitHub sign-in: taken as the SDK passes it, anything else left out", () => {
+  const session = { accessToken: "gho_x", scopes: ["repo", "workflow", "user:email", "read:user"], account: { id: 7, label: "octo" } };
+  assert.deepEqual(parseGitHubSession(session), { ...session, account: { id: "7", label: "octo" } });
+  for (const bad of [undefined, null, "gho_x", {}, { ...session, accessToken: "" }, { ...session, scopes: "repo" }, { ...session, scopes: [1] }, { ...session, account: undefined }, { ...session, account: { id: "", label: "octo" } }, { ...session, account: { id: 7 } }, { ...session, account: { id: {}, label: "octo" } }]) {
+    assert.equal(parseGitHubSession(bad), undefined, JSON.stringify(bad));
+  }
+});
+
+test("the workbench's secrets in attach mode: in memory, with the session where the GitHub authentication extension reads its sessions", async () => {
+  const secrets = attachedSecrets({ accessToken: "gho_x", scopes: ["repo"], account: { id: "7", label: "octo" } });
+  assert.equal(secrets.type, "in-memory");
+  assert.equal(GITHUB_SESSIONS_KEY, '{"extensionId":"vscode.github-authentication","key":"github.auth"}');
+  assert.deepEqual(await secrets.keys(), [GITHUB_SESSIONS_KEY]);
+  const [stored, ...rest] = JSON.parse((await secrets.get(GITHUB_SESSIONS_KEY))!);
+  assert.equal(rest.length, 0);
+  assert.equal(typeof stored.id, "string");
+  assert.deepEqual({ ...stored, id: undefined }, { id: undefined, accessToken: "gho_x", account: { id: "7", label: "octo" }, scopes: ["repo"] });
+  // Signing out in WebCode: gone from memory.
+  await secrets.delete(GITHUB_SESSIONS_KEY);
+  assert.equal(await secrets.get(GITHUB_SESSIONS_KEY), undefined);
+  await secrets.set("other", "v");
+  assert.deepEqual(await secrets.keys(), ["other"]);
 });

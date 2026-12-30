@@ -29,6 +29,7 @@ import { embedSession } from "./embedSession";
 import { takeHandoff } from "./handoffStore";
 import { writeProjectFiles } from "./projectFiles";
 import { attachedPod } from "./attachedPod";
+import { attachedSecrets } from "./attachedGitHub";
 import { TOOLS } from "./tools";
 import { RIPGREP_TOOL } from "./remoteServices";
 import type { ConstructionOptions, WorkbenchModule } from "./workbench";
@@ -128,7 +129,7 @@ if (attached) {
 	// The server starts once needed (server.ts lazyServer): its chunks download then.
 	downloadServerWhen(Promise.resolve());
 	if (import.meta.env.DEV || params.has("e2e")) (globalThis as { webcodePod?: Promise<Pod> }).webcodePod = pod;
-	console.info("[webcode] attached to the pod of " + attached.from);
+	console.info("[webcode] attached to the pod of " + attached.from + (attached.github ? ", with its GitHub sign-in (" + attached.github.account.label + ")" : ""));
 } else if (withPod) {
 	// ?podLog: all of WebPod's log (engine, FS and net Workers, host processes) on the console, not only warnings.
 	const onLog = params.has("podLog") ? { onLog: (level: string, text: string) => console.info("[webpod " + level + "] " + text) } : {};
@@ -231,8 +232,9 @@ async function main(): Promise<void> {
 			{ id: "webcode.parseRepository", handler: (text: unknown) => typeof text === "string" && parseRepo(text) !== undefined },
 		],
 		// No sign-in in an embed, nor in another page's pod (attach mode: its extension host is that page's): no URL
-		// callbacks, no GitHub device code flow (docs/embedding.md).
-		...(embed || attached ? {} : authOptions(workbench)),
+		// callbacks, no GitHub device code flow (docs/embedding.md). The page that shares its pod may give its GitHub
+		// sign-in with it: then the workbench's secrets are in memory, with that session (attachedGitHub.ts).
+		...(embed ? {} : attached ? (attached.github ? { secretStorageProvider: attachedSecrets(attached.github) } : {}) : authOptions(workbench)),
 		webviewEndpoint: extensions.webviewEndpoint,
 		webcodeExtensions: extensions.webcodeExtensions,
 		// Read by the workbench's language services (src/vs/workbench/services/webcode/browser/webcodeLanguages.ts).

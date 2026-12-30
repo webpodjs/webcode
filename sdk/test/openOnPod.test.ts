@@ -11,8 +11,8 @@ const ORIGIN = "https://code.example.com";
 /** This page's window as openOnPod uses it: window.open, and its message events. */
 function page() {
   const events = new EventTarget();
-  const sent: { type: string }[] = [];
-  const tab = { postMessage(data: { type: string }) { sent.push(data); } };
+  const sent: { type: string; github?: unknown }[] = [];
+  const tab = { postMessage(data: { type: string; github?: unknown }) { sent.push(data); } };
   const g = globalThis as unknown as Record<string, unknown>;
   g.window = { open: () => tab };
   g.addEventListener = events.addEventListener.bind(events);
@@ -71,4 +71,41 @@ test("openOnPod: refused, the share is revoked and nothing more is shared", asyn
   assert.equal(p.shares[0].revoked, true);
   post({ type: "webcode-attach-ready", version: 1 });
   assert.equal(p.shares.length, 1);
+});
+
+test("openOnPod: the page's GitHub sign-in with each share, asked again for each load; none when it has none", async () => {
+  const { sent, post } = page();
+  const p = pod();
+  type Session = { accessToken: string; scopes: string[]; account: { id: number; label: string } };
+  let account: Session | undefined = { accessToken: "gho_a", scopes: ["repo", "workflow"], account: { id: 7, label: "octo" } };
+  let pending: ((s: Session | undefined) => void) | undefined;
+  const opening = openOnPod({ folder: "/workspace/app" }, p, { origin: ORIGIN, github: () => (pending ? new Promise<Session | undefined>((resolve) => (pending = resolve)) : account) });
+  post({ type: "webcode-attach-ready", version: 1 });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(sent[0].github, { accessToken: "gho_a", scopes: ["repo", "workflow"], account: { id: "7", label: "octo" } });
+  post({ type: "webcode-attach-result" });
+  const tab = await opening;
+  // Signed out meanwhile: the next load gets none.
+  account = undefined;
+  post({ type: "webcode-attach-ready", version: 1 });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(sent.length, 2);
+  assert.equal("github" in sent[1], false);
+  // Closed before the sign-in is there: nothing is posted.
+  pending = () => {};
+  post({ type: "webcode-attach-ready", version: 1 });
+  tab.close();
+  pending({ accessToken: "gho_late", scopes: [], account: { id: 7, label: "octo" } });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(sent.length, 2);
+  assert.equal(p.shares.at(-1)!.revoked, true);
+});
+
+test("openOnPod: a session given as it is", async () => {
+  const { sent, post } = page();
+  const opening = openOnPod({ folder: "/workspace/app" }, pod(), { origin: ORIGIN, github: { accessToken: "gho_b", scopes: ["repo"], account: { id: "9", label: "cat" } } });
+  post({ type: "webcode-attach-ready", version: 1 });
+  assert.deepEqual(sent[0].github, { accessToken: "gho_b", scopes: ["repo"], account: { id: "9", label: "cat" } });
+  post({ type: "webcode-attach-result" });
+  (await opening).close();
 });
