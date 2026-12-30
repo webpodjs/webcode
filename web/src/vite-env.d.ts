@@ -12,6 +12,8 @@ declare const __WEBCODE_LANGUAGES__: { locale: string; label: string; extensionI
 interface ImportMetaEnv {
 	/** The webview and extension host frames' base URL (src/extensions.ts). */
 	readonly VITE_WEBCODE_FRAMES?: string;
+	/** Those of WebCode's tab on a site's partition: the frames' site/ copies (src/extensions.ts). */
+	readonly VITE_WEBCODE_SITE_FRAMES?: string;
 	/** The pod's CORS proxy (src/network.ts): its base URL, or "off". */
 	readonly VITE_WEBCODE_PROXY?: string;
 	/** The git hosts routed through it, comma-separated. */

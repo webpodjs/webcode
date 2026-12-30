@@ -17,7 +17,8 @@
 # on the app's own site, default exec.webpod.top's files of that version; empty: none) and WEBCODE_EXEC_SAME_SITE (where
 # the page uses it: webkit, the default, for Safari and every browser on iPhone and iPad; ios; all; none) (README.md,
 # "Why these origins"); WEBCODE_PARTITIONS (the sites' partition origins, with {key}: production's
-# https://{key}-code.webpod.top, staging's https://{key}-code-staging.webpod.top; empty: none); wrangler's own
+# https://{key}-code.webpod.top, staging's https://{key}-code-staging.webpod.top; empty: none) and WEBCODE_SITE_FRAMES
+# (the frames there, default https://{{uuid}}.webpodjs.com/site/{{quality}}/{{commit}}; staging's .../stg/site/...); wrangler's own
 # (CLOUDFLARE_API_TOKEN, ...).
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -56,6 +57,11 @@ if [ "$env" = staging ]; then
   export WEBCODE_CDN_PATH="${WEBCODE_CDN_PATH-stg}"
 fi
 export VITE_WEBCODE_FRAMES="${WEBCODE_FRAMES:-$frames}"
+# The frames of WebCode's tab on a site's partition: their copies below site/ (build.sh, cdn/_headers), as the sites'
+# Worker's SITE_FRAMES (app/wrangler.toml).
+site_frames='https://{{uuid}}.webpodjs.com/site/{{quality}}/{{commit}}'
+if [ "$env" = staging ]; then site_frames='https://{{uuid}}.webpodjs.com/stg/site/{{quality}}/{{commit}}'; fi
+export VITE_WEBCODE_SITE_FRAMES="${WEBCODE_SITE_FRAMES:-$site_frames}"
 # The sites' partitions (docs/embedding.md, "Sites apart"), as app/wrangler.toml's PARTITIONS: the page's and the Worker's.
 partitions=""
 if [ "$env" = production ]; then partitions='https://{key}-code.webpod.top'; fi
@@ -90,4 +96,8 @@ for site in $sites; do
 done
 for site in $sites; do
   (cd "$here/$site" && if [ -n "$env" ]; then npx wrangler deploy --env "$env"; else npx wrangler deploy; fi)
+  # The sites' partitions: the app's files and code, a Worker of their own (app/wrangler.toml, *-sites).
+  if [ "$site" = app ] && { [ "$env" = production ] || [ "$env" = staging ]; }; then
+    (cd "$here/app" && npx wrangler deploy --env "$env-sites")
+  fi
 done

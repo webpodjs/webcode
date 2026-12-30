@@ -30,7 +30,7 @@ import { takeHandoff } from "./handoffStore";
 import { writeProjectFiles } from "./projectFiles";
 import { attachedPod } from "./attachedPod";
 import { attachedSecrets } from "./attachedGitHub";
-import { installExtensions, needsGallery } from "./provision";
+import { installExtensions, needsGallery, siteTabExtension } from "./provision";
 import { partitionKey, partitionOfOrigin } from "./partition";
 import { PARTITIONS } from "./attachOrigins";
 import { TOOLS } from "./tools";
@@ -223,7 +223,9 @@ async function main(): Promise<void> {
 	const webSocketFactory = pod && createWebSocketFactory(pod);
 	const remoteAuthority = webSocketFactory ? "webpod+" + podId : undefined;
 	// An embed has no extension gallery (docs/embedding.md), unless the site lists extensions of it to install.
-	const extensions = extensionOptions({ gallery: !embed || needsGallery(provision) });
+	// On a site's partition, the workbench's frames are the sites' (extensions.ts: they frame neither the execution origin
+	// nor the previews).
+	const extensions = extensionOptions({ gallery: !embed || needsGallery(provision), site: !!attached?.partition });
 	const provider = remoteAuthority
 		? createWorkspaceProvider(params, remoteAuthority, WORKSPACE_ROOT, workbench.URI)
 		: { workspace: undefined, trusted: true, open: async () => false };
@@ -323,11 +325,13 @@ main().catch((e) => console.error("[webcode] the workbench failed to load", e));
 /** Installs the site's extensions into the pod with the workbench's command (the gallery's, or a VSIX written into the pod). */
 async function provideExtensions(workbench: WorkbenchModule, specs: NonNullable<NonNullable<typeof provision>["extensions"]>, pod: Promise<Pod>, authority: string): Promise<void> {
 	try {
+		// On a site's partition: none that runs in the browser, beside the site's pod (provision.ts, siteTabRefusal).
+		const refuse = attached?.partition ? (e: (typeof specs)[number]) => siteTabExtension(e, location.origin + "/_gallery") : undefined;
 		const { installed, failed } = await installExtensions(specs, await pod, (what, options) => workbench.commands.executeCommand(
 			"workbench.extensions.installExtension",
 			options.vsix ? workbench.URI.from({ scheme: "vscode-remote", authority, path: what }) : what,
 			{ donotSync: true, ...(options.installPreReleaseVersion ? { installPreReleaseVersion: true } : {}) },
-		));
+		), refuse);
 		if (installed.length) console.info("[webcode] the site's extensions, installed: " + installed.join(", "));
 		for (const f of failed) console.warn("[webcode] the site's extension " + f.what + " could not be installed: " + f.error);
 		if (failed.length) void workbench.window.showInformationMessage("Extensions of the site could not be installed: " + failed.map((f) => f.what).join(", ") + ".");

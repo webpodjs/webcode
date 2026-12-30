@@ -9,6 +9,11 @@ import { nlsBaseUrl } from "./languages";
  * path (vscode/<commit> in a build, served so by vite preview).
  */
 const FRAMES: string = import.meta.env.VITE_WEBCODE_FRAMES ?? location.protocol + "//{{uuid}}.localhost:" + location.port + "/" + __WEBCODE_VSCODE_PATH__.replace(/\/$/, "");
+/**
+ * The frames of WebCode's tab on a site's partition (VITE_WEBCODE_SITE_FRAMES: the frames' site/ copies, which frame
+ * nothing but themselves: deploy/cdn/_headers), else FRAMES.
+ */
+const SITE_FRAMES: string = import.meta.env.VITE_WEBCODE_SITE_FRAMES ?? FRAMES;
 
 export interface ExtensionOptions {
 	productConfiguration: Record<string, unknown>;
@@ -18,8 +23,12 @@ export interface ExtensionOptions {
 	webcodeExtensions: { builtinExtensionsUrl: string };
 }
 
-/** `gallery: false`: none (the workbench merges these over product.json's: its URLs are emptied, not left out). */
-export function extensionOptions({ gallery = true }: { gallery?: boolean } = {}): ExtensionOptions {
+/**
+ * `gallery: false`: none (the workbench merges these over product.json's: its URLs are emptied, not left out). `site`:
+ * WebCode's tab on a site's partition, with the sites' frames.
+ */
+export function extensionOptions({ gallery = true, site = false }: { gallery?: boolean; site?: boolean } = {}): ExtensionOptions {
+	const frames = site ? SITE_FRAMES : FRAMES;
 	const proxy = location.origin + "/_gallery";
 	const url = (path: string) => (gallery ? proxy + path : "");
 	return {
@@ -32,9 +41,9 @@ export function extensionOptions({ gallery = true }: { gallery?: boolean } = {})
 				controlUrl: "",
 				nlsBaseUrl: nlsBaseUrl(new URL(__WEBCODE_VSCODE_PATH__, document.baseURI).href),
 			},
-			webEndpointUrlTemplate: FRAMES,
+			webEndpointUrlTemplate: frames,
 		},
-		webviewEndpoint: FRAMES + "/out/vs/workbench/contrib/webview/browser/pre/",
+		webviewEndpoint: frames + "/out/vs/workbench/contrib/webview/browser/pre/",
 		// The server's built-in extensions, listed with its package (the page lists the pod's extensions itself).
 		webcodeExtensions: { builtinExtensionsUrl: new URL("webcode-server/builtin-extensions.json", document.baseURI).href },
 		configurationDefaults: {
