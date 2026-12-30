@@ -24,4 +24,8 @@ test("what WebCode asks of a pod it attaches to, and of its boot", () => {
   assert.equal(o.network.corsProxy, "https://code.example.com/_proxy");
   assert.ok(o.network.routes.some((r) => r.host === "github.com" && r.via === "cors-proxy"));
   assert.equal(podOptions().network.corsProxy, "https://code.webpod.top/_proxy");
+  // WebCode's image (node, npm, wpm: its tools), unless the page names another.
+  assert.equal(o.image, "node-fast");
+  assert.equal(podOptions({ image: "node" }).image, "node");
+  assert.equal({ ...podOptions(), image: "alpine" }.image, "alpine");
 });
