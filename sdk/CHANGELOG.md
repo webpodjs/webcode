@@ -2,6 +2,12 @@
 
 The versions of `@webpodjs/webcode-sdk`, and the WebCode each needs at `origin`.
 
+## Unreleased
+
+Needs a WebCode later than 0.5.1 for `github`; the rest needs what it needed in 0.3.0.
+
+- `openOnPod(project, pod, { github })`: the page's GitHub sign-in (`GitHubSession`, or a function that returns it, asked each time WebCode's tab loads) for WebCode's tab on the pod, which keeps it in memory as its GitHub session. `GITHUB_SCOPES`: the scopes VS Code's GitHub extension asks for. WebCode 0.5.x ignores it.
+
 ## 0.3.0
 
 Needs WebCode 0.5.0 for a pod of the page's (`embed(element, { pod })`, `openOnPod`); the rest needs what it needed in 0.2.0.
