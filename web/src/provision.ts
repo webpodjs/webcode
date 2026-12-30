@@ -35,15 +35,31 @@ const TRUST_SETTINGS = new Set(["extensions.supportUntrustedWorkspaces", "extens
  * project too), and what says whose pod the window is on (the attach page's `window.title`, attach.ts).
  */
 export function deniedSetting(key: string): boolean {
-	return key.startsWith("security.") || TRUST_SETTINGS.has(key) || key === "window.title";
+	return key === "security" || key.startsWith("security.") || TRUST_SETTINGS.has(key) || key === "window.title";
 }
 
-/** `settings` without what a site may not set, also in its language sections (`"[python]": { ... }`). */
-function allowedSettings(settings: Record<string, unknown>, where: string, dropped: string[]): Record<string, unknown> {
+/** Whether a denied setting is below `path` (`window`, `extensions`: an object there may hold one). */
+function holdsDenied(path: string): boolean {
+	return [...TRUST_SETTINGS, "window.title"].some((key) => key.startsWith(path + "."));
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
+
+/**
+ * `settings` without what a site may not set, also in its language sections (`"[python]": { ... }`) and as nested
+ * objects (`{ "security": { "workspace": { "trust": { "enabled": false } } } }`, which the workbench reads as the
+ * dotted key). Other object values (`files.exclude`'s) are kept as they are. `path`: the dotted key of `settings`.
+ */
+function allowedSettings(settings: Record<string, unknown>, where: string, dropped: string[], path = ""): Record<string, unknown> {
 	const kept: Record<string, unknown> = {};
 	for (const [key, value] of Object.entries(settings)) {
-		if (/^\[.*\]$/.test(key) && value && typeof value === "object" && !Array.isArray(value)) kept[key] = allowedSettings(value as Record<string, unknown>, where + key + ".", dropped);
-		else if (deniedSetting(key)) dropped.push(where + key + " may not be set");
+		const full = path ? path + "." + key : key;
+		if (!path && /^\[.*\]$/.test(key) && isObject(value)) kept[key] = allowedSettings(value, where + key + ".", dropped);
+		else if (deniedSetting(full)) dropped.push(where + full + " may not be set");
+		else if (holdsDenied(full)) {
+			if (isObject(value)) kept[key] = allowedSettings(value, where, dropped, full);
+			else dropped.push(where + full + " may not be set");
+		}
 		else kept[key] = value;
 	}
 	return kept;

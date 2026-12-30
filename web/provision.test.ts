@@ -75,6 +75,40 @@ test("what a site gives: settings without Workspace Trust's, a profile of JSON, 
   assert.throws(() => parseProvision({ extensions: Array(21).fill("a.b") }, site), (e: { code?: string }) => e.code === "EINVAL");
   // Language sections too.
   assert.deepEqual(parseProvision({ settings: { "[python]": { "editor.tabSize": 4, "task.allowAutomaticTasks": "on" } } }, site).provision.settings, { "[python]": { "editor.tabSize": 4 } });
+  // As nested objects, which the workbench reads as the dotted keys; other objects as they are.
+  const nested = parseProvision({
+    settings: {
+      security: { workspace: { trust: { enabled: false } } },
+      "security.workspace": { "trust.enabled": false },
+      window: { title: "x", zoomLevel: 1 },
+      extensions: { supportUntrustedWorkspaces: { "a.b": { supported: true } }, autoUpdate: false },
+      remote: { extensionKind: { "a.b": ["ui"] } },
+      task: { allowAutomaticTasks: "on" },
+      "files.exclude": { "**/.git": true },
+      editor: { fontSize: 16 },
+      "[python]": { window: { title: "y" }, editor: { tabSize: 2 } },
+      "window.title.x": 1,
+    },
+  }, site);
+  assert.deepEqual(nested.provision.settings, {
+    window: { zoomLevel: 1 },
+    extensions: { autoUpdate: false },
+    remote: {},
+    task: {},
+    "files.exclude": { "**/.git": true },
+    editor: { fontSize: 16 },
+    "[python]": { window: {}, editor: { tabSize: 2 } },
+    "window.title.x": 1,
+  });
+  assert.deepEqual(nested.dropped.sort(), [
+    "settings: [python].window.title may not be set",
+    "settings: extensions.supportUntrustedWorkspaces may not be set",
+    "settings: remote.extensionKind may not be set",
+    "settings: security may not be set",
+    "settings: security.workspace may not be set",
+    "settings: task.allowAutomaticTasks may not be set",
+    "settings: window.title may not be set",
+  ]);
 });
 
 test("a site's profile: its settings checked as settings, its UI state, extensions and MCP servers left out", () => {

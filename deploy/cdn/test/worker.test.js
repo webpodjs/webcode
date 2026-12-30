@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { handleImage, target } from "../src/image.js";
 import worker from "../src/worker.js";
@@ -53,4 +54,28 @@ test("worker: 404 / 405 otherwise, isolated and embeddable", async () => {
   assert.equal(r.headers.get("Cross-Origin-Embedder-Policy"), "require-corp");
   assert.equal(r.headers.get("Cross-Origin-Resource-Policy"), "cross-origin");
   assert.equal((await worker.fetch(new Request(CDN + "/x", { method: "PUT" }))).status, 405);
+});
+
+test("worker: what it answers itself is no document and no redirect, below site/ too", async () => {
+  for (const path of ["/site/stable/abc/out/missing.html", "/stg/site/stable/abc/out/vs/workbench/contrib/webview/browser/pre", "/site/", "/x"]) {
+    for (const method of ["GET", "POST"]) {
+      const r = await worker.fetch(new Request(CDN + path, { method }));
+      assert.ok(r.status === 404 || r.status === 405, path);
+      assert.equal(r.headers.get("Location"), null, path);
+      assert.equal(r.headers.get("Content-Security-Policy"), "default-src 'none'; sandbox", path);
+      assert.equal(r.headers.get("X-Content-Type-Options"), "nosniff", path);
+    }
+  }
+});
+
+test("the static files: no redirect (html_handling none, for every environment), the site/ copies' frame-src", () => {
+  const toml = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
+  assert.match(toml, /^\[assets\]\ndirectory = "dist\/public"\nhtml_handling = "none"$/m);
+  // One [assets], the top level's, which the environments inherit.
+  assert.equal(toml.match(/^\[(?:env\.[^\]]+\.)?assets\]/gm).length, 1);
+  assert.doesNotMatch(toml, /not_found_handling|_redirects/);
+  const headers = readFileSync(new URL("../_headers", import.meta.url), "utf8");
+  for (const path of ["/site/*", "/stg/site/*"]) {
+    assert.match(headers, new RegExp("^" + path.replace(/[*/]/g, "\\$&") + "\\n  Content-Security-Policy: frame-src https://\\*\\.webpodjs\\.com/site/ https://\\*\\.webpodjs\\.com/stg/site/; object-src 'none'$", "m"));
+  }
 });
