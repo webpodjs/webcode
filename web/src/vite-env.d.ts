@@ -12,12 +12,18 @@ declare const __WEBCODE_LANGUAGES__: { locale: string; label: string; extensionI
 interface ImportMetaEnv {
 	/** The webview and extension host frames' base URL (src/extensions.ts). */
 	readonly VITE_WEBCODE_FRAMES?: string;
+	/** Those of WebCode's tab on a site's partition: the frames' site/ copies (src/extensions.ts). */
+	readonly VITE_WEBCODE_SITE_FRAMES?: string;
 	/** The pod's CORS proxy (src/network.ts): its base URL, or "off". */
 	readonly VITE_WEBCODE_PROXY?: string;
 	/** The git hosts routed through it, comma-separated. */
 	readonly VITE_WEBCODE_PROXY_GIT_HOSTS?: string;
 	/** WebCode's former origin, whose data the first visit takes over (src/appDataMigration.ts). */
 	readonly VITE_WEBCODE_MIGRATE_FROM?: string;
+	/** The origins that may open the attach page on WebCode's own origin, comma-separated (src/attachOrigins.ts). */
+	readonly VITE_WEBCODE_ATTACH_ORIGINS?: string;
+	/** The sites' partition origins, with {key} in the host (src/partition.ts): https://{key}-code.webpod.top. */
+	readonly VITE_WEBCODE_PARTITIONS?: string;
 }
 
 declare module "virtual:webpod" {

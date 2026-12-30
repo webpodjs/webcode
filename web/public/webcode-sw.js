@@ -17,7 +17,9 @@ self.addEventListener("message", (event) => {
 
 self.addEventListener("fetch", (event) => {
 	const url = new URL(event.request.url);
-	if (url.origin !== self.location.origin || url.pathname !== PATH || event.request.method !== "GET") {
+	// (resources of the page's only: never a document, which would be a pod's file in WebCode's origin, without the
+	// origin's headers; a site's partition answers every document with its frame-src: deploy/app/src/worker.js)
+	if (url.origin !== self.location.origin || url.pathname !== PATH || event.request.method !== "GET" || event.request.mode === "navigate") {
 		return;
 	}
 	event.respondWith(answer(event, url));
@@ -56,6 +58,9 @@ function response(status, body, headers = {}) {
 			"Cross-Origin-Resource-Policy": "cross-origin",
 			"Access-Control-Allow-Origin": "*",
 			"Cache-Control": "no-store",
+			// Not a document, whatever its type says (an icon, a font): no script, no frame, if it were opened as one.
+			"Content-Security-Policy": "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox",
+			"X-Content-Type-Options": "nosniff",
 		},
 	});
 }

@@ -15,6 +15,17 @@ import { type EmbedHost, embedSession } from "./embedSession";
 import { parseRepo } from "./openFromUrl";
 import { checkFiles, projectName } from "./projectFiles";
 import { attachPod, attachedLinux } from "./attachedPod";
+import { parseGitHubSession } from "./attachedGitHub";
+import { parseProvision } from "./provision";
+import { PARTITIONS } from "./attachOrigins";
+import { partitionOfOrigin } from "./partition";
+
+// A site's partition (partition.ts) is the attach page's for that site, which checks its opener and asks the user: no
+// site embeds WebCode there (it would run in that site's storage, with a pod and a configuration of its own).
+if (partitionOfOrigin(PARTITIONS, location.origin)) {
+	document.body.textContent = "WebCode is not embedded from this address.";
+	throw new Error("[webcode] the embed page on a site's partition");
+}
 
 const params = new URL(location.href).searchParams;
 const options = embedOptions(params, embedderOrigin());
@@ -22,19 +33,41 @@ const openUrl = openInWebCodeUrl(params, new URL("./", document.baseURI).href);
 // (attach mode: the pod is the embedding page's, which runs it: this page needs no SharedArrayBuffer)
 const isolated = globalThis.crossOriginIsolated === true || options.attach;
 const waitForFiles = params.has("files");
+// ?provision=1: the site's settings, profile, extensions and GitHub sign-in come from the SDK (config.apply), before it starts.
+const waitForProvision = params.has("provision");
+let provided = false;
 let started = false;
 if (options.themeType === "light") document.documentElement.classList.add("light");
 
 let attach!: (host: EmbedHost) => void;
 embedSession.attach = (host) => attach(host);
 const host = new Promise<EmbedHost>((resolve) => (attach = resolve));
-const channel = listenForSdk(params.get("origins")?.split(",").filter(Boolean), {
+const channel = listenForSdk(params.get("origins")?.split(",").filter(Boolean), embedderOrigin(), {
 	// The project's files, once, before the embed starts (the SDK gives them again when this page loads again: then
 	// they are in the pod already).
 	project: (project: { name?: unknown; files?: unknown }) => {
 		if (!waitForFiles || embedSession.files || started) return;
 		embedSession.files = { name: projectName(project?.name ?? params.get("name")), files: checkFiles(project?.files) };
 		render();
+	},
+	// The site's GitHub sign-in, for the workbench's GitHub session (in memory: attachedGitHub.ts); null or none: no
+	// session. Once the embed has started, it is the workbench's at its next load (the SDK gives it again then).
+	"github.set": (session: unknown) => {
+		const github = parseGitHubSession(session);
+		if (session != null && !github) throw Object.assign(new Error("github.set: not a GitHub session"), { code: "EINVAL" });
+		if (started) return { applied: false };
+		embedSession.github = github;
+		return { applied: true };
+	},
+	// The site's settings, profile and extensions (provision.ts), once, before the embed starts.
+	"config.apply": (config: unknown) => {
+		if (started) return { applied: false };
+		const { provision, dropped } = parseProvision(config, { site: true });
+		for (const reason of dropped) console.warn("[webcode] left out of the site's configuration: " + reason);
+		embedSession.provision = provision;
+		provided = true;
+		render();
+		return { applied: true, dropped };
 	},
 	// Attach mode: the embedding page's pod, shared on the port that comes with this request (its pod.share()). The
 	// embed starts once it is attached. (A reload of this page gets a new share: the SDK asks again.)
@@ -75,8 +108,8 @@ function render(): void {
 	const open: Action | undefined = !waitForFiles ? { label: "Open in WebCode", href: openUrl } : files ? { label: "Open in WebCode", run: () => handoff(files) } : undefined;
 	if (options.attach) {
 		if (!started) placeholder("Waiting for the page's pod…");
-	} else if (waitForFiles && !files) {
-		placeholder("Waiting for the project's files…");
+	} else if ((waitForFiles && !files) || (waitForProvision && !provided)) {
+		placeholder("Waiting for the project…");
 	} else if (!isolated) {
 		placeholder("WebCode cannot run in this frame: open it in a tab of its own.", open);
 	} else if (options.autostart) {

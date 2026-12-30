@@ -195,9 +195,12 @@ function proxies(): Plugin {
     req.on("end", async () => {
       try {
         const headers = new Headers();
-        for (const [k, v] of Object.entries(req.headers)) if (typeof v === "string") headers.set(k, v);
+        // Over HTTP/2 (an https dev server), Node lists the pseudo-headers too, and the host is :authority.
+        for (const [k, v] of Object.entries(req.headers)) if (typeof v === "string" && !k.startsWith(":")) headers.set(k, v);
         const method = req.method ?? "GET";
-        const request = new Request("http://" + (req.headers.host ?? "localhost") + req.url, {
+        const host = req.headers.host ?? req.headers[":authority"] ?? "localhost";
+        const scheme = (req.socket as { encrypted?: boolean }).encrypted ? "https://" : "http://";
+        const request = new Request(scheme + host + req.url, {
           method,
           headers,
           body: method === "POST" ? Buffer.concat(chunks) : undefined,

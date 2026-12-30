@@ -16,7 +16,10 @@
 # plugin's executionOrigin.url), WEBCODE_EXEC_SAME_SITE_URL (the execution origin
 # on the app's own site, default exec.webpod.top's files of that version; empty: none) and WEBCODE_EXEC_SAME_SITE (where
 # the page uses it: webkit, the default, for Safari and every browser on iPhone and iPad; ios; all; none) (README.md,
-# "Why these origins"); wrangler's own (CLOUDFLARE_API_TOKEN, ...).
+# "Why these origins"); WEBCODE_PARTITIONS (the sites' partition origins, with {key}: production's
+# https://{key}-code.webpod.top, staging's https://{key}-code-staging.webpod.top; empty: none) and WEBCODE_SITE_FRAMES
+# (the frames there, default https://{{uuid}}.webpodjs.com/site/{{quality}}/{{commit}}; staging's .../stg/site/...); wrangler's own
+# (CLOUDFLARE_API_TOKEN, ...).
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(dirname "$here")
@@ -54,12 +57,22 @@ if [ "$env" = staging ]; then
   export WEBCODE_CDN_PATH="${WEBCODE_CDN_PATH-stg}"
 fi
 export VITE_WEBCODE_FRAMES="${WEBCODE_FRAMES:-$frames}"
+# The frames of WebCode's tab on a site's partition: their copies below site/ (build.sh, cdn/_headers), as the sites'
+# Worker's SITE_FRAMES (app/wrangler.toml).
+site_frames='https://{{uuid}}.webpodjs.com/site/{{quality}}/{{commit}}'
+if [ "$env" = staging ]; then site_frames='https://{{uuid}}.webpodjs.com/stg/site/{{quality}}/{{commit}}'; fi
+export VITE_WEBCODE_SITE_FRAMES="${WEBCODE_SITE_FRAMES:-$site_frames}"
+# The sites' partitions (docs/embedding.md, "Sites apart"), as app/wrangler.toml's PARTITIONS: the page's and the Worker's.
+partitions=""
+if [ "$env" = production ]; then partitions='https://{key}-code.webpod.top'; fi
+if [ "$env" = staging ]; then partitions='https://{key}-code-staging.webpod.top'; fi
+export VITE_WEBCODE_PARTITIONS="${WEBCODE_PARTITIONS-$partitions}"
 # Production's page takes over what WebCode's former origin keeps, on a first visit (web/src/appDataMigration.ts).
 if [ "$env" = production ]; then export VITE_WEBCODE_MIGRATE_FROM="${WEBCODE_MIGRATE_FROM-https://webpod.top}"; fi
 export WEBCODE_EXEC_URL="${WEBCODE_EXEC_URL:-https://webpodexec.top/}"
 export WEBCODE_EXEC_SAME_SITE_URL="${WEBCODE_EXEC_SAME_SITE_URL-https://exec.webpod.top/webpod/v$version/}"
 export WEBCODE_EXEC_SAME_SITE="${WEBCODE_EXEC_SAME_SITE:-webkit}"
-echo "deploy: frames $VITE_WEBCODE_FRAMES, execution origin $WEBCODE_EXEC_URL, on the app's site ${WEBCODE_EXEC_SAME_SITE_URL:-none} ($WEBCODE_EXEC_SAME_SITE)"
+echo "deploy: frames $VITE_WEBCODE_FRAMES, execution origin $WEBCODE_EXEC_URL, on the app's site ${WEBCODE_EXEC_SAME_SITE_URL:-none} ($WEBCODE_EXEC_SAME_SITE), sites' partitions ${VITE_WEBCODE_PARTITIONS:-none}"
 # The page with these addresses (the workbench and the server stay as they are; dist/web is then the deployment's, not
 # for vite preview); no precompressed copies, which build.sh leaves out.
 node "$root/scripts/build.mjs" embedder --no-precompress
@@ -83,4 +96,8 @@ for site in $sites; do
 done
 for site in $sites; do
   (cd "$here/$site" && if [ -n "$env" ]; then npx wrangler deploy --env "$env"; else npx wrangler deploy; fi)
+  # The sites' partitions: the app's files and code, a Worker of their own (app/wrangler.toml, *-sites).
+  if [ "$site" = app ] && { [ "$env" = production ] || [ "$env" = staging ]; }; then
+    (cd "$here/app" && npx wrangler deploy --env "$env-sites")
+  fi
 done

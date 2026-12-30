@@ -41,7 +41,38 @@ export function podOptions(options: { origin?: string } = {}): { hostExec: { nod
 	return { hostExec: { node: true }, waitFor: "workspace", network: { corsProxy: origin + "/_proxy", routes: hosts.map((host) => ({ host, via: "cors-proxy" as const })) } };
 }
 
-export interface EmbedOptions {
+/** An extension for WebCode to install into the pod: a gallery id (Open VSX: `publisher.name`, or `publisher.name@1.2.3`), or a VSIX's bytes. */
+export type ExtensionSpec = string | { readonly id: string; readonly version?: string; readonly preRelease?: boolean } | { readonly vsix: Uint8Array };
+
+/**
+ * What a site gives WebCode besides its pod, for an embed (`embed`) and for WebCode's tab on its pod (`openOnPod`) alike.
+ * It is the site's, in the site's storage: none of it reaches the user's own WebCode. Needs WebCode 0.7.0 at `origin`
+ * (an earlier one: an `EmbedError` of code `ENOSYS`, but for `openOnPod`'s `github`, which WebCode 0.6.0 takes).
+ */
+export interface Provision {
+	/**
+	 * The page's GitHub sign-in, for WebCode's GitHub session (the Accounts menu, the GitHub extension, git's credentials
+	 * for github.com), or a function that returns it (or none), asked each time WebCode's page loads. WebCode keeps it in
+	 * that page's memory only. Its `scopes` are the token's: the GitHub extension uses the session only if they are the
+	 * ones it asks for (`GITHUB_SCOPES`). `null`: none (WebCode signs in to nothing itself in an embed, nor on a pod of
+	 * the page's).
+	 */
+	readonly github?: GitHubSession | null | (() => GitHubSession | null | undefined | Promise<GitHubSession | null | undefined>);
+	/**
+	 * Default settings (`settings.json`'s keys), over WebCode's and the URL's; the user's own settings in that storage still
+	 * win. Workspace Trust's (`security.*`) and `window.title` are left out. At most 64 KB as JSON.
+	 */
+	readonly settings?: Readonly<Record<string, unknown>>;
+	/** A VS Code profile: an exported `.code-profile`'s contents (its JSON, or the object), which the workbench makes and uses. */
+	readonly profile?: { readonly name?: string; readonly contents: string | object };
+	/**
+	 * Extensions to install into the pod (`~/.webcode/extensions`) once the editor is there, those the pod has already
+	 * left alone: from the gallery (an embed then has one), or VSIXs. Up to 20, a VSIX up to 50 MB.
+	 */
+	readonly extensions?: readonly ExtensionSpec[];
+}
+
+export interface EmbedOptions extends Provision {
 	readonly project?: Project;
 	/** Files to open, relative to the project's folder; the first one is focused. */
 	readonly openFile?: string | readonly string[];
@@ -199,7 +230,48 @@ export function embedUrl(options: EmbedOptions = {}): string {
 	const maxBytes = typeof options.ephemeral === "object" ? options.ephemeral.maxBytes : undefined;
 	set("ephemeral", !options.ephemeral ? undefined : maxBytes ? Math.ceil(maxBytes / 1048576) + "M" : "1");
 	set("linux", options.linux === false ? "0" : undefined);
+	// (the embed waits for them: config.apply)
+	set("provision", provides(options) ? "1" : undefined);
 	return url.href;
+}
+
+/** Whether `options` give WebCode anything of the site's besides its pod (Provision). */
+function provides(options: Provision): boolean {
+	return options.github !== undefined || options.settings !== undefined || options.profile !== undefined || options.extensions !== undefined;
+}
+
+/** The features a site's options need of WebCode (its pages' ready messages list those it has). */
+function needs(options: Provision): string[] {
+	return [
+		...(options.github !== undefined ? ["github"] : []),
+		...(options.settings !== undefined ? ["config.settings"] : []),
+		...(options.profile !== undefined ? ["config.profile"] : []),
+		...(options.extensions !== undefined ? ["config.extensions"] : []),
+	];
+}
+
+/** `config.apply`'s params: the provision as it goes over the channel. */
+function configOf(options: Provision): Record<string, unknown> {
+	return {
+		...(options.settings !== undefined ? { settings: options.settings } : {}),
+		...(options.profile !== undefined ? { profile: { name: options.profile.name, contents: typeof options.profile.contents === "string" ? options.profile.contents : JSON.stringify(options.profile.contents) } } : {}),
+		...(options.extensions !== undefined ? { extensions: options.extensions.map((e) => (typeof e === "string" ? { id: e } : e)) } : {}),
+	};
+}
+
+/** The GitHub session of `github` (asked now, when it is a function), as it goes over the channel; null: none. */
+async function githubOf(github: Provision["github"]): Promise<Record<string, unknown> | null> {
+	return sessionOf(typeof github === "function" ? await Promise.resolve().then(github).catch(() => undefined) : github);
+}
+
+function sessionOf(session: GitHubSession | null | undefined): Record<string, unknown> | null {
+	return session ? { accessToken: session.accessToken, scopes: [...session.scopes], account: { id: String(session.account.id), label: session.account.label } } : null;
+}
+
+/** An EmbedError of code ENOSYS when WebCode (its page's `features`) lacks one that `options` need. */
+function missing(features: readonly string[], options: Provision, what: string): EmbedError | undefined {
+	const lacking = needs(options).filter((f) => !features.includes(f));
+	return lacking.length ? new EmbedError(what + " lacks " + lacking.join(", ") + " (it needs WebCode 0.7.0)", "ENOSYS") : undefined;
 }
 
 /**
@@ -219,7 +291,7 @@ export async function embed(element: HTMLElement | string, options: EmbedOptions
 	iframe.src = embedUrl(options);
 	const project = options.project && "files" in options.project ? options.project : undefined;
 	const pod = typeof options.pod === "object" ? options.pod : undefined;
-	const channel = new Channel(iframe, origin, project && { name: project.name, files: project.files }, pod);
+	const channel = new Channel(iframe, origin, project && { name: project.name, files: project.files }, pod, options);
 	target.replaceWith(iframe);
 	await channel.connected;
 	return channel.vm();
@@ -242,7 +314,7 @@ export async function open(project: Project, options: { origin?: string } = {}):
 	const tab = window.open(origin + "/embed/handoff.html", "_blank");
 	if (!tab) throw new EmbedError("the browser did not open a tab (open() needs a click)");
 	await new Promise<void>((resolve, reject) => {
-		const timer = setTimeout(() => done(new EmbedError("WebCode's tab did not answer (is this page's Cross-Origin-Opener-Policy same-origin?)")), READY_TIMEOUT);
+		const timer = setTimeout(() => done(new EmbedError("WebCode's tab did not answer (is this page's Cross-Origin-Opener-Policy same-origin?)", "ETIMEDOUT")), READY_TIMEOUT);
 		const done = (error?: Error) => {
 			clearTimeout(timer);
 			removeEventListener("message", onMessage);
@@ -279,46 +351,92 @@ export interface PodTab {
 	close(): void;
 }
 
+/** openOnPod's options: WebCode's origin, where its tab keeps its storage, and what the page gives besides its pod. */
+export interface PodTabOptions extends Provision {
+	/** WebCode's origin. Default `https://code.webpod.top`. */
+	readonly origin?: string;
+	/**
+	 * Where WebCode's tab keeps its settings and the workbench's state. `site` (the default): this site's partition, an
+	 * origin of its own that WebCode's deployment names for the site's key (`partitionKey(location.origin)`; on
+	 * code.webpod.top, `https://<key>-code.webpod.top`), apart from the user's WebCode and from other sites; any site
+	 * may, and the user is asked once there. `shared`: WebCode's own origin, with the user's settings, for the origins
+	 * WebCode's deployment lists only (VITE_WEBCODE_ATTACH_ORIGINS), as before WebCode 0.7.0.
+	 */
+	readonly partition?: "site" | "shared";
+}
+
+/**
+ * The partition of a site (`origin`: an origin, or a URL), as WebCode and WebDSH name it: SHA-256 of the origin, its
+ * first 16 hex digits. Its pods in an embed are `embed-<key>-<name>`; WebCode's tab on its pods is on the origin
+ * WebCode's deployment names for the key (`https://<key>-code.webpod.top`).
+ */
+export function partitionKey(origin: string): string {
+	let serialized: string;
+	try {
+		serialized = new URL(origin).origin;
+	} catch {
+		serialized = origin;
+	}
+	return sha256Hex(new TextEncoder().encode(serialized)).slice(0, 16);
+}
+
 /**
  * Opens WebCode in a tab of its own on `pod`, a pod of this page, shared with `WEBCODE_ALLOW`: the same files and
  * processes, no pod of its own. `project`: what it opens in the pod (`{ folder }`, or a repository or a template it
  * clones or makes there; files: write them into the pod first). Call it on a click (browsers open tabs on a user's
  * gesture), from a page whose Cross-Origin-Opener-Policy keeps its opener for WebCode's tab: not `same-origin`
  * (`same-origin-allow-popups`, or none; in Chromium, Document-Isolation-Policy isolates a page and keeps it: Firefox and
- * Safari isolate a page, as a pod's needs, only with `same-origin`, so this is for Chromium). WebCode takes pods only
- * from the origins its deployment lists (VITE_WEBCODE_ATTACH_ORIGINS). Resolves once WebCode has attached; when its tab
- * loads again (Reload Window), it attaches again, on a new share. Needs WebCode 0.5.0.
- *
- * `github`: this page's GitHub sign-in, for WebCode's GitHub session in that tab (Accounts, the GitHub extension), or a
- * function that returns it (or none), asked each time the tab loads. WebCode keeps it in that tab's memory only. Its
- * `scopes` are the token's: the GitHub extension uses the session only if they are the ones it asks for
- * (`GITHUB_SCOPES`). Needs WebCode 0.6.0; an earlier one ignores it.
+ * Safari isolate a page, as a pod's needs, only with `same-origin`, so this is for Chromium). Resolves once WebCode has
+ * attached (in a site's partition the first time, once the user chose Open there); when its tab loads again (Reload
+ * Window), it attaches again, on a new share, with what `options` give asked again. Needs WebCode 0.5.0; `github`
+ * 0.6.0; the partition and the rest of Provision 0.7.0.
  */
-export async function openOnPod(project: Exclude<Project, { files: unknown }>, pod: SharedPod, options: { origin?: string; github?: GitHubSession | (() => GitHubSession | undefined | Promise<GitHubSession | undefined>) } = {}): Promise<PodTab> {
-	const origin = new URL(options.origin ?? DEFAULT_ORIGIN).origin;
-	const url = new URL(embedUrl({ project, origin }));
-	const tab = window.open(new URL("/embed/attach.html" + url.search, origin).href, "_blank");
+export async function openOnPod(project: Exclude<Project, { files: unknown }>, pod: SharedPod, options: PodTabOptions = {}): Promise<PodTab> {
+	const app = new URL(options.origin ?? DEFAULT_ORIGIN).origin;
+	const search = new URL(embedUrl({ project, origin: app })).search;
+	// WebCode's own attach page first: its ready message names the deployment's partition origins, and the tab goes on
+	// to this site's (`site`), which is the one to answer then.
+	let origin = app;
+	const tab = window.open(new URL("/embed/attach.html" + search, app).href, "_blank");
 	if (!tab) throw new EmbedError("the browser did not open a tab (openOnPod() needs a click)");
 	// The tab's share, a new one each time the attach page loads (a Reload Window too): the tab says it is ready again,
 	// and the earlier share is revoked. Listened to until close().
 	let share: { revoke(): void } | undefined;
 	let attached: ((error?: Error) => void) | undefined;
+	let ready = false;
+	// (READY_TIMEOUT again for the partition's page, a second load)
+	let waitAgain = () => {};
 	const onMessage = (event: MessageEvent) => {
 		if (event.source !== tab || event.origin !== origin) return;
 		if (event.data?.type === "webcode-attach-ready") {
+			ready = true;
 			share?.revoke();
+			share = undefined;
+			// (WebCode 0.6.0 lists no features, and takes github)
+			const features: string[] = Array.isArray(event.data.features) ? event.data.features : ["pod.attach", "github"];
+			const error = missing(features, options, "WebCode at " + origin);
+			if (error) return void attached?.(error);
+			if (options.partition !== "shared" && origin === app) {
+				const site = typeof event.data.partitions === "string" ? partitionOrigin(event.data.partitions, location.origin) : undefined;
+				if (!site) return void attached?.(new EmbedError("WebCode at " + app + " has no sites' partitions (it needs WebCode 0.7.0, deployed with them; or partition: \"shared\")", "ENOSYS"));
+				origin = site;
+				ready = false;
+				tab.location.href = new URL("/embed/attach.html" + search, site).href;
+				waitAgain();
+				return;
+			}
 			const s = pod.share({ allow: WEBCODE_ALLOW });
 			share = s;
-			const post = (github: GitHubSession | undefined) => {
+			const post = (github: Record<string, unknown> | null) => {
 				// (closed, or the tab loaded again, meanwhile)
 				if (share !== s) return;
-				tab.postMessage({ type: "webcode-attach", version: PROTOCOL, ...(github ? { github: { accessToken: github.accessToken, scopes: [...github.scopes], account: { id: String(github.account.id), label: github.account.label } } } : {}) }, origin, [s.port]);
+				const provision = configOf(options);
+				tab.postMessage({ type: "webcode-attach", version: PROTOCOL, ...(github ? { github } : {}), ...(Object.keys(provision).length ? { provision } : {}) }, origin, [s.port]);
 			};
-			const github = options.github;
-			if (typeof github !== "function") post(github);
-			else Promise.resolve().then(github).then(post, () => post(undefined));
+			if (typeof options.github === "function") void githubOf(options.github).then(post);
+			else post(sessionOf(options.github));
 		} else if (event.data?.type === "webcode-attach-result") {
-			attached?.(event.data.error ? new EmbedError(String(event.data.error)) : undefined);
+			attached?.(event.data.error ? new EmbedError(String(event.data.error), typeof event.data.code === "string" ? event.data.code : undefined) : undefined);
 		}
 	};
 	const close = () => {
@@ -328,10 +446,19 @@ export async function openOnPod(project: Exclude<Project, { files: unknown }>, p
 	};
 	addEventListener("message", onMessage);
 	await new Promise<void>((resolve, reject) => {
-		const timer = setTimeout(() => attached?.(new EmbedError("WebCode's tab did not answer (does this page's Cross-Origin-Opener-Policy keep its opener?)")), READY_TIMEOUT);
+		// The tab has READY_TIMEOUT to say it is there; then as long as it is open (the user chooses there, in a site's
+		// partition the first time).
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		waitAgain = () => {
+			clearTimeout(timer);
+			timer = setTimeout(() => ready || attached?.(new EmbedError("WebCode's tab did not answer (does this page's Cross-Origin-Opener-Policy keep its opener?)", "ETIMEDOUT")), READY_TIMEOUT);
+		};
+		waitAgain();
+		const watch = setInterval(() => tab.closed && attached?.(new EmbedError("WebCode's tab was closed", "ECANCELED")), 1000);
 		attached = (error) => {
 			attached = undefined;
 			clearTimeout(timer);
+			clearInterval(watch);
 			if (error) {
 				close();
 				reject(error);
@@ -339,6 +466,56 @@ export async function openOnPod(project: Exclude<Project, { files: unknown }>, p
 		};
 	});
 	return { close };
+}
+
+/** The origin of WebCode's tab for the pods of `site`: WebCode's partition origins (`https://{key}-code.webpod.top`) for its key. */
+function partitionOrigin(partitions: string, site: string): string | undefined {
+	try {
+		const url = new URL(partitions.replace("{key}", partitionKey(site)));
+		return (url.protocol === "https:" || url.protocol === "http:") && url.hostname.includes(partitionKey(site)) ? url.origin : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+const K = new Uint32Array([
+	0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+	0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+	0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+	0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+]);
+
+/** SHA-256 of `data`, in lowercase hex (synchronous: openOnPod needs the key in a click's handler). */
+function sha256Hex(data: Uint8Array): string {
+	const length = data.length;
+	const blocks = Math.ceil((length + 9) / 64);
+	const bytes = new Uint8Array(blocks * 64);
+	bytes.set(data);
+	bytes[length] = 0x80;
+	const view = new DataView(bytes.buffer);
+	view.setUint32(bytes.length - 8, Math.floor(length / 0x20000000));
+	view.setUint32(bytes.length - 4, (length * 8) >>> 0);
+	const h = new Uint32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]);
+	const w = new Uint32Array(64);
+	for (let block = 0; block < blocks; block++) {
+		for (let i = 0; i < 16; i++) w[i] = view.getUint32(block * 64 + i * 4);
+		for (let i = 16; i < 64; i++) {
+			const a = w[i - 15], b = w[i - 2];
+			const s0 = ((a >>> 7) | (a << 25)) ^ ((a >>> 18) | (a << 14)) ^ (a >>> 3);
+			const s1 = ((b >>> 17) | (b << 15)) ^ ((b >>> 19) | (b << 13)) ^ (b >>> 10);
+			w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+		}
+		let [a, b, c, d, e, f, g, hh] = h;
+		for (let i = 0; i < 64; i++) {
+			const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+			const t1 = (hh + S1 + ((e & f) ^ (~e & g)) + K[i] + w[i]) | 0;
+			const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+			const t2 = (S0 + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+			hh = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+		}
+		h[0] += a; h[1] += b; h[2] += c; h[3] += d; h[4] += e; h[5] += f; h[6] += g; h[7] += hh;
+	}
+	return Array.from(h, (x) => x.toString(16).padStart(8, "0")).join("");
 }
 
 type Pending = { resolve(value: unknown): void; reject(error: Error): void };
@@ -359,28 +536,33 @@ class Channel {
 	/** A pod of this page the embed runs on (attach mode), and its share with the embed page that loaded last. */
 	private readonly pod: SharedPod | undefined;
 	private share: { revoke(): void } | undefined;
+	/** What the site gives besides its pod (Provision), given again each time the embed page loads. */
+	private readonly provision: Provision;
 
-	constructor(iframe: HTMLIFrameElement, origin: string, project: { name?: string; files: Readonly<Record<string, string | Uint8Array>> } | undefined, pod?: SharedPod) {
+	constructor(iframe: HTMLIFrameElement, origin: string, project: { name?: string; files: Readonly<Record<string, string | Uint8Array>> } | undefined, pod: SharedPod | undefined, provision: Provision) {
 		this.iframe = iframe;
 		this.origin = origin;
 		this.project = project;
 		this.pod = pod;
+		this.provision = provision;
 		let connect!: () => void;
 		let fail!: (e: Error) => void;
 		this.connected = new Promise((resolve, reject) => ((connect = resolve), (fail = reject)));
-		const timer = setTimeout(() => fail(new EmbedError("WebCode's embed page did not answer (" + origin + ")")), READY_TIMEOUT);
+		const timer = setTimeout(() => fail(new EmbedError("WebCode's embed page did not answer (" + origin + ")", "ETIMEDOUT")), READY_TIMEOUT);
 		this.onWindowMessage = (event) => {
 			if (event.source !== iframe.contentWindow || event.origin !== origin || event.data?.type !== "webcode-embed-ready") return;
-			this.connect().then(() => (clearTimeout(timer), connect()), (e) => (clearTimeout(timer), fail(e)));
+			const features: string[] = Array.isArray(event.data.features) ? event.data.features : [];
+			this.connect(features).then(() => (clearTimeout(timer), connect()), (e) => (clearTimeout(timer), fail(e)));
 		};
 		addEventListener("message", this.onWindowMessage);
 	}
 
 	/**
 	 * A new port for the page that just loaded; the files of the project again (it waits for them); a new share of the
-	 * page's pod (attach mode: one per page that attaches).
+	 * page's pod (attach mode: one per page that attaches); the site's GitHub sign-in (asked again), settings, profile and
+	 * extensions, before the embed starts (it waits for them: ?provision=1).
 	 */
-	private async connect(): Promise<void> {
+	private async connect(features: readonly string[]): Promise<void> {
 		this.port?.close();
 		this.share?.revoke();
 		this.share = undefined;
@@ -391,6 +573,12 @@ class Channel {
 		port1.onmessage = (event) => this.receive(event.data);
 		this.iframe.contentWindow!.postMessage({ type: "webcode-embed-connect", version: PROTOCOL }, this.origin, [port2]);
 		if (this.project) await this.request("project", this.project);
+		if (provides(this.provision)) {
+			const error = missing(features, this.provision, "WebCode's embed page at " + this.origin);
+			if (error) throw error;
+			if (this.provision.github !== undefined) await this.request("github.set", await githubOf(this.provision.github));
+			await this.request("config.apply", configOf(this.provision));
+		}
 		if (this.pod) {
 			const share = this.pod.share({ allow: WEBCODE_ALLOW });
 			this.share = share;
@@ -408,6 +596,9 @@ class Channel {
 		} else if (message.event === "preview") {
 			this.forwarded.set(message.data.port, message.data);
 			for (const l of this.previews) l(message.data);
+		} else if (message.event === "github.request" && this.provision.github !== undefined) {
+			// (the embed asks for the site's GitHub sign-in again: WebDSH's embed does when git's credentials are refused)
+			void githubOf(this.provision.github).then((session) => this.request("github.set", session)).catch(() => {});
 		} else if (message.event === "run.output") {
 			this.runs.get(message.data.id)?.output.enqueue(message.data.text);
 		} else if (message.event === "run.exit") {

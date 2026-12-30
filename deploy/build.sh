@@ -33,11 +33,13 @@ find "$here/app/dist/public" -type f \( -name '*.br' -o -name '*.gz' \) -exec sh
 node "$here/precompressed.mjs" "$here/app/dist/public" 16777216
 cp "$here/app/_headers" "$here/app/dist/public/_headers"
 
-out="$here/cdn/dist/public/${WEBCODE_CDN_PATH:+$WEBCODE_CDN_PATH/}$quality/$commit/out"
-for f in vs/workbench/contrib/webview/browser/pre vs/workbench/services/extensions/worker/webWorkerExtensionHostIframe.html vs/workbench/services/extensions/worker/webWorkerExtensionHostServiceWorker.js; do
-  [ -e "$dist/web/vscode/$commit/out/$f" ] || { echo "missing $dist/web/vscode/$commit/out/$f" >&2; exit 1; }
-  mkdir -p "$out/$(dirname "$f")"
-  cp -R "$dist/web/vscode/$commit/out/$f" "$out/$f"
+# The frames, and their copies below site/ for WebCode's tab on a site's partition, which frame nothing else (cdn/_headers).
+for out in "$here/cdn/dist/public/${WEBCODE_CDN_PATH:+$WEBCODE_CDN_PATH/}$quality/$commit/out" "$here/cdn/dist/public/${WEBCODE_CDN_PATH:+$WEBCODE_CDN_PATH/}site/$quality/$commit/out"; do
+  for f in vs/workbench/contrib/webview/browser/pre vs/workbench/services/extensions/worker/webWorkerExtensionHostIframe.html vs/workbench/services/extensions/worker/webWorkerExtensionHostServiceWorker.js; do
+    [ -e "$dist/web/vscode/$commit/out/$f" ] || { echo "missing $dist/web/vscode/$commit/out/$f" >&2; exit 1; }
+    mkdir -p "$out/$(dirname "$f")"
+    cp -R "$dist/web/vscode/$commit/out/$f" "$out/$f"
+  done
 done
 cp "$here/cdn/_headers" "$here/cdn/dist/public/_headers"
 

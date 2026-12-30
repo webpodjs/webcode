@@ -6,6 +6,8 @@
 // loads main.ts.
 import type { Pod } from "@webpodjs/sdk";
 import type { ProjectFiles } from "./projectFiles";
+import type { GitHubSession } from "./attachedGitHub";
+import type { Provision } from "./provision";
 
 /** The pod and the workbench, once main.ts made the workbench. */
 export interface EmbedHost {
@@ -18,6 +20,10 @@ export interface EmbedHost {
 export const embedSession: {
 	/** A project of files from the SDK (?files): main.ts writes them into the pod before the workbench reads its folder. */
 	files?: { readonly name: string; readonly files: ProjectFiles };
+	/** The site's settings, profile and extensions (`config.apply`, ?provision=1), before the embed starts. */
+	provision?: Provision;
+	/** The site's GitHub sign-in (`github.set`), in memory: the workbench's at its next load once it has started. */
+	github?: GitHubSession;
 	/** Called by the workbench with each port it forwards as a preview. */
 	onPreview(preview: { port: number; url: string }): void;
 	/** Called by main.ts once the workbench is made. */

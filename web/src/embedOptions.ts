@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 // The embed page's URL (/embed/, docs/embedding.md): what it asks of the workbench besides the project (?repo=,
 // ?template=: openFromUrl.ts) and the folder (?folder=: workspace.ts), and the embed's pod.
+import { partitionKey } from "./partition.ts";
 
 /** What an embed's URL asks for. */
 export interface EmbedOptions {
@@ -48,11 +49,12 @@ const POD_NAME = /^[\w.-]{1,40}$/;
 const PROJECT = ["repo", "ref", "template", "name", "folder", "workspace"];
 
 /**
- * An embed's pod: `embed-<hash of the embedding site's origin>-<name>`. Never one of the app's own (`default`, the
- * user's), and never another site's, even where the browser does not partition a frame's storage by its site.
+ * An embed's pod: `embed-<the embedding site's partition key>-<name>` (partition.ts). Never one of the app's own
+ * (`default`, the user's), and never another site's, even where the browser does not partition a frame's storage by
+ * its site.
  */
 export function embedPodId(embedder: string, name: string): string {
-	return "embed-" + hash(embedder) + "-" + name;
+	return "embed-" + partitionKey(embedder) + "-" + name;
 }
 
 /**

@@ -4,7 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { inFolder } from "./src/embedChannel.ts";
+import { controlsEmbed, inFolder } from "./src/embedChannel.ts";
 import { embedOptions, embedPodId, filesPodName, openInWebCodeUrl } from "./src/embedOptions.ts";
 
 const SITE = "https://docs.example";
@@ -105,4 +105,13 @@ test("the SDK's paths: in the project's folder only", () => {
   for (const bad of ["../q", "a/../../q", "/workspace/q", "/workspace/pq", "/etc/passwd", "/"]) {
     assert.throws(() => inFolder("/workspace/p", bad), (e: { code?: string }) => e.code === "EACCES", bad);
   }
+});
+
+test("the embed's channel: from the embedding site's own page only (the origin its pods are named after)", () => {
+  assert.ok(controlsEmbed("https://docs.example", "https://docs.example", undefined));
+  // A frame of another origin's in the site's page (an ad, a widget): not the site's embed.
+  assert.ok(!controlsEmbed("https://ads.example", "https://docs.example", undefined));
+  assert.ok(!controlsEmbed("null", "null", undefined));
+  assert.ok(controlsEmbed("https://docs.example", "https://docs.example", ["https://docs.example"]));
+  assert.ok(!controlsEmbed("https://docs.example", "https://docs.example", ["https://other.example"]));
 });
