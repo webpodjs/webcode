@@ -3,11 +3,11 @@
  *  Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 // A site's partition (docs/embedding.md, "Sites apart"): the key of the origin of the page that embeds WebCode or opens it
-// on its pod, SHA-256 of the origin, its first 16 hex digits. It names that site's pods in an embed, and the host of
-// the attach page for that site's pod, `<key>.site.<WebCode's host>`: an origin of its own, whose storage (settings,
-// the workbench's state) is that site's only, apart from the user's WebCode and from other sites'. WebDSH's embedding
-// SDK names its partitions the same way. Synchronous (no crypto.subtle): the SDK computes it in a click's handler,
-// before it opens the tab.
+// on its pod, SHA-256 of the origin, its first 16 hex digits. It names that site's pods in an embed, and the origin of
+// the attach page for that site's pod, the deployment's partition origin with the key in it (`https://{key}-code.webpod.top`):
+// an origin of its own, whose storage (settings, the workbench's state) is that site's only, apart from the user's
+// WebCode and from other sites'. WebDSH's embedding SDK names its partitions the same way. Synchronous (no
+// crypto.subtle): the SDK computes it in a click's handler.
 
 /** The partition of `origin` (an origin, or a URL: its origin). */
 export function partitionKey(origin: string): string {
@@ -20,19 +20,33 @@ export function partitionKey(origin: string): string {
 	return sha256Hex(new TextEncoder().encode(serialized)).slice(0, 16);
 }
 
-const PARTITION_HOST = /^([0-9a-f]{16})\.site\.(.+)$/;
+const KEY = "{key}";
 
-/** The partition a host is the attach page's for (`<key>.site.<host>`), and the app's own host; undefined for another host. */
-export function partitionOfHost(host: string): { readonly key: string; readonly appHost: string } | undefined {
-	const m = PARTITION_HOST.exec(host.toLowerCase());
-	return m ? { key: m[1], appHost: m[2] } : undefined;
+/**
+ * The deployment's partition origins: `configured` (an origin with `{key}` in its host, VITE_WEBCODE_PARTITIONS), else
+ * under the dev server's names below localhost (`http://{key}.localhost:<port>`); none elsewhere.
+ */
+export function partitionTemplate(configured: string | undefined, here: { protocol: string; hostname: string; port: string }): string | undefined {
+	if (configured) {
+		const host = /^https?:\/\/([^/:]+)(?::\d+)?$/.exec(configured)?.[1];
+		return host?.includes(KEY) && host.split(KEY).length === 2 ? configured : undefined;
+	}
+	const local = here.hostname === "localhost" || here.hostname.endsWith(".localhost");
+	return local ? here.protocol + "//" + KEY + ".localhost" + (here.port ? ":" + here.port : "") : undefined;
 }
 
-/** The origin of the attach page for the pods of `opener`: `<key>.site.<app's host>`, on the app's scheme and port. */
-export function partitionOrigin(app: string, opener: string): string {
-	const url = new URL(app);
-	url.hostname = partitionKey(opener) + ".site." + url.hostname;
-	return url.origin;
+/** The partition origin of `key` (partitionTemplate's). */
+export function partitionOrigin(template: string, key: string): string {
+	return new URL(template.replace(KEY, key)).origin;
+}
+
+/** The key of a partition origin, if `origin` is one of the template's; else undefined. */
+export function partitionOfOrigin(template: string | undefined, origin: string): string | undefined {
+	if (!template) return undefined;
+	const [before, after] = new URL(template.replace(KEY, "0".repeat(16))).origin.split("0".repeat(16));
+	if (!origin.startsWith(before) || !origin.endsWith(after)) return undefined;
+	const key = origin.slice(before.length, origin.length - after.length);
+	return /^[0-9a-f]{16}$/.test(key) ? key : undefined;
 }
 
 const K = new Uint32Array([

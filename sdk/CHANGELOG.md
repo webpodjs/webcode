@@ -7,7 +7,7 @@ The versions of `@webpodjs/webcode-sdk`, and the WebCode each needs at `origin`.
 Needs WebCode 0.7.0 for what is new; the rest needs what it needed in 0.4.0.
 
 - What a site gives WebCode besides its pod (`Provision`), for `embed` and `openOnPod` alike: `github` (now for an embed too: the session, `null`, or a function asked each time WebCode's page loads), `settings` (default settings; Workspace Trust's left out), `profile` (an exported `.code-profile`), `extensions` (gallery ids or VSIXs, installed into the pod). An embed with any of them waits for them (`provision=1`). WebCode's pages say what they take (`features`); an option WebCode lacks is an `EmbedError` of code `ENOSYS`.
-- `openOnPod(project, pod, { partition })`: by default (`"site"`) WebCode's tab is in the site's partition, `https://<key>.site.<WebCode's host>`, for any site, apart from the user's WebCode (the user is asked once there; declined: code `EPERM`). `"shared"`: WebCode's own origin, for the origins its deployment lists, as before. After WebCode's tab is ready, `openOnPod` waits as long as the tab is open.
+- `openOnPod(project, pod, { partition })`: by default (`"site"`) WebCode's tab is in the site's partition, the origin WebCode's deployment names for the site's key (`https://<key>-code.webpod.top`; WebCode's attach page names it, and the SDK takes the tab there), for any site, apart from the user's WebCode (the user is asked once there; declined: code `EPERM`). `"shared"`: WebCode's own origin, for the origins its deployment lists, as before. After WebCode's tab is ready, `openOnPod` waits as long as the tab is open.
 - `partitionKey(origin)`: a site's partition key, the first 16 hex digits of SHA-256 of its origin (WebDSH's too).
 
 ## 0.4.0

@@ -29,8 +29,8 @@ test("an embed with what the site gives waits for it: ?provision=1", () => {
 function page() {
   const listeners = new Set<(event: unknown) => void>();
   const posted: { message: any; origin: string; transfer?: unknown[] }[] = [];
-  const tab = { closed: false, postMessage: (message: unknown, origin: string, transfer?: unknown[]) => void posted.push({ message, origin, transfer }) };
   const opened: string[] = [];
+  const tab = { closed: false, location: { set href(url: string) { opened.push(url); } }, postMessage: (message: unknown, origin: string, transfer?: unknown[]) => void posted.push({ message, origin, transfer }) };
   const g = globalThis as Record<string, unknown>;
   g.window = { open: (url: string) => (opened.push(url), tab) };
   g.location = { origin: "https://app.example" };
@@ -46,17 +46,30 @@ function page() {
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+const FEATURES = ["pod.attach", "github", "config.settings", "config.profile", "config.extensions", "partition"];
+
 test("openOnPod: WebCode's tab in the site's partition, with what it gives", async () => {
   const p = page();
   const key = partitionKey("https://app.example");
-  const site = "https://" + key + ".site.code.example";
+  const site = "https://" + key + "-code.example";
   const done = openOnPod({ folder: "/workspace/app" }, p.pod, { origin: "https://code.example", github: () => ({ accessToken: "t", scopes: ["repo"], account: { id: 7, label: "octo" } }), settings: { "editor.fontSize": 15 }, extensions: ["a.b", { vsix: new Uint8Array([1]) }], profile: { name: "P", contents: { settings: "{}" } } });
-  assert.equal(new URL(p.opened[0]).origin, site);
-  assert.equal(new URL(p.opened[0]).pathname, "/embed/attach.html");
-  // Another origin's message is not the tab's.
-  p.from("https://code.example", { type: "webcode-attach-ready", version: 1, features: ["pod.attach"] });
+  // WebCode's own attach page first, which names the partition origins: the tab goes on to the site's.
+  assert.equal(new URL(p.opened[0]).origin, "https://code.example");
+  assert.equal(new URL(p.opened[0]).searchParams.get("folder"), "/workspace/app");
+  // (not the tab's origin yet)
+  p.from(site, { type: "webcode-attach-ready", version: 1, features: FEATURES });
+  assert.equal(p.opened.length, 1);
+  p.from("https://code.example", { type: "webcode-attach-ready", version: 1, features: FEATURES, partitions: "https://{key}-code.example" });
+  assert.equal(p.opened.length, 2);
+  assert.equal(new URL(p.opened[1]).origin, site);
+  assert.equal(new URL(p.opened[1]).pathname, "/embed/attach.html");
+  assert.equal(new URL(p.opened[1]).searchParams.get("folder"), "/workspace/app");
   assert.equal(p.posted.length, 0);
-  p.from(site, { type: "webcode-attach-ready", version: 1, features: ["pod.attach", "github", "config.settings", "config.profile", "config.extensions", "partition"] });
+  assert.equal(p.shares.length, 0);
+  // Now WebCode's own origin is not the tab's.
+  p.from("https://code.example", { type: "webcode-attach-ready", version: 1, features: FEATURES, partitions: "https://{key}-code.example" });
+  assert.equal(p.opened.length, 2);
+  p.from(site, { type: "webcode-attach-ready", version: 1, features: FEATURES });
   await tick();
   assert.equal(p.posted.length, 1);
   const { message, origin, transfer } = p.posted[0];
@@ -68,7 +81,7 @@ test("openOnPod: WebCode's tab in the site's partition, with what it gives", asy
   p.from(site, { type: "webcode-attach-result" });
   const tab = await done;
   // The tab loads again: a new share, the earlier one revoked.
-  p.from(site, { type: "webcode-attach-ready", version: 1, features: ["pod.attach", "github", "config.settings", "config.profile", "config.extensions", "partition"] });
+  p.from(site, { type: "webcode-attach-ready", version: 1, features: FEATURES });
   await tick();
   assert.equal(p.shares.length, 2);
   assert.ok(p.shares[0].revoked && !p.shares[1].revoked);
@@ -88,10 +101,20 @@ test("openOnPod: shared, on WebCode's own origin; an earlier WebCode without wha
   assert.equal(p.shares.length, 0);
 });
 
+test("openOnPod: a WebCode without sites' partitions", async () => {
+  const p = page();
+  const done = openOnPod({ folder: "/w" }, p.pod, { origin: "https://code.example" });
+  p.from("https://code.example", { type: "webcode-attach-ready", version: 1, features: ["pod.attach", "github", "config.settings", "config.profile", "config.extensions"] });
+  await assert.rejects(done, (e: EmbedError) => e.code === "ENOSYS" && /partitions/.test(e.message));
+  assert.equal(p.opened.length, 1);
+  assert.equal(p.shares.length, 0);
+});
+
 test("openOnPod: the user does not open it (an error with its code)", async () => {
   const p = page();
-  const site = "https://" + partitionKey("https://app.example") + ".site.code.example";
+  const site = "https://" + partitionKey("https://app.example") + "-code.example";
   const done = openOnPod({ folder: "/w" }, p.pod, { origin: "https://code.example" });
+  p.from("https://code.example", { type: "webcode-attach-ready", version: 1, features: ["pod.attach", "partition"], partitions: "https://{key}-code.example" });
   p.from(site, { type: "webcode-attach-ready", version: 1, features: ["pod.attach", "partition"] });
   await tick();
   assert.equal(p.posted[0].message.github, undefined);

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { cacheTtl, fillDisplayNames, handleGallery, memoryCache, rewriteUrls } from "../src/gallery.js";
 import { readdirSync, readFileSync } from "node:fs";
-import worker, { fileHeaders } from "../src/worker.js";
+import worker, { fileHeaders, isPartition } from "../src/worker.js";
 
 const APP = "https://app.example";
 
@@ -230,7 +230,8 @@ test("worker: /embed/ is the embed page, which other sites may frame; /embed goe
 test("worker: a site's partition answers neither the app's pages nor sign-in; the gallery and the files it does", async () => {
   const asked = [];
   const ASSETS = { fetch: async (r) => (asked.push(new URL(r.url).pathname), new Response("x", { headers: { "Content-Type": "text/html" } })) };
-  const site = (path, init) => worker.fetch(new Request("https://0123456789abcdef.site.code.example" + path, init), { ASSETS, GITHUB_CLIENT_ID: "id" });
+  const env = { ASSETS, GITHUB_CLIENT_ID: "id", PARTITIONS: "https://{key}-code.example" };
+  const site = (path, init) => worker.fetch(new Request("https://0123456789abcdef-code.example" + path, init), env);
   assert.equal((await site("/")).status, 404);
   assert.equal((await site("/embed/")).status, 404);
   assert.equal((await site("/_auth/github/login/device/code", { method: "POST" })).status, 405);
@@ -238,7 +239,13 @@ test("worker: a site's partition answers neither the app's pages nor sign-in; th
   assert.deepEqual(asked, []);
   assert.equal((await site("/_gallery/nope")).status, 404);
   // Not a partition: the page.
-  assert.equal((await worker.fetch(new Request("https://0123456789abcdeg.site.code.example/"), { ASSETS })).status, 200);
+  for (const host of ["0123456789abcdeg-code.example", "0123456789abcdef-code.example.other", "code.example", "0123456789abcdef-code-staging.example"]) {
+    assert.equal((await worker.fetch(new Request("https://" + host + "/"), env)).status, 200, host);
+  }
+  assert.equal((await worker.fetch(new Request("https://0123456789abcdef-code.example/"), { ASSETS })).status, 200, "no PARTITIONS: none");
+  assert.ok(isPartition("https://{key}-code.example", "https://0123456789abcdef-code.example"));
+  assert.ok(!isPartition("https://{key}-code.example", "http://0123456789abcdef-code.example"));
+  assert.ok(!isPartition("", "https://0123456789abcdef-code.example"));
 });
 
 test("worker: gallery under /_gallery, 404 / 405 otherwise, isolated", async () => {

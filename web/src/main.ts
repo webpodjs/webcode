@@ -31,7 +31,8 @@ import { writeProjectFiles } from "./projectFiles";
 import { attachedPod } from "./attachedPod";
 import { attachedSecrets } from "./attachedGitHub";
 import { installExtensions, needsGallery } from "./provision";
-import { partitionKey, partitionOfHost } from "./partition";
+import { partitionKey, partitionOfOrigin } from "./partition";
+import { PARTITIONS } from "./attachOrigins";
 import { TOOLS } from "./tools";
 import { RIPGREP_TOOL } from "./remoteServices";
 import type { ConstructionOptions, WorkbenchModule } from "./workbench";
@@ -45,7 +46,7 @@ const embed = document.documentElement.hasAttribute("data-webcode-embed") ? embe
 // Attach mode (attachedPod.ts): another page's pod, which it shares with this one (/embed/?attach=1, /embed/attach.html).
 const attached = attachedPod();
 // A site's partition (partition.ts) is the attach page's for that site's pod: not WebCode's app (its own pods, sign-in).
-if (!attached && partitionOfHost(location.hostname)) {
+if (!attached && partitionOfOrigin(PARTITIONS, location.origin)) {
 	document.body.textContent = "This address is WebCode on a site's pod: the site opens it.";
 	throw new Error("[webcode] a site's partition, without its pod");
 }

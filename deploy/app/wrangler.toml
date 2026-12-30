@@ -32,6 +32,9 @@ GITHUB_CLIENT_ID = "Ov23limKQr0p5Njf9He6"
 # embed page, for the sites that embed WebCode from there). Empty: none.
 MOVED_HOSTS = ""
 APP_ORIGIN = ""
+# The sites' partitions (docs/embedding.md, "Sites apart"): an origin with {key}, the page's VITE_WEBCODE_PARTITIONS
+# (deploy.sh), where the Worker answers neither the app's pages nor sign-in. Empty: none.
+PARTITIONS = ""
 
 # code.webpod.top, and webpod.top, WebCode's former host: its page goes to code.webpod.top, its embed page stays
 # (README.md, "Deploy"). Variables are not inherited by an environment: the same ones, with the execution origin's
@@ -39,9 +42,10 @@ APP_ORIGIN = ""
 [env.production]
 name = "webcode-app"
 workers_dev = false
-# *.site.code.webpod.top: the sites' partitions, the attach page for each site's pod (docs/embedding.md, "Sites apart"):
-# a proxied wildcard DNS record (*.site.code) and a certificate for *.site.code.webpod.top (README.md, "Deploy").
-routes = [{ pattern = "code.webpod.top", custom_domain = true }, { pattern = "webpod.top", custom_domain = true }, { pattern = "*.site.code.webpod.top/*", zone_name = "webpod.top" }]
+# *-code.webpod.top: the sites' partitions, the attach page for each site's pod (<key>-code.webpod.top: docs/embedding.md,
+# "Sites apart"), names of one label under webpod.top, which its proxied wildcard DNS record and Universal SSL cover
+# (README.md, "Deploy").
+routes = [{ pattern = "code.webpod.top", custom_domain = true }, { pattern = "webpod.top", custom_domain = true }, { pattern = "*-code.webpod.top/*", zone_name = "webpod.top" }]
 
 [env.production.vars]
 GALLERY_UPSTREAM = "https://open-vsx.org"
@@ -50,6 +54,7 @@ PROXY_ORIGINS = "https://webpodexec.top,https://exec.webpod.top"
 GITHUB_CLIENT_ID = "Ov23limKQr0p5Njf9He6"
 MOVED_HOSTS = "webpod.top"
 APP_ORIGIN = "https://code.webpod.top"
+PARTITIONS = "https://{key}-code.webpod.top"
 
 # Staging: a Worker of its own, production's variables, on staging.webpod.top (webpod.top's site, as the same-site
 # execution origin exec.webpod.top requires) and on workers.dev (webcode-app-staging.<account>.workers.dev). Its frames
@@ -57,10 +62,11 @@ APP_ORIGIN = "https://code.webpod.top"
 [env.staging]
 name = "webcode-app-staging"
 workers_dev = true
-routes = [{ pattern = "staging.webpod.top", custom_domain = true }, { pattern = "*.site.staging.webpod.top/*", zone_name = "webpod.top" }]
+routes = [{ pattern = "staging.webpod.top", custom_domain = true }, { pattern = "*-code-staging.webpod.top/*", zone_name = "webpod.top" }]
 
 [env.staging.vars]
 GALLERY_UPSTREAM = "https://open-vsx.org"
 PROXY_GIT_HOSTS = "github.com,gitlab.com,bitbucket.org"
 PROXY_ORIGINS = "https://webpodexec.top,https://exec.webpod.top"
 GITHUB_CLIENT_ID = "Ov23limKQr0p5Njf9He6"
+PARTITIONS = "https://{key}-code-staging.webpod.top"

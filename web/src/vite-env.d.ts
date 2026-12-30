@@ -18,6 +18,10 @@ interface ImportMetaEnv {
 	readonly VITE_WEBCODE_PROXY_GIT_HOSTS?: string;
 	/** WebCode's former origin, whose data the first visit takes over (src/appDataMigration.ts). */
 	readonly VITE_WEBCODE_MIGRATE_FROM?: string;
+	/** The origins that may open the attach page on WebCode's own origin, comma-separated (src/attachOrigins.ts). */
+	readonly VITE_WEBCODE_ATTACH_ORIGINS?: string;
+	/** The sites' partition origins, with {key} in the host (src/partition.ts): https://{key}-code.webpod.top. */
+	readonly VITE_WEBCODE_PARTITIONS?: string;
 }
 
 declare module "virtual:webpod" {

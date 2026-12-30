@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { partitionKey, partitionOfHost, partitionOrigin, sha256Hex } from "./src/partition.ts";
+import { partitionKey, partitionOfOrigin, partitionOrigin, partitionTemplate, sha256Hex } from "./src/partition.ts";
 import { acceptsOpener } from "./src/attachOrigins.ts";
 import { embedPodId, legacyEmbedPodId } from "./src/embedOptions.ts";
 import { FEATURES, deniedSetting, installExtensions, installedIds, needsGallery, parseProvision } from "./src/provision.ts";
@@ -16,19 +16,35 @@ test("SHA-256, as node's", () => {
   }
 });
 
-test("a site's partition: its key, and the attach page's host for it", () => {
+const PROD = "https://{key}-code.webpod.top";
+
+test("a site's partition: its key, and the attach page's origin for it", () => {
   assert.equal(partitionKey("https://example.com"), "100680ad546ce6a5");
   assert.equal(partitionKey("https://example.com/x?y"), partitionKey("https://example.com"));
-  assert.equal(partitionOrigin("https://code.webpod.top", "https://example.com"), "https://100680ad546ce6a5.site.code.webpod.top");
-  assert.equal(partitionOrigin("http://localhost:5173", "https://example.com"), "http://100680ad546ce6a5.site.localhost:5173");
-  assert.deepEqual(partitionOfHost("100680ad546ce6a5.site.code.webpod.top"), { key: "100680ad546ce6a5", appHost: "code.webpod.top" });
-  for (const host of ["code.webpod.top", "site.code.webpod.top", "100680ad546ce6a.site.code.webpod.top", "100680ad546ce6a5.code.webpod.top", "x100680ad546ce6a5.site.a"]) assert.equal(partitionOfHost(host), undefined, host);
+  // The deployment's (VITE_WEBCODE_PARTITIONS), else under the dev server's localhost names.
+  const at = (protocol: string, hostname: string, port = "") => ({ protocol, hostname, port });
+  assert.equal(partitionTemplate(PROD, at("https:", "code.webpod.top")), PROD);
+  assert.equal(partitionTemplate(undefined, at("http:", "localhost", "5173")), "http://{key}.localhost:5173");
+  assert.equal(partitionTemplate(undefined, at("http:", "x.localhost", "5173")), "http://{key}.localhost:5173");
+  assert.equal(partitionTemplate(undefined, at("https:", "code.webpod.top")), undefined);
+  assert.equal(partitionTemplate(undefined, at("http:", "127.0.0.1", "4173")), undefined);
+  for (const bad of ["https://code.webpod.top", "https://{key}{key}.x", "https://x.top/{key}", "ftp://{key}.x"]) assert.equal(partitionTemplate(bad, at("https:", "code.webpod.top")), undefined, bad);
+  assert.equal(partitionOrigin(PROD, "100680ad546ce6a5"), "https://100680ad546ce6a5-code.webpod.top");
+  assert.equal(partitionOfOrigin(PROD, "https://100680ad546ce6a5-code.webpod.top"), "100680ad546ce6a5");
+  assert.equal(partitionOfOrigin("http://{key}.localhost:5173", "http://100680ad546ce6a5.localhost:5173"), "100680ad546ce6a5");
+  for (const origin of ["https://code.webpod.top", "https://100680ad546ce6a5-code-staging.webpod.top", "https://100680ad546ce6a-code.webpod.top", "https://x100680ad546ce6a5-code.webpod.top", "http://100680ad546ce6a5-code.webpod.top", "https://100680AD546CE6A5-code.webpod.top", "https://100680ad546ce6a5-code.webpod.top.evil.example"]) {
+    assert.equal(partitionOfOrigin(PROD, origin), undefined, origin);
+  }
+  assert.equal(partitionOfOrigin(undefined, "https://100680ad546ce6a5-code.webpod.top"), undefined);
 });
 
 test("the attach page in a site's partition takes that site's pod only, whichever site it is", () => {
-  const own = partitionOrigin("https://code.webpod.top", "https://evil.example");
-  assert.ok(acceptsOpener("https://evil.example", own, []));
-  for (const origin of ["https://other.example", "https://code.webpod.top", "https://dsh.webpod.top", "null", "http://evil.example"]) assert.ok(!acceptsOpener(origin, own, ["https://dsh.webpod.top"]), origin);
+  const own = partitionOrigin(PROD, partitionKey("https://evil.example"));
+  assert.ok(acceptsOpener("https://evil.example", own, [], PROD));
+  for (const origin of ["https://other.example", "https://code.webpod.top", "https://dsh.webpod.top", "null", "http://evil.example", own]) assert.ok(!acceptsOpener(origin, own, ["https://dsh.webpod.top"], PROD), origin);
+  // WebCode's own origin: the listed ones, as before.
+  assert.ok(acceptsOpener("https://dsh.webpod.top", "https://code.webpod.top", ["https://dsh.webpod.top"], PROD));
+  assert.ok(!acceptsOpener("https://evil.example", "https://code.webpod.top", ["https://dsh.webpod.top"], PROD));
 });
 
 test("an embed's pod: named after the site's partition; the name before, for its storage", () => {
@@ -38,7 +54,7 @@ test("an embed's pod: named after the site's partition; the name before, for its
 });
 
 test("what a site gives: settings without Workspace Trust's, a profile of JSON, gallery ids and VSIXs", () => {
-  assert.deepEqual(FEATURES, ["pod.attach", "github", "config.settings", "config.profile", "config.extensions", "partition"]);
+  assert.deepEqual(FEATURES, ["pod.attach", "github", "config.settings", "config.profile", "config.extensions"]);
   assert.deepEqual(parseProvision(undefined), { provision: {}, dropped: [] });
   const { provision, dropped } = parseProvision({
     settings: { "editor.fontSize": 15, "security.workspace.trust.enabled": false, "window.title": "x" },

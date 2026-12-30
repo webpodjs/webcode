@@ -10,21 +10,23 @@
 // (Cross-Origin-Opener-Policy): this page does not, and boots no pod.
 //
 // On WebCode's own origin (its settings, its extensions' state: the user's) only the origins of ATTACH_ORIGINS (the
-// app's own, and those the deployment names) may give it a pod. On a site's partition, `<key>.site.<WebCode's host>`
-// (partition.ts), an origin of that site's alone, any site may: its own, whose key the host is. There the page asks the
-// user once whether to open WebCode on that site's pod, and the window's title says whose pod it is. It signs in to
+// app's own, and those the deployment names) may give it a pod. On a site's partition, the deployment's partition origin
+// for that site's key (PARTITIONS: `https://{key}-code.webpod.top`, partition.ts), an origin of that site's alone, any
+// site may: its own. Its ready message on WebCode's own origin gives the SDK the partition origins, and the SDK takes the
+// tab there. On the partition the page asks the user once whether to open WebCode on that site's pod, and the window's
+// title says whose pod it is. It signs in to
 // nothing itself (main.ts), as an embed; the opener may give it its GitHub sign-in, which the workbench then has in
 // memory (attachedGitHub.ts).
-import { ATTACH_ORIGINS, acceptsOpener } from "./attachOrigins";
+import { ATTACH_ORIGINS, PARTITIONS, acceptsOpener } from "./attachOrigins";
 import { attachPod, attachedLinux } from "./attachedPod";
 import { parseGitHubSession } from "./attachedGitHub";
-import { partitionOfHost } from "./partition";
+import { partitionOfOrigin } from "./partition";
 import { FEATURES, parseProvision } from "./provision";
 
 const VERSION = 1;
 const opener = window.opener as Window | null;
 const message = document.getElementById("webcode-attach")!;
-const partition = partitionOfHost(location.hostname);
+const partition = partitionOfOrigin(PARTITIONS, location.origin);
 document.documentElement.classList.add("webcode-attach-waiting");
 
 if (!opener) {
@@ -39,7 +41,7 @@ if (!opener) {
 			opener.postMessage({ type: "webcode-attach-result", error, code }, event.origin);
 			message.textContent = shown;
 		};
-		if (!acceptsOpener(event.origin, location.origin, ATTACH_ORIGINS)) {
+		if (!acceptsOpener(event.origin, location.origin, ATTACH_ORIGINS, PARTITIONS)) {
 			const error = event.origin + " may not open WebCode on its pod" + (partition ? " here" : "");
 			return fail(error, "EACCES", error + ".");
 		}
@@ -71,7 +73,7 @@ if (!opener) {
 	};
 	addEventListener("message", onMessage);
 	// (nothing secret: the opener posts the port to this page's origin only)
-	opener.postMessage({ type: "webcode-attach-ready", version: VERSION, features: FEATURES }, "*");
+	opener.postMessage({ type: "webcode-attach-ready", version: VERSION, features: PARTITIONS ? [...FEATURES, "partition"] : FEATURES, ...(PARTITIONS && !partition ? { partitions: PARTITIONS } : {}) }, "*");
 }
 
 /** The user's choice, once for this site (its partition keeps it): open WebCode on its pod, or not. */

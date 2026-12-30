@@ -357,18 +357,18 @@ export interface PodTabOptions extends Provision {
 	readonly origin?: string;
 	/**
 	 * Where WebCode's tab keeps its settings and the workbench's state. `site` (the default): this site's partition, an
-	 * origin of its own, `https://<key>.site.<WebCode's host>` (`partitionKey(location.origin)`), apart from the user's
-	 * WebCode and from other sites; any site may, and the user is asked once there. `shared`: WebCode's own origin,
-	 * with the user's settings, for the origins WebCode's deployment lists only (VITE_WEBCODE_ATTACH_ORIGINS), as before
-	 * WebCode 0.7.0.
+	 * origin of its own that WebCode's deployment names for the site's key (`partitionKey(location.origin)`; on
+	 * code.webpod.top, `https://<key>-code.webpod.top`), apart from the user's WebCode and from other sites; any site
+	 * may, and the user is asked once there. `shared`: WebCode's own origin, with the user's settings, for the origins
+	 * WebCode's deployment lists only (VITE_WEBCODE_ATTACH_ORIGINS), as before WebCode 0.7.0.
 	 */
 	readonly partition?: "site" | "shared";
 }
 
 /**
  * The partition of a site (`origin`: an origin, or a URL), as WebCode and WebDSH name it: SHA-256 of the origin, its
- * first 16 hex digits. Its pods in an embed are `embed-<key>-<name>`; WebCode's tab on its pods is at
- * `<key>.site.<WebCode's host>`.
+ * first 16 hex digits. Its pods in an embed are `embed-<key>-<name>`; WebCode's tab on its pods is on the origin
+ * WebCode's deployment names for the key (`https://<key>-code.webpod.top`).
  */
 export function partitionKey(origin: string): string {
 	let serialized: string;
@@ -393,9 +393,11 @@ export function partitionKey(origin: string): string {
  */
 export async function openOnPod(project: Exclude<Project, { files: unknown }>, pod: SharedPod, options: PodTabOptions = {}): Promise<PodTab> {
 	const app = new URL(options.origin ?? DEFAULT_ORIGIN).origin;
-	const origin = options.partition === "shared" ? app : partitionOrigin(app, location.origin);
-	const url = new URL(embedUrl({ project, origin }));
-	const tab = window.open(new URL("/embed/attach.html" + url.search, origin).href, "_blank");
+	const search = new URL(embedUrl({ project, origin: app })).search;
+	// WebCode's own attach page first: its ready message names the deployment's partition origins, and the tab goes on
+	// to this site's (`site`), which is the one to answer then.
+	let origin = app;
+	const tab = window.open(new URL("/embed/attach.html" + search, app).href, "_blank");
 	if (!tab) throw new EmbedError("the browser did not open a tab (openOnPod() needs a click)");
 	// The tab's share, a new one each time the attach page loads (a Reload Window too): the tab says it is ready again,
 	// and the earlier share is revoked. Listened to until close().
@@ -412,6 +414,14 @@ export async function openOnPod(project: Exclude<Project, { files: unknown }>, p
 			const features: string[] = Array.isArray(event.data.features) ? event.data.features : ["pod.attach", "github"];
 			const error = missing(features, options, "WebCode at " + origin);
 			if (error) return void attached?.(error);
+			if (options.partition !== "shared" && origin === app) {
+				const site = typeof event.data.partitions === "string" ? partitionOrigin(event.data.partitions, location.origin) : undefined;
+				if (!site) return void attached?.(new EmbedError("WebCode at " + app + " has no sites' partitions (it needs WebCode 0.7.0, deployed with them; or partition: \"shared\")", "ENOSYS"));
+				origin = site;
+				ready = false;
+				tab.location.href = new URL("/embed/attach.html" + search, site).href;
+				return;
+			}
 			const s = pod.share({ allow: WEBCODE_ALLOW });
 			share = s;
 			const post = (github: Record<string, unknown> | null) => {
@@ -450,11 +460,14 @@ export async function openOnPod(project: Exclude<Project, { files: unknown }>, p
 	return { close };
 }
 
-/** The origin of WebCode's tab for the pods of `site`: `<key>.site.<app's host>` (partitionKey). */
-function partitionOrigin(app: string, site: string): string {
-	const url = new URL(app);
-	url.hostname = partitionKey(site) + ".site." + url.hostname;
-	return url.origin;
+/** The origin of WebCode's tab for the pods of `site`: WebCode's partition origins (`https://{key}-code.webpod.top`) for its key. */
+function partitionOrigin(partitions: string, site: string): string | undefined {
+	try {
+		const url = new URL(partitions.replace("{key}", partitionKey(site)));
+		return (url.protocol === "https:" || url.protocol === "http:") && url.hostname.includes(partitionKey(site)) ? url.origin : undefined;
+	} catch {
+		return undefined;
+	}
 }
 
 const K = new Uint32Array([

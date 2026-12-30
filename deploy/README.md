@@ -110,16 +110,16 @@ the cdn's wildcard route would otherwise take it (a route comes before a Custom 
 under the wildcard). webpod.top's Custom Domain moves from the former demo's Worker (webpodjs/webpod-examples, `webpod-top`):
 detach it there first (Workers & Pages, the Worker, Settings, Domains & Routes), then deploy the app.
 
-**The sites' partitions.** WebCode's tab on a site's pod (the SDK's `openOnPod`) is at `https://<key>.site.code.webpod.top`,
+**The sites' partitions.** WebCode's tab on a site's pod (the SDK's `openOnPod`) is at `https://<key>-code.webpod.top`,
 an origin for each site (`<key>`: the first 16 hex digits of SHA-256 of the site's origin; docs/embedding.md, "Sites
-apart"), served by `webcode-app` too: the route `*.site.code.webpod.top/*` (`app/wrangler.toml`; staging's
-`*.site.staging.webpod.top/*`). Once, in the webpod.top zone: a DNS record `*.site.code` (and `*.site.staging`),
-`AAAA 100::`, proxied, and a certificate for `*.site.code.webpod.top` and `*.site.staging.webpod.top` (two labels
-under the zone: Advanced Certificate Manager, an edge certificate of those names; Universal SSL covers one). There the
-Worker answers neither the app's pages (`/`, `/embed/`) nor sign-in (`/_auth`); the attach page, the files it loads
-and the gallery as on code.webpod.top. They are webpod.top's site: the browser's HTTP cache, partitioned by the top-level
-site, has the workbench's files once for all of them. Without the record and the certificate, `openOnPod` without
-`partition: "shared"` opens a tab that does not load.
+apart"), served by `webcode-app` too: the route `*-code.webpod.top/*` (`app/wrangler.toml`; staging's
+`<key>-code-staging.webpod.top`, the route `*-code-staging.webpod.top/*`). The page's `VITE_WEBCODE_PARTITIONS`
+(`deploy.sh`, `WEBCODE_PARTITIONS`) and the Worker's `PARTITIONS` name them (`https://{key}-code.webpod.top`). Names of one
+label under webpod.top: its proxied wildcard DNS record (`*`, `AAAA 100::`; the records of other names come first) and
+Universal SSL cover them. There the Worker answers neither the app's pages (`/`, `/embed/`) nor sign-in (`/_auth`); the
+attach page, the files it loads and the gallery as on code.webpod.top. They are webpod.top's site, as code.webpod.top:
+the browser's HTTP cache, partitioned by the top-level site, has the workbench's files once for all of them; what keeps a
+site's storage apart is its origin (IndexedDB, localStorage, service workers are per origin; WebCode sets no cookies).
 
 WebCode moved from `webpod.top` to `code.webpod.top`. webpod.top stays a Custom Domain of `webcode-app` until its
 next site (WebPod's showcase) takes it, with `MOVED_HOSTS` and `APP_ORIGIN` (`app/wrangler.toml`): its page (`/`)

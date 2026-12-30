@@ -20,7 +20,7 @@ export interface AttachGiven {
 	readonly github?: GitHubSession;
 	/** Its settings, profile and extensions (provision.ts). */
 	readonly provision?: Provision;
-	/** The attach page is that site's partition (`<key>.site.<host>`: partition.ts), not WebCode's own origin. */
+	/** The attach page is that site's partition (the deployment's partition origin for its key: partition.ts), not WebCode's own origin. */
 	readonly partition?: boolean;
 }
 
