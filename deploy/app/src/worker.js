@@ -62,8 +62,8 @@ export function fileHeaders(pathname) {
 /**
  * The Content-Security-Policy of every answer on a site's partition: frames of its own and of the sites' frames only
  * (`frames`: SITE_FRAMES, the frames' site/ copies, which frame nothing else either: deploy/cdn/_headers), no plugins;
- * pages are not framed. Not the execution origin, whose storage there would be WebCode's site's (webpod.top's, the
- * partition's top-level site), with the user's pods; nor the previews. A page of another origin than these in a frame
+ * pages are not framed. Not the execution origin, whose storage there would be the partitions' site's (webpodapps.top's,
+ * the partition's top-level site), one for every site's tab; nor the previews. A page of another origin than these in a frame
  * there, or a navigation of one of its frames there, is blocked.
  */
 export function siteCsp(frames, page) {
@@ -79,9 +79,17 @@ export default {
     if (!partition && partitionLike(env?.PARTITIONS, hostname)) return notFound();
     if (!partition) return answer(req, env, ctx, false);
     const response = await answer(req, env, ctx, true);
-    const headers = new Headers(response.headers);
-    headers.set("Content-Security-Policy", siteCsp(env?.SITE_FRAMES, pathname.endsWith(".html") || pathname.endsWith("/")));
-    return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+    const csp = siteCsp(env?.SITE_FRAMES, pathname.endsWith(".html") || pathname.endsWith("/"));
+    // The answer itself where its headers can change: a copy would lose a precompressed file's encodeBody "manual"
+    // (precompressed.js), and the runtime would compress its bytes once more.
+    try {
+      response.headers.set("Content-Security-Policy", csp);
+      return response;
+    } catch {
+      const headers = new Headers(response.headers);
+      headers.set("Content-Security-Policy", csp);
+      return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+    }
   },
 };
 
