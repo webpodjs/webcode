@@ -24,8 +24,6 @@ export const embedSession: {
 	provision?: Provision;
 	/** The site's GitHub sign-in (`github.set`), in memory: the workbench's at its next load once it has started. */
 	github?: GitHubSession;
-	/** The pod's id, where the page goes on with the one an earlier WebCode named (embed.ts). */
-	podId?: string;
 	/** Called by the workbench with each port it forwards as a preview. */
 	onPreview(preview: { port: number; url: string }): void;
 	/** Called by main.ts once the workbench is made. */

@@ -314,7 +314,7 @@ export async function open(project: Project, options: { origin?: string } = {}):
 	const tab = window.open(origin + "/embed/handoff.html", "_blank");
 	if (!tab) throw new EmbedError("the browser did not open a tab (open() needs a click)");
 	await new Promise<void>((resolve, reject) => {
-		const timer = setTimeout(() => done(new EmbedError("WebCode's tab did not answer (is this page's Cross-Origin-Opener-Policy same-origin?)")), READY_TIMEOUT);
+		const timer = setTimeout(() => done(new EmbedError("WebCode's tab did not answer (is this page's Cross-Origin-Opener-Policy same-origin?)", "ETIMEDOUT")), READY_TIMEOUT);
 		const done = (error?: Error) => {
 			clearTimeout(timer);
 			removeEventListener("message", onMessage);
@@ -404,6 +404,8 @@ export async function openOnPod(project: Exclude<Project, { files: unknown }>, p
 	let share: { revoke(): void } | undefined;
 	let attached: ((error?: Error) => void) | undefined;
 	let ready = false;
+	// (READY_TIMEOUT again for the partition's page, a second load)
+	let waitAgain = () => {};
 	const onMessage = (event: MessageEvent) => {
 		if (event.source !== tab || event.origin !== origin) return;
 		if (event.data?.type === "webcode-attach-ready") {
@@ -420,6 +422,7 @@ export async function openOnPod(project: Exclude<Project, { files: unknown }>, p
 				origin = site;
 				ready = false;
 				tab.location.href = new URL("/embed/attach.html" + search, site).href;
+				waitAgain();
 				return;
 			}
 			const s = pod.share({ allow: WEBCODE_ALLOW });
@@ -445,8 +448,13 @@ export async function openOnPod(project: Exclude<Project, { files: unknown }>, p
 	await new Promise<void>((resolve, reject) => {
 		// The tab has READY_TIMEOUT to say it is there; then as long as it is open (the user chooses there, in a site's
 		// partition the first time).
-		const timer = setTimeout(() => ready || attached?.(new EmbedError("WebCode's tab did not answer (does this page's Cross-Origin-Opener-Policy keep its opener?)")), READY_TIMEOUT);
-		const watch = setInterval(() => tab.closed && attached?.(new EmbedError("WebCode's tab was closed")), 1000);
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		waitAgain = () => {
+			clearTimeout(timer);
+			timer = setTimeout(() => ready || attached?.(new EmbedError("WebCode's tab did not answer (does this page's Cross-Origin-Opener-Policy keep its opener?)", "ETIMEDOUT")), READY_TIMEOUT);
+		};
+		waitAgain();
+		const watch = setInterval(() => tab.closed && attached?.(new EmbedError("WebCode's tab was closed", "ECANCELED")), 1000);
 		attached = (error) => {
 			attached = undefined;
 			clearTimeout(timer);
@@ -540,7 +548,7 @@ class Channel {
 		let connect!: () => void;
 		let fail!: (e: Error) => void;
 		this.connected = new Promise((resolve, reject) => ((connect = resolve), (fail = reject)));
-		const timer = setTimeout(() => fail(new EmbedError("WebCode's embed page did not answer (" + origin + ")")), READY_TIMEOUT);
+		const timer = setTimeout(() => fail(new EmbedError("WebCode's embed page did not answer (" + origin + ")", "ETIMEDOUT")), READY_TIMEOUT);
 		this.onWindowMessage = (event) => {
 			if (event.source !== iframe.contentWindow || event.origin !== origin || event.data?.type !== "webcode-embed-ready") return;
 			const features: string[] = Array.isArray(event.data.features) ? event.data.features : [];

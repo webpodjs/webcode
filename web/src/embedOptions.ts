@@ -10,8 +10,6 @@ import { partitionKey } from "./partition.ts";
 export interface EmbedOptions {
 	/** The pod: the embedding site's, of its name (embedPodId). */
 	readonly podId: string;
-	/** The id the same pod had before WebCode 0.7.0 (legacyEmbedPodId): the page goes on with it where it has storage. */
-	readonly legacyPodId: string;
 	/** The pod's name: `?pod=`, else the project's own (a hash of its parameters), the same from visit to visit. */
 	readonly podName: string;
 	/** `?autostart=1`: start without the click. */
@@ -59,11 +57,6 @@ export function embedPodId(embedder: string, name: string): string {
 	return "embed-" + partitionKey(embedder) + "-" + name;
 }
 
-/** An embed's pod as WebCode named it before 0.7.0: with a 32-bit hash of the site's origin, which another site could match. */
-export function legacyEmbedPodId(embedder: string, name: string): string {
-	return "embed-" + hash(embedder) + "-" + name;
-}
-
 /**
  * The origin of the site that embeds the page: the top-level page's (`location.ancestorOrigins`: Chromium, Safari),
  * else the parent's (`document.referrer`, unless its referrer policy leaves it out); the page's own when it is not in a
@@ -94,7 +87,6 @@ export function embedOptions(params: URLSearchParams, embedder: string): EmbedOp
 	const mib = Number(/^([1-9]\d{0,5})M$/.exec(ephemeral ?? "")?.[1] ?? 0);
 	return {
 		podId: embedPodId(embedder, podName),
-		legacyPodId: legacyEmbedPodId(embedder, podName),
 		podName,
 		autostart: params.get("autostart") === "1",
 		attach: params.get("attach") === "1",

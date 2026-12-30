@@ -45,17 +45,18 @@ if (!opener) {
 			const error = event.origin + " may not open WebCode on its pod" + (partition ? " here" : "");
 			return fail(error, "EACCES", error + ".");
 		}
+		// (all of it checked before the user is asked)
 		let given;
 		try {
-			const { provision, dropped } = parseProvision(event.data.provision);
+			const { provision, dropped } = parseProvision(event.data.provision, { site: !!partition });
 			for (const reason of dropped) console.warn("[webcode] left out of the site's configuration: " + reason);
 			given = { provision, ...(partition ? { partition: true } : {}) };
 		} catch (e) {
 			return fail(String((e as Error)?.message ?? e), "EINVAL");
 		}
-		if (partition && !(await allowed(event.origin))) return fail("the user did not open WebCode on " + event.origin + "'s pod", "EPERM", "WebCode was not opened.");
 		const github = parseGitHubSession(event.data.github);
 		if (event.data.github != null && !github) return fail("github: not a GitHub session", "EINVAL");
+		if (partition && !(await allowed(event.origin))) return fail("the user did not open WebCode on " + event.origin + "'s pod", "EPERM", "WebCode was not opened.");
 		try {
 			const pod = await attachPod(port, event.origin, { ...given, ...(github ? { github } : {}) });
 			opener.postMessage({ type: "webcode-attach-result" }, event.origin);

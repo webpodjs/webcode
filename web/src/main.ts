@@ -45,15 +45,16 @@ const params = new URL(location.href).searchParams;
 const embed = document.documentElement.hasAttribute("data-webcode-embed") ? embedOptions(params, embedderOrigin()) : undefined;
 // Attach mode (attachedPod.ts): another page's pod, which it shares with this one (/embed/?attach=1, /embed/attach.html).
 const attached = attachedPod();
-// A site's partition (partition.ts) is the attach page's for that site's pod: not WebCode's app (its own pods, sign-in).
-if (!attached && partitionOfOrigin(PARTITIONS, location.origin)) {
+// A site's partition (partition.ts) is the attach page's for that site's pod: not WebCode's app (its own pods, sign-in),
+// nor its embed (embed.ts).
+if ((embed || !attached) && partitionOfOrigin(PARTITIONS, location.origin)) {
 	document.body.textContent = "This address is WebCode on a site's pod: the site opens it.";
 	throw new Error("[webcode] a site's partition, without its pod");
 }
 const podParam = params.get("pod");
 const withPod = embed !== undefined || attached !== undefined || podParam !== "off";
 // Another page's pod (attach mode): named after that page's site, whose workbench state is then its own.
-const podId = embedSession.podId ?? embed?.podId ?? (attached ? "attached-" + partitionKey(attached.from) : podParam && podParam !== "off" ? podParam : "default");
+const podId = embed?.podId ?? (attached ? "attached-" + partitionKey(attached.from) : podParam && podParam !== "off" ? podParam : "default");
 // What the site gives besides its pod (an embed's SDK, the attach page's opener): its GitHub sign-in, its settings,
 // profile and extensions (provision.ts).
 const github = embed ? embedSession.github : attached?.github;

@@ -7,8 +7,8 @@ import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { partitionKey, partitionOfOrigin, partitionOrigin, partitionTemplate, sha256Hex } from "./src/partition.ts";
 import { acceptsOpener } from "./src/attachOrigins.ts";
-import { embedPodId, legacyEmbedPodId } from "./src/embedOptions.ts";
-import { FEATURES, deniedSetting, installExtensions, installedIds, needsGallery, parseProvision } from "./src/provision.ts";
+import { embedPodId } from "./src/embedOptions.ts";
+import { FEATURES, deniedSetting, installExtensions, installedIds, needsGallery, parseJsonc, parseProvision } from "./src/provision.ts";
 
 test("SHA-256, as node's", () => {
   for (const s of ["", "abc", "a".repeat(55), "a".repeat(56), "a".repeat(64), "x".repeat(1000), "https://example.com"]) {
@@ -47,31 +47,50 @@ test("the attach page in a site's partition takes that site's pod only, whicheve
   assert.ok(!acceptsOpener("https://evil.example", "https://code.webpod.top", ["https://dsh.webpod.top"], PROD));
 });
 
-test("an embed's pod: named after the site's partition; the name before, for its storage", () => {
+test("an embed's pod: named after the site's partition", () => {
   assert.equal(embedPodId("https://docs.example", "demo"), "embed-" + partitionKey("https://docs.example") + "-demo");
-  assert.match(legacyEmbedPodId("https://docs.example", "demo"), /^embed-[0-9a-z]{1,7}-demo$/);
-  assert.notEqual(legacyEmbedPodId("https://docs.example", "demo"), embedPodId("https://docs.example", "demo"));
 });
 
 test("what a site gives: settings without Workspace Trust's, a profile of JSON, gallery ids and VSIXs", () => {
   assert.deepEqual(FEATURES, ["pod.attach", "github", "config.settings", "config.profile", "config.extensions"]);
-  assert.deepEqual(parseProvision(undefined), { provision: {}, dropped: [] });
+  const site = { site: true };
+  assert.deepEqual(parseProvision(undefined, site), { provision: {}, dropped: [] });
   const { provision, dropped } = parseProvision({
     settings: { "editor.fontSize": 15, "security.workspace.trust.enabled": false, "window.title": "x" },
-    profile: { name: " Mine ", contents: { settings: "{}" } },
+    profile: { name: " Mine ", contents: { keybindings: "[]" } },
     extensions: ["ms-python.python", "Esbenp.Prettier-VSCode@10.1.0", { id: "a.b", version: "1.2.3", preRelease: true }, { vsix: new Uint8Array([1, 2]) }, "nope", { id: "a.b", version: "latest" }, { vsix: "x" }, 7],
-  });
+  }, site);
   assert.deepEqual(provision.settings, { "editor.fontSize": 15 });
-  assert.deepEqual(provision.profile, { name: "Mine", contents: '{"settings":"{}"}' });
+  assert.deepEqual(provision.profile, { name: "Mine", contents: '{"keybindings":"[]"}' });
   assert.deepEqual(provision.extensions, [{ id: "ms-python.python" }, { id: "esbenp.prettier-vscode", version: "10.1.0" }, { id: "a.b", version: "1.2.3", preRelease: true }, { vsix: new Uint8Array([1, 2]), name: "extension-3.vsix" }]);
   assert.equal(dropped.length, 6);
   assert.ok(needsGallery(provision));
   assert.ok(!needsGallery({ extensions: [{ vsix: new Uint8Array(), name: "x.vsix" }] }));
   assert.ok(deniedSetting("security.workspace.trust.startupPrompt") && !deniedSetting("editor.fontSize"));
-  assert.deepEqual(parseProvision({ settings: [1], profile: { contents: "not json" } }).provision, {});
-  assert.equal(parseProvision({ profile: { contents: "{}" } }).provision.profile?.name, "Site");
-  assert.throws(() => parseProvision({ settings: { a: "x".repeat(70000) } }), (e: { code?: string }) => e.code === "EINVAL");
-  assert.throws(() => parseProvision({ extensions: Array(21).fill("a.b") }), (e: { code?: string }) => e.code === "EINVAL");
+  for (const key of ["extensions.supportUntrustedWorkspaces", "task.allowAutomaticTasks", "remote.extensionKind"]) assert.ok(deniedSetting(key), key);
+  assert.deepEqual(parseProvision({ settings: [1], profile: { contents: "not json" } }, site).provision, {});
+  assert.equal(parseProvision({ profile: { contents: "{}" } }, site).provision.profile?.name, "Site");
+  assert.throws(() => parseProvision({ settings: { a: "x".repeat(70000) } }, site), (e: { code?: string }) => e.code === "EINVAL");
+  assert.throws(() => parseProvision({ extensions: Array(21).fill("a.b") }, site), (e: { code?: string }) => e.code === "EINVAL");
+  // Language sections too.
+  assert.deepEqual(parseProvision({ settings: { "[python]": { "editor.tabSize": 4, "task.allowAutomaticTasks": "on" } } }, site).provision.settings, { "[python]": { "editor.tabSize": 4 } });
+});
+
+test("a site's profile: its settings checked as settings, its UI state, extensions and MCP servers left out", () => {
+  const settingsJson = ["{", "  // the site's", '  "editor.fontSize": 15, /* "a//b" */ "x.url": "http://a/*b*/,}",', '  "security.workspace.trust.enabled": false,', '  "[go]": { "window.title": "x", "editor.tabSize": 8, },', "}"].join("\n");
+  const template = { name: "Site", icon: "rocket", settings: JSON.stringify({ settings: settingsJson }), keybindings: "[]", tasks: "{}", snippets: "{}", globalState: "{}", extensions: "[]", mcp: "{}" };
+  const { provision, dropped } = parseProvision({ profile: { name: "Docs", contents: JSON.stringify(template) } }, { site: true });
+  const kept = JSON.parse(provision.profile!.contents);
+  assert.deepEqual(Object.keys(kept), ["name", "icon", "settings", "keybindings", "tasks", "snippets"]);
+  assert.deepEqual(JSON.parse(JSON.parse(kept.settings).settings), { "editor.fontSize": 15, "x.url": "http://a/*b*/,}", "[go]": { "editor.tabSize": 8 } });
+  assert.deepEqual(dropped.sort(), ["profile: its extensions may not be given", "profile: its globalState may not be given", "profile: its mcp may not be given", "profile: settings: [go].window.title may not be set", "profile: settings: security.workspace.trust.enabled may not be set"]);
+  // Settings that are not a settings.json: none of them.
+  assert.equal(JSON.parse(parseProvision({ profile: { contents: { settings: "{}" } } }, { site: true }).provision.profile!.contents).settings, undefined);
+  // On WebCode's own origin (the user's storage): no profile.
+  const own = parseProvision({ profile: { contents: JSON.stringify(template) }, settings: { "editor.fontSize": 15 } }, { site: false });
+  assert.equal(own.provision.profile, undefined);
+  assert.deepEqual(own.provision.settings, { "editor.fontSize": 15 });
+  assert.deepEqual(parseJsonc(['{"a": [1, 2,], // x', ' "b": "//", /* c */ "c": "\\\\\\"",}'].join("\n")), { a: [1, 2], b: "//", c: '\\"' });
 });
 
 test("the site's extensions: those the pod has left alone, a VSIX once", async () => {

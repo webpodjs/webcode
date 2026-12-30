@@ -27,12 +27,26 @@ export interface Provision {
 /** What a site may give, at most. */
 export const PROVISION_LIMITS = { settingsBytes: 64 * 1024, profileBytes: 1024 * 1024, extensions: 20, vsixBytes: 50 * 1024 * 1024 } as const;
 
+/** Workspace Trust's neighbours: what lets code run in Restricted Mode, or elsewhere than in the pod. */
+const TRUST_SETTINGS = new Set(["extensions.supportUntrustedWorkspaces", "extensions.supportVirtualWorkspaces", "task.allowAutomaticTasks", "remote.extensionKind"]);
+
 /**
- * Settings a site may not set: Workspace Trust's (the user's choice of what runs, in the site's project too), and
- * what says whose pod the window is on (the attach page's `window.title`, attach.ts).
+ * Settings a site may not set: Workspace Trust's and its neighbours' (the user's choice of what runs, in the site's
+ * project too), and what says whose pod the window is on (the attach page's `window.title`, attach.ts).
  */
 export function deniedSetting(key: string): boolean {
-	return key.startsWith("security.") || key === "window.title";
+	return key.startsWith("security.") || TRUST_SETTINGS.has(key) || key === "window.title";
+}
+
+/** `settings` without what a site may not set, also in its language sections (`"[python]": { ... }`). */
+function allowedSettings(settings: Record<string, unknown>, where: string, dropped: string[]): Record<string, unknown> {
+	const kept: Record<string, unknown> = {};
+	for (const [key, value] of Object.entries(settings)) {
+		if (/^\[.*\]$/.test(key) && value && typeof value === "object" && !Array.isArray(value)) kept[key] = allowedSettings(value as Record<string, unknown>, where + key + ".", dropped);
+		else if (deniedSetting(key)) dropped.push(where + key + " may not be set");
+		else kept[key] = value;
+	}
+	return kept;
 }
 
 /** A gallery id: `publisher.name`, letters, digits, `-` and `_`. */
@@ -41,9 +55,11 @@ const VERSION = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
 
 /**
  * The provision of a message (`config.apply`'s params, the attach message): what is well-formed of it, with the
- * reasons the rest was left out (for the console). Throws an error of code `EINVAL` when it is too large.
+ * reasons the rest was left out (for the console). Throws an error of code `EINVAL` when it is too large. `site`:
+ * whether the page's storage is the site's (an embed, a site's partition), where the workbench keeps a profile; on
+ * WebCode's own origin, the user's, it takes none.
  */
-export function parseProvision(data: unknown): { provision: Provision; dropped: string[] } {
+export function parseProvision(data: unknown, { site }: { site: boolean }): { provision: Provision; dropped: string[] } {
 	const dropped: string[] = [];
 	if (!data || typeof data !== "object") return { provision: {}, dropped };
 	const { settings, profile, extensions } = data as Record<string, unknown>;
@@ -53,26 +69,20 @@ export function parseProvision(data: unknown): { provision: Provision; dropped: 
 		else {
 			const text = JSON.stringify(settings);
 			if (text.length > PROVISION_LIMITS.settingsBytes) throw invalid("settings: more than " + PROVISION_LIMITS.settingsBytes + " bytes");
-			const kept: Record<string, unknown> = {};
-			for (const [key, value] of Object.entries(JSON.parse(text) as Record<string, unknown>)) {
-				if (deniedSetting(key)) dropped.push("settings: " + key + " may not be set");
-				else kept[key] = value;
-			}
-			out.settings = kept;
+			out.settings = allowedSettings(JSON.parse(text) as Record<string, unknown>, "settings: ", dropped);
 		}
 	}
 	if (profile !== undefined) {
 		const p = profile as { name?: unknown; contents?: unknown } | null;
 		const contents = typeof p?.contents === "string" ? p.contents : p?.contents && typeof p.contents === "object" ? JSON.stringify(p.contents) : undefined;
 		if (contents === undefined) dropped.push("profile: no contents");
+		else if (!site) dropped.push("profile: kept among the user's own profiles here: a site's only in its own storage (an embed, its partition)");
 		else {
 			if (contents.length > PROVISION_LIMITS.profileBytes) throw invalid("profile: more than " + PROVISION_LIMITS.profileBytes + " bytes");
-			try {
-				JSON.parse(contents);
+			const kept = profileContents(contents, dropped);
+			if (kept !== undefined) {
 				const name = typeof p?.name === "string" && p.name.trim() ? p.name.trim().slice(0, 100) : "Site";
-				out.profile = { name, contents };
-			} catch {
-				dropped.push("profile: its contents are not JSON");
+				out.profile = { name, contents: kept };
 			}
 		}
 	}
@@ -90,6 +100,95 @@ export function parseProvision(data: unknown): { provision: Provision; dropped: 
 		}
 	}
 	return { provision: out, dropped };
+}
+
+/** A profile's resources a site may give: its settings (as `settings`, checked), keybindings, tasks and snippets. */
+const PROFILE_RESOURCES = ["settings", "keybindings", "tasks", "snippets"];
+
+/**
+ * A `.code-profile`'s JSON (VS Code's profile template: each resource a string of JSON) with what a site may give of
+ * it: its settings without the ones it may not set; neither its UI state (`globalState`: the workbench's storage), nor
+ * its extensions or MCP servers, which would not go into the pod (a site's extensions are `extensions`). Undefined
+ * when it is not one.
+ */
+function profileContents(contents: string, dropped: string[]): string | undefined {
+	let template: Record<string, unknown>;
+	try {
+		template = JSON.parse(contents);
+		if (!template || typeof template !== "object" || Array.isArray(template)) throw new Error();
+	} catch {
+		dropped.push("profile: its contents are not a profile's JSON");
+		return undefined;
+	}
+	const out: Record<string, unknown> = {};
+	if (typeof template.name === "string") out.name = template.name;
+	if (typeof template.icon === "string") out.icon = template.icon;
+	for (const [key, value] of Object.entries(template)) {
+		if (key === "name" || key === "icon") continue;
+		if (!PROFILE_RESOURCES.includes(key)) {
+			dropped.push("profile: its " + key + " may not be given");
+			continue;
+		}
+		if (typeof value !== "string") {
+			dropped.push("profile: its " + key + " is not a resource");
+			continue;
+		}
+		if (key !== "settings") {
+			out[key] = value;
+			continue;
+		}
+		// (its settings: {"settings": the settings.json's text}, which has comments)
+		try {
+			const resource = JSON.parse(value) as { settings?: unknown };
+			if (typeof resource?.settings !== "string") throw new Error();
+			const settings = parseJsonc(resource.settings);
+			if (!settings || typeof settings !== "object" || Array.isArray(settings)) throw new Error();
+			out.settings = JSON.stringify({ settings: JSON.stringify(allowedSettings(settings as Record<string, unknown>, "profile: settings: ", dropped), null, "\t") });
+		} catch {
+			dropped.push("profile: its settings are not a settings.json");
+		}
+	}
+	return JSON.stringify(out);
+}
+
+/** JSON with comments and trailing commas (settings.json's), parsed. */
+export function parseJsonc(text: string): unknown {
+	// Comments out (strings kept as they are), then the commas before a closing bracket.
+	const strip = (s: string, outside: (s: string, i: number) => { text: string; next: number } | undefined): string => {
+		let out = "";
+		for (let i = 0; i < s.length; ) {
+			if (s[i] === '"') {
+				let j = i + 1;
+				while (j < s.length && s[j] !== '"') j += s[j] === "\\" ? 2 : 1;
+				out += s.slice(i, j + 1);
+				i = j + 1;
+				continue;
+			}
+			const r = outside(s, i);
+			if (r) {
+				out += r.text;
+				i = r.next;
+			} else out += s[i++];
+		}
+		return out;
+	};
+	const uncommented = strip(text, (s, i) => {
+		if (s.startsWith("//", i)) {
+			const end = s.indexOf("\n", i);
+			return { text: "\n", next: end < 0 ? s.length : end + 1 };
+		}
+		if (s.startsWith("/*", i)) {
+			const end = s.indexOf("*/", i + 2);
+			return { text: " ", next: end < 0 ? s.length : end + 2 };
+		}
+		return undefined;
+	});
+	const closing = /\s*[}\]]/y;
+	return JSON.parse(strip(uncommented, (s, i) => {
+		if (s[i] !== ",") return undefined;
+		closing.lastIndex = i + 1;
+		return closing.test(s) ? { text: "", next: i + 1 } : undefined;
+	}));
 }
 
 function extensionSpec(e: unknown, i: number): ExtensionSpec | string {

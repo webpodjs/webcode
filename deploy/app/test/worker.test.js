@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { cacheTtl, fillDisplayNames, handleGallery, memoryCache, rewriteUrls } from "../src/gallery.js";
 import { readdirSync, readFileSync } from "node:fs";
-import worker, { fileHeaders, isPartition } from "../src/worker.js";
+import worker, { fileHeaders, isPartition, partitionLike } from "../src/worker.js";
 
 const APP = "https://app.example";
 
@@ -224,24 +224,50 @@ test("worker: /embed/ is the embed page, which other sites may frame; /embed goe
   const moved = await worker.fetch(req("/embed?repo=github.com/a/b"), { ASSETS });
   assert.equal(moved.status, 308);
   assert.equal(moved.headers.get("Location"), "/embed/?repo=github.com/a/b");
-  assert.equal((await worker.fetch(req("/embed/other"), { ASSETS })).status, 404);
+  // The embed's other files: the static assets' (through the Worker: run_worker_first).
+  assert.equal((await worker.fetch(req("/embed/sdk.js"), { ASSETS })).status, 200);
 });
 
-test("worker: a site's partition answers neither the app's pages nor sign-in; the gallery and the files it does", async () => {
+test("worker: a site's partition answers neither the app's pages, the embed nor sign-in; the attach page, the gallery and the files it does", async () => {
   const asked = [];
   const ASSETS = { fetch: async (r) => (asked.push(new URL(r.url).pathname), new Response("x", { headers: { "Content-Type": "text/html" } })) };
   const env = { ASSETS, GITHUB_CLIENT_ID: "id", PARTITIONS: "https://{key}-code.example" };
   const site = (path, init) => worker.fetch(new Request("https://0123456789abcdef-code.example" + path, init), env);
   assert.equal((await site("/")).status, 404);
-  assert.equal((await site("/embed/")).status, 404);
+  for (const path of ["/embed/", "/embed/index.html", "/embed/index.html?attach=1", "/embed/handoff.html", "/embed/sdk.js"]) assert.equal((await site(path)).status, 404, path);
   assert.equal((await site("/_auth/github/login/device/code", { method: "POST" })).status, 405);
-  // (the attach page and the app's files are static assets, answered before the Worker)
   assert.deepEqual(asked, []);
+  // The attach page (/embed/* comes to the Worker first: run_worker_first), not isolated, not framed.
+  const attach = await site("/embed/attach.html?folder=/workspace");
+  assert.equal(attach.status, 200);
+  assert.ok(asked.length > 0 && asked.every((p) => p.startsWith("/embed/attach.html")), asked.join());
+  assert.equal(attach.headers.get("Cross-Origin-Opener-Policy"), null);
+  assert.equal(attach.headers.get("Document-Isolation-Policy"), null);
+  assert.equal(attach.headers.get("Content-Security-Policy"), "frame-ancestors 'none'");
+  assert.equal(attach.headers.get("Cache-Control"), "no-store");
   assert.equal((await site("/_gallery/nope")).status, 404);
-  // Not a partition: the page.
-  for (const host of ["0123456789abcdeg-code.example", "0123456789abcdef-code.example.other", "code.example", "0123456789abcdef-code-staging.example"]) {
+  // A host of the route's that is no partition: nothing.
+  for (const host of ["0123456789abcdeg-code.example", "foo-code.example", "a.0123456789abcdef-code.example", "0123456789abcdef0-code.example"]) {
+    assert.equal((await worker.fetch(new Request("https://" + host + "/"), env)).status, 404, host);
+    assert.equal((await worker.fetch(new Request("https://" + host + "/embed/attach.html"), env)).status, 404, host);
+  }
+  assert.equal((await worker.fetch(new Request("http://0123456789abcdef-code.example/"), env)).status, 404, "http");
+  // (a host's name is lower case in a URL)
+  assert.equal((await worker.fetch(new Request("https://0123456789ABCDEF-code.example/"), env)).status, 404, "upper case: the partition's");
+  // Other hosts: the app.
+  for (const host of ["0123456789abcdef-code.example.other", "code.example", "0123456789abcdef-code-staging.example"]) {
     assert.equal((await worker.fetch(new Request("https://" + host + "/"), env)).status, 200, host);
   }
+  // The app's embed page and its files, through the Worker, with their headers.
+  const embed = await worker.fetch(new Request("https://code.example/embed/index.html"), env);
+  assert.equal(embed.status, 200);
+  assert.equal(embed.headers.get("Document-Isolation-Policy"), "isolate-and-require-corp");
+  assert.equal(embed.headers.get("Cross-Origin-Embedder-Policy"), "require-corp");
+  const handoff = await worker.fetch(new Request("https://code.example/embed/handoff.html"), env);
+  assert.equal(handoff.headers.get("Cross-Origin-Embedder-Policy"), null);
+  const missing = { ASSETS: { fetch: async () => new Response("no", { status: 404 }) }, PARTITIONS: env.PARTITIONS };
+  assert.equal((await worker.fetch(new Request("https://code.example/embed/nope.js"), missing)).status, 404);
+  assert.ok(partitionLike("https://{key}-code.example", "x-code.example") && !partitionLike("https://{key}-code.example", "code.example") && !partitionLike("", "x-code.example"));
   assert.equal((await worker.fetch(new Request("https://0123456789abcdef-code.example/"), { ASSETS })).status, 200, "no PARTITIONS: none");
   assert.ok(isPartition("https://{key}-code.example", "https://0123456789abcdef-code.example"));
   assert.ok(!isPartition("https://{key}-code.example", "http://0123456789abcdef-code.example"));

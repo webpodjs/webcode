@@ -7,13 +7,14 @@ main = "src/worker.js"
 compatibility_date = "2026-08-01"
 
 # Answered before the Worker runs, with the headers in _headers. A path that is not a file falls through to the
-# Worker (/_gallery, /_proxy, /_auth, 404).
+# Worker (/_gallery, /_proxy, /_auth, 404). The embed's files (/embed/*) go to the Worker first: on a site's partition
+# it answers the attach page only (worker.js).
 [assets]
 directory = "dist/public"
 # The Worker answers / with index.html (worker.js).
 binding = "ASSETS"
 html_handling = "none"
-run_worker_first = ["/_gallery/*", "/_proxy/*", "/_auth/*"]
+run_worker_first = ["/_gallery/*", "/_proxy/*", "/_auth/*", "/embed/*"]
 
 [vars]
 # The Open VSX instance the gallery proxy forwards to.

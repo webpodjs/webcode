@@ -116,8 +116,10 @@ apart"), served by `webcode-app` too: the route `*-code.webpod.top/*` (`app/wran
 `<key>-code-staging.webpod.top`, the route `*-code-staging.webpod.top/*`). The page's `VITE_WEBCODE_PARTITIONS`
 (`deploy.sh`, `WEBCODE_PARTITIONS`) and the Worker's `PARTITIONS` name them (`https://{key}-code.webpod.top`). Names of one
 label under webpod.top: its proxied wildcard DNS record (`*`, `AAAA 100::`; the records of other names come first) and
-Universal SSL cover them. There the Worker answers neither the app's pages (`/`, `/embed/`) nor sign-in (`/_auth`); the
-attach page, the files it loads and the gallery as on code.webpod.top. They are webpod.top's site, as code.webpod.top:
+Universal SSL cover them. There the Worker answers neither the app's pages (`/`) nor the embed's (`/embed/*` but
+`/embed/attach.html`: `/embed/*` comes to the Worker first, `run_worker_first`) nor sign-in (`/_auth`); the attach page,
+the files it loads and the gallery as on code.webpod.top. On another name the route matches (`foo-code.webpod.top`: not
+16 hex digits) it answers 404 to everything. They are webpod.top's site, as code.webpod.top:
 the browser's HTTP cache, partitioned by the top-level site, has the workbench's files once for all of them; what keeps a
 site's storage apart is its origin (IndexedDB, localStorage, service workers are per origin; WebCode sets no cookies).
 

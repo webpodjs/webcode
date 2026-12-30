@@ -10,13 +10,22 @@
 // own. The SDK (sdk/) drives it over the parent's MessagePort (embedChannel.ts); with ?files, the project's files come
 // from it, before the embed starts.
 import { listenForSdk } from "./embedChannel";
-import { embedderOrigin, embedOptions, embedPodId, filesPodName, legacyEmbedPodId, openInWebCodeUrl } from "./embedOptions";
+import { embedderOrigin, embedOptions, embedPodId, filesPodName, openInWebCodeUrl } from "./embedOptions";
 import { type EmbedHost, embedSession } from "./embedSession";
 import { parseRepo } from "./openFromUrl";
 import { checkFiles, projectName } from "./projectFiles";
 import { attachPod, attachedLinux } from "./attachedPod";
 import { parseGitHubSession } from "./attachedGitHub";
 import { parseProvision } from "./provision";
+import { PARTITIONS } from "./attachOrigins";
+import { partitionOfOrigin } from "./partition";
+
+// A site's partition (partition.ts) is the attach page's for that site, which checks its opener and asks the user: no
+// site embeds WebCode there (it would run in that site's storage, with a pod and a configuration of its own).
+if (partitionOfOrigin(PARTITIONS, location.origin)) {
+	document.body.textContent = "WebCode is not embedded from this address.";
+	throw new Error("[webcode] the embed page on a site's partition");
+}
 
 const params = new URL(location.href).searchParams;
 const options = embedOptions(params, embedderOrigin());
@@ -53,7 +62,7 @@ const channel = listenForSdk(params.get("origins")?.split(",").filter(Boolean), 
 	// The site's settings, profile and extensions (provision.ts), once, before the embed starts.
 	"config.apply": (config: unknown) => {
 		if (started) return { applied: false };
-		const { provision, dropped } = parseProvision(config);
+		const { provision, dropped } = parseProvision(config, { site: true });
 		for (const reason of dropped) console.warn("[webcode] left out of the site's configuration: " + reason);
 		embedSession.provision = provision;
 		provided = true;
@@ -82,7 +91,6 @@ const channel = listenForSdk(params.get("origins")?.split(",").filter(Boolean), 
 		} else if (deleteStorage && !options.ephemeral) {
 			const { deletePodStorage } = await import("./pods");
 			await deletePodStorage(embedPodId(embedderOrigin(), podName()));
-			await deletePodStorage(legacyEmbedPodId(embedderOrigin(), podName())).catch(() => {});
 		}
 	},
 }, host);
@@ -120,29 +128,12 @@ async function start(linux?: boolean): Promise<void> {
 	started = true;
 	document.querySelector(".webcode-embed")?.remove();
 	document.documentElement.classList.remove("webcode-embed-waiting", "light");
-	if (!options.attach && !options.ephemeral) embedSession.podId = await keptPodId();
 	const url = new URL(location.href);
 	url.searchParams.set("pod", podName());
 	url.searchParams.set("autostart", "1");
 	if (linux !== undefined) url.searchParams.set("linux", linux ? "1" : "0");
 	history.replaceState(history.state, "", url.href);
 	await import("./main");
-}
-
-/**
- * The pod's id: the site's partition's (embedPodId), or the one an earlier WebCode named it with (legacyEmbedPodId) where
- * that one has storage and the new one none, so that a site's embed keeps its files.
- */
-async function keptPodId(): Promise<string> {
-	const id = embedPodId(embedderOrigin(), podName());
-	const legacy = legacyEmbedPodId(embedderOrigin(), podName());
-	try {
-		const { listPodIds } = await import("./pods");
-		const ids = new Set(await listPodIds());
-		return !ids.has(id) && ids.has(legacy) ? legacy : id;
-	} catch {
-		return id;
-	}
 }
 
 /** The pod's name: a project of files has its own (unless ?pod= names one), from its name and files. */

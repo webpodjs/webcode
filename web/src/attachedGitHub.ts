@@ -20,8 +20,10 @@ export interface GitHubSession {
 export function parseGitHubSession(data: unknown): GitHubSession | undefined {
 	if (!data || typeof data !== "object") return undefined;
 	const { accessToken, scopes, account } = data as Record<string, unknown>;
-	// (as WebDSH's embed checks it: a GitHub user's numeric id, a token and a label of a sensible length)
-	if (typeof accessToken !== "string" || !accessToken || accessToken.length > 4096 || !Array.isArray(scopes) || scopes.length > 32 || !scopes.every((s) => typeof s === "string")) return undefined;
+	// (as WebDSH's embed checks it: a GitHub user's numeric id, a token without white space (it goes into git's credential
+	// answers, a line each) and a label of a sensible length, scopes of up to 100 characters)
+	if (typeof accessToken !== "string" || !accessToken || accessToken.length > 4096 || /\s/.test(accessToken)) return undefined;
+	if (!Array.isArray(scopes) || scopes.length > 32 || !scopes.every((s) => typeof s === "string" && s.length > 0 && s.length <= 100)) return undefined;
 	if (!account || typeof account !== "object") return undefined;
 	const { id, label } = account as Record<string, unknown>;
 	if ((typeof id !== "string" && typeof id !== "number") || !/^\d{1,20}$/.test(String(id)) || typeof label !== "string" || !label || label.length > 100) return undefined;

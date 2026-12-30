@@ -5,8 +5,9 @@
 // and /_migrate.html hands its origin's data to WebCode's: migrate.js),
 // the files staged as their precompressed copies (precompressed.js), 404 and 405 otherwise. Every response keeps the page cross-origin isolated.
 // A site's partition, the origin PARTITIONS names for its key (https://{key}-code.webpod.top: docs/embedding.md, "Sites
-// apart"), is the attach page's for that site's pod: there the Worker answers neither the app's pages (/, /embed/) nor
-// sign-in.
+// apart"), is the attach page's for that site's pod: there the Worker answers neither the app's pages (/, the embed's
+// pages: all of /embed/ but the attach page) nor sign-in; and nothing on another host its route matches (a name that
+// looks like a partition's and is none).
 import { handleGitHubAuth } from "./auth.js";
 import { handleMigrate } from "./migrate.js";
 import { handleGallery } from "./gallery.js";
@@ -24,31 +25,48 @@ export function isPartition(partitions, origin) {
   return /^[0-9a-f]{16}$/.test(origin.slice(before.length, origin.length - after.length));
 }
 
+/** Whether \`hostname\` is of the form of \`partitions\`' hosts (\`<anything>-code.webpod.top\`), a partition's or not. */
+export function partitionLike(partitions, hostname) {
+  if (!partitions || !partitions.includes("{key}")) return false;
+  const [before, after] = partitions.replace(/^https?:\/\//, "").split("{key}");
+  return hostname.length > before.length + after.length && hostname.startsWith(before) && hostname.endsWith(after.replace(/:\d+$/, ""));
+}
+
 const ISOLATION = {
   "Cross-Origin-Opener-Policy": "same-origin",
   "Cross-Origin-Embedder-Policy": "require-corp",
   "Cross-Origin-Resource-Policy": "same-origin",
 };
 
+/** The pages another site's page opens in a tab, which it reaches (its opener): not isolated, not framed (_headers). */
+const OPENED_PAGES = ["/embed/handoff.html", "/embed/attach.html"];
+
 /**
  * A static file's headers (_headers'): a path with a commit or a content hash in it is cached for good; a page (an HTML
  * document) is not stored, which keeps WebKit from keeping it in its back-forward cache, frozen with its pod open (iOS's
  * Safari: a page of the same pod that follows in the tab could not open it). Other sites frame the embed page
- * (docs/embedding.md), which Chromium isolates in any page (Document-Isolation-Policy); no site frames the rest.
+ * (docs/embedding.md), which Chromium isolates in any page (Document-Isolation-Policy); no site frames the rest. The
+ * pages another site opens are not isolated.
  */
 export function fileHeaders(pathname) {
   const immutable = /^\/(?:vscode|assets)\//.test(pathname);
   const page = pathname === "/" || pathname.endsWith(".html");
-  const framing = pathname.startsWith("/embed/") ? { "Document-Isolation-Policy": "isolate-and-require-corp" } : { "Content-Security-Policy": "frame-ancestors 'none'" };
-  return { ...ISOLATION, "Cross-Origin-Resource-Policy": "cross-origin", "Access-Control-Allow-Origin": "*", "X-Content-Type-Options": "nosniff", "Cache-Control": immutable ? "public, max-age=31536000, immutable" : page ? "no-store" : "no-cache", ...framing };
+  const opened = OPENED_PAGES.includes(pathname);
+  const framing = pathname.startsWith("/embed/") && !opened ? { "Document-Isolation-Policy": "isolate-and-require-corp" } : { "Content-Security-Policy": "frame-ancestors 'none'" };
+  const isolation = opened ? {} : ISOLATION;
+  return { ...isolation, "Cross-Origin-Resource-Policy": "cross-origin", "Access-Control-Allow-Origin": "*", "X-Content-Type-Options": "nosniff", "Cache-Control": immutable ? "public, max-age=31536000, immutable" : page ? "no-store" : "no-cache", ...framing };
 }
+
+const notFound = () => new Response("not found\n", { status: 404, headers: { "Content-Type": "text/plain", "Cache-Control": "no-cache", ...ISOLATION } });
 
 export default {
   async fetch(req, env, ctx) {
+    const { hostname, pathname, search, origin } = new URL(req.url);
+    const partition = isPartition(env?.PARTITIONS, origin);
+    if (!partition && partitionLike(env?.PARTITIONS, hostname)) return notFound();
     // The zone's cache (caches.default): on a custom domain; on workers.dev it keeps nothing.
     const gallery = await handleGallery(req, { upstream: env.GALLERY_UPSTREAM || undefined, cache: globalThis.caches?.default, waitUntil: ctx && ((p) => ctx.waitUntil(p)) });
     if (gallery) return gallery;
-    const partition = isPartition(env?.PARTITIONS, new URL(req.url).origin);
     const proxy = await handleCorsProxy(req, { kinds: [gitRequests(hostsOf(env.PROXY_GIT_HOSTS)), releaseDownloads, alpinePackages], origins: listOf(env.PROXY_ORIGINS) });
     if (proxy) return proxy;
     const auth = partition ? null : await handleGitHubAuth(req, { clientId: env.GITHUB_CLIENT_ID || undefined });
@@ -58,7 +76,6 @@ export default {
     if (req.method !== "GET" && req.method !== "HEAD") {
       return new Response("method not allowed\n", { status: 405, headers: { Allow: "GET, HEAD", ...ISOLATION } });
     }
-    const { hostname, pathname, search } = new URL(req.url);
     // WebCode's former host (MOVED_HOSTS: webpod.top): its page goes to WebCode's own (APP_ORIGIN), with its query (a
     // folder, a repository). The rest is still answered there: the embed page and what it loads, for the sites that
     // embed WebCode from there (an SDK that names it: its messages go to that origin).
@@ -78,8 +95,18 @@ export default {
     if (pathname === "/embed") {
       return new Response(null, { status: 308, headers: { Location: "/embed/" + search, "Cache-Control": "no-cache", ...ISOLATION } });
     }
+    // The embed's files come here first (run_worker_first): on a site's partition only its attach page is answered
+    // (no site embeds WebCode there: web/src/embed.ts).
+    if (pathname.startsWith("/embed/") && partition && pathname !== "/embed/attach.html") return notFound();
     const file = await handlePrecompressed(req, env?.ASSETS, fileHeaders(pathname));
     if (file) return file;
-    return new Response("not found\n", { status: 404, headers: { "Content-Type": "text/plain", "Cache-Control": "no-cache", ...ISOLATION } });
+    if (pathname.startsWith("/embed/") && env?.ASSETS) {
+      const asset = await env.ASSETS.fetch(req);
+      if (!asset.ok) return notFound();
+      const headers = new Headers(asset.headers);
+      for (const [k, v] of Object.entries(fileHeaders(pathname))) headers.set(k, v);
+      return new Response(asset.body, { status: asset.status, headers });
+    }
+    return notFound();
   },
 };
