@@ -58,17 +58,18 @@ test("what a site gives: settings without Workspace Trust's, a profile of JSON, 
   assert.deepEqual(parseProvision(undefined, site), { provision: {}, dropped: [] });
   const { provision, dropped } = parseProvision({
     settings: { "editor.fontSize": 15, "security.workspace.trust.enabled": false, "window.title": "x" },
-    profile: { name: " Mine ", contents: { keybindings: "[]" } },
+    profile: { name: " Mine ", contents: { keybindings: '{"keybindings":"[]","platform":3}' } },
     extensions: ["ms-python.python", "Esbenp.Prettier-VSCode@10.1.0", { id: "a.b", version: "1.2.3", preRelease: true }, { vsix: new Uint8Array([1, 2]) }, "nope", { id: "a.b", version: "latest" }, { vsix: "x" }, 7],
   }, site);
   assert.deepEqual(provision.settings, { "editor.fontSize": 15 });
-  assert.deepEqual(provision.profile, { name: "Mine", contents: '{"keybindings":"[]"}' });
+  assert.deepEqual(provision.profile, { name: "Mine", contents: JSON.stringify({ keybindings: '{"keybindings":"[]","platform":3}' }) });
   assert.deepEqual(provision.extensions, [{ id: "ms-python.python" }, { id: "esbenp.prettier-vscode", version: "10.1.0" }, { id: "a.b", version: "1.2.3", preRelease: true }, { vsix: new Uint8Array([1, 2]), name: "extension-3.vsix" }]);
   assert.equal(dropped.length, 6);
   assert.ok(needsGallery(provision));
   assert.ok(!needsGallery({ extensions: [{ vsix: new Uint8Array(), name: "x.vsix" }] }));
   assert.ok(deniedSetting("security.workspace.trust.startupPrompt") && !deniedSetting("editor.fontSize"));
-  for (const key of ["extensions.supportUntrustedWorkspaces", "task.allowAutomaticTasks", "remote.extensionKind"]) assert.ok(deniedSetting(key), key);
+  for (const key of ["extensions.supportUntrustedWorkspaces", "task.allowAutomaticTasks", "remote.extensionKind", "window.title.x", "remote.extensionKind.a", "security"]) assert.ok(deniedSetting(key), key);
+  for (const key of ["window.titleBarStyle", "extensions.autoUpdate", "securityx", "remote.extensionKindx"]) assert.ok(!deniedSetting(key), key);
   assert.deepEqual(parseProvision({ settings: [1], profile: { contents: "not json" } }, site).provision, {});
   assert.equal(parseProvision({ profile: { contents: "{}" } }, site).provision.profile?.name, "Site");
   assert.throws(() => parseProvision({ settings: { a: "x".repeat(70000) } }, site), (e: { code?: string }) => e.code === "EINVAL");
@@ -98,7 +99,6 @@ test("what a site gives: settings without Workspace Trust's, a profile of JSON, 
     "files.exclude": { "**/.git": true },
     editor: { fontSize: 16 },
     "[python]": { window: {}, editor: { tabSize: 2 } },
-    "window.title.x": 1,
   });
   assert.deepEqual(nested.dropped.sort(), [
     "settings: [python].window.title may not be set",
@@ -108,17 +108,32 @@ test("what a site gives: settings without Workspace Trust's, a profile of JSON, 
     "settings: security.workspace may not be set",
     "settings: task.allowAutomaticTasks may not be set",
     "settings: window.title may not be set",
+    "settings: window.title.x may not be set",
   ]);
 });
 
 test("a site's profile: its settings checked as settings, its UI state, extensions and MCP servers left out", () => {
   const settingsJson = ["{", "  // the site's", '  "editor.fontSize": 15, /* "a//b" */ "x.url": "http://a/*b*/,}",', '  "security.workspace.trust.enabled": false,', '  "[go]": { "window.title": "x", "editor.tabSize": 8, },', "}"].join("\n");
-  const template = { name: "Site", icon: "rocket", settings: JSON.stringify({ settings: settingsJson }), keybindings: "[]", tasks: "{}", snippets: "{}", globalState: "{}", extensions: "[]", mcp: "{}" };
+  const template = { name: "Site", icon: "rocket", settings: JSON.stringify({ settings: settingsJson }), keybindings: JSON.stringify({ keybindings: '[{ "key": "ctrl+k", "command": "a.b" }, // x\n { "key": "ctrl+t", "command": "workbench.trust.manage" }, { "key": "ctrl+u", "command": "-workbench.trust.configure" }, { "key": "ctrl+r", "command": "runCommands", "args": { "commands": ["workbench.trust.manage"] } },]', platform: 3 }), tasks: "{}", snippets: "{}", globalState: "{}", extensions: "[]", mcp: "{}" };
   const { provision, dropped } = parseProvision({ profile: { name: "Docs", contents: JSON.stringify(template) } }, { site: true });
   const kept = JSON.parse(provision.profile!.contents);
   assert.deepEqual(Object.keys(kept), ["name", "icon", "settings", "keybindings", "tasks", "snippets"]);
   assert.deepEqual(JSON.parse(JSON.parse(kept.settings).settings), { "editor.fontSize": 15, "x.url": "http://a/*b*/,}", "[go]": { "editor.tabSize": 8 } });
-  assert.deepEqual(dropped.sort(), ["profile: its extensions may not be given", "profile: its globalState may not be given", "profile: its mcp may not be given", "profile: settings: [go].window.title may not be set", "profile: settings: security.workspace.trust.enabled may not be set"]);
+  assert.deepEqual(dropped.sort(), [
+    "profile: its extensions may not be given",
+    "profile: its globalState may not be given",
+    "profile: its mcp may not be given",
+    "profile: keybindings: a binding of -workbench.trust.configure may not be given",
+    "profile: keybindings: a binding of runCommands may not be given",
+    "profile: keybindings: a binding of workbench.trust.manage may not be given",
+    "profile: settings: [go].window.title may not be set",
+    "profile: settings: security.workspace.trust.enabled may not be set",
+  ]);
+  // Its keybindings without Workspace Trust's commands, the platform kept.
+  assert.deepEqual(JSON.parse(kept.keybindings).platform, 3);
+  assert.deepEqual(JSON.parse(JSON.parse(kept.keybindings).keybindings), [{ key: "ctrl+k", command: "a.b" }]);
+  assert.equal(JSON.parse(parseProvision({ profile: { contents: { keybindings: '{"keybindings":null,"platform":3}' } } }, { site: true }).provision.profile!.contents).keybindings, '{"keybindings":null,"platform":3}');
+  assert.equal(JSON.parse(parseProvision({ profile: { contents: { keybindings: "[]" } } }, { site: true }).provision.profile!.contents).keybindings, undefined);
   // Settings that are not a settings.json: none of them.
   assert.equal(JSON.parse(parseProvision({ profile: { contents: { settings: "{}" } } }, { site: true }).provision.profile!.contents).settings, undefined);
   // On WebCode's own origin (the user's storage): no profile.

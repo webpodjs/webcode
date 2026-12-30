@@ -35,7 +35,7 @@ const TRUST_SETTINGS = new Set(["extensions.supportUntrustedWorkspaces", "extens
  * project too), and what says whose pod the window is on (the attach page's `window.title`, attach.ts).
  */
 export function deniedSetting(key: string): boolean {
-	return key === "security" || key.startsWith("security.") || TRUST_SETTINGS.has(key) || key === "window.title";
+	return ["security", ...TRUST_SETTINGS, "window.title"].some((denied) => key === denied || key.startsWith(denied + "."));
 }
 
 /** Whether a denied setting is below `path` (`window`, `extensions`: an object there may hold one). */
@@ -149,6 +149,11 @@ function profileContents(contents: string, dropped: string[]): string | undefine
 			dropped.push("profile: its " + key + " is not a resource");
 			continue;
 		}
+		if (key === "keybindings") {
+			const kept = profileKeybindings(value, dropped);
+			if (kept !== undefined) out.keybindings = kept;
+			continue;
+		}
 		if (key !== "settings") {
 			out[key] = value;
 			continue;
@@ -165,6 +170,30 @@ function profileContents(contents: string, dropped: string[]): string | undefine
 		}
 	}
 	return JSON.stringify(out);
+}
+
+/**
+ * A profile's keybindings resource (`{"keybindings": the keybindings.json's text, "platform"}`) without the bindings
+ * of Workspace Trust's commands (`workbench.trust.*`), also as another command's arguments (`runCommands`).
+ */
+function profileKeybindings(value: string, dropped: string[]): string | undefined {
+	try {
+		const resource = JSON.parse(value) as { keybindings?: unknown; platform?: unknown };
+		// (none: the profile has no keybindings.json)
+		if (resource?.keybindings === null) return value;
+		if (typeof resource?.keybindings !== "string") throw new Error();
+		const bindings = parseJsonc(resource.keybindings);
+		if (!Array.isArray(bindings)) throw new Error();
+		const kept = bindings.filter((binding) => {
+			if (!JSON.stringify(binding ?? null).includes("workbench.trust")) return true;
+			dropped.push("profile: keybindings: a binding of " + String((binding as { command?: unknown })?.command) + " may not be given");
+			return false;
+		});
+		return JSON.stringify({ ...resource, keybindings: JSON.stringify(kept, null, "\t") });
+	} catch {
+		dropped.push("profile: its keybindings are not a keybindings.json");
+		return undefined;
+	}
 }
 
 /** JSON with comments and trailing commas (settings.json's), parsed. */
