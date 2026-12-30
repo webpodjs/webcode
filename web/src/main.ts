@@ -139,7 +139,12 @@ let toolsFailure: string | undefined;
 if (attached) {
 	// Booted by the page that shares it: WebCode's tools are registered in it here (once it is up, for a pod of its own too).
 	pod = Promise.resolve(attached.pod);
-	void attached.pod.tools.register([...TOOLS, RIPGREP_TOOL]).catch((e) => console.warn("[webcode] the pod's tools:", e));
+	void attached.pod.tools.register([...TOOLS, RIPGREP_TOOL]).catch((e: { code?: string }) =>
+		// A pod of an image without node or wpm (WebPod's default one: the node and node-fast images carry them) has none.
+		e?.code === "ENOENT" || e?.code === "UNSUPPORTED"
+			? console.info("[webcode] the pod's tools (git, Python, search): none, its image has no node or wpm (" + String((e as Error).message ?? e) + ")")
+			: console.warn("[webcode] the pod's tools:", e),
+	);
 	// The server starts once needed (server.ts lazyServer): its chunks download then.
 	downloadServerWhen(Promise.resolve());
 	if (import.meta.env.DEV || params.has("e2e")) (globalThis as { webcodePod?: Promise<Pod> }).webcodePod = pod;
