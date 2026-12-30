@@ -29,16 +29,19 @@ export const WEBCODE_ALLOW: Readonly<Record<string, boolean>> = Object.freeze({ 
 
 /**
  * What a page that boots a pod for WebCode (`embed(element, { pod })`, `openOnPod(project, pod)`) passes to
- * `Pod.boot`, merged into its own options: host processes (the server and the extension host run as WebPod's host
- * node), the pod handed out once its workspace is served, and git's remotes, GitHub's release downloads and Alpine's
- * packages through WebCode's CORS proxy at `origin` (whose PROXY_ORIGINS must list the pod's execution origin, where
- * its net Worker makes the requests).
+ * `Pod.boot`, merged into its own options: WebCode's image, `node-fast` (node, npm and wpm, with which WebCode
+ * registers its tools: git, ripgrep, Python), unless `image` names another (WebPod 0.8.2's `Pod.boot` boots a
+ * built-in image by name from its execution origin; an earlier one takes the name as a label only: boot with the Vite
+ * plugin's `bootPod` there); host processes (the server and the
+ * extension host run as WebPod's host node), the pod handed out once its workspace is served, and git's remotes,
+ * GitHub's release downloads and Alpine's packages through WebCode's CORS proxy at `origin` (whose PROXY_ORIGINS must
+ * list the pod's execution origin, where its net Worker makes the requests).
  */
-export function podOptions(options: { origin?: string } = {}): { hostExec: { node: true }; waitFor: "workspace"; network: { corsProxy: string; routes: { host: string; via: "cors-proxy" }[] } } {
+export function podOptions(options: { origin?: string; image?: string } = {}): { image: string; hostExec: { node: true }; waitFor: "workspace"; network: { corsProxy: string; routes: { host: string; via: "cors-proxy" }[] } } {
 	const origin = new URL(options.origin ?? DEFAULT_ORIGIN).origin;
 	// (web/src/network.ts's hosts)
 	const hosts = ["github.com", "gitlab.com", "bitbucket.org", "release-assets.githubusercontent.com", "objects.githubusercontent.com", "dl-cdn.alpinelinux.org"];
-	return { hostExec: { node: true }, waitFor: "workspace", network: { corsProxy: origin + "/_proxy", routes: hosts.map((host) => ({ host, via: "cors-proxy" as const })) } };
+	return { image: options.image ?? "node-fast", hostExec: { node: true }, waitFor: "workspace", network: { corsProxy: origin + "/_proxy", routes: hosts.map((host) => ({ host, via: "cors-proxy" as const })) } };
 }
 
 /** An extension for WebCode to install into the pod: a gallery id (Open VSX: `publisher.name`, or `publisher.name@1.2.3`), or a VSIX's bytes. */
