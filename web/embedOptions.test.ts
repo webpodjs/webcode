@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { controlsEmbed, inFolder } from "./src/embedChannel.ts";
-import { embedOptions, embedPodId, filesPodName, openInWebCodeUrl } from "./src/embedOptions.ts";
+import { embedOptions, embedPodId, filesPodName, onWebCodeSite, openInWebCodeUrl } from "./src/embedOptions.ts";
 
 const SITE = "https://docs.example";
 const options = (query: string, embedder = SITE) => embedOptions(new URLSearchParams(query), embedder);
@@ -114,4 +114,13 @@ test("the embed's channel: from the embedding site's own page only (the origin i
   assert.ok(!controlsEmbed("null", "null", undefined));
   assert.ok(controlsEmbed("https://docs.example", "https://docs.example", ["https://docs.example"]));
   assert.ok(!controlsEmbed("https://docs.example", "https://docs.example", ["https://other.example"]));
+});
+
+test("no embed in a page of WebCode's own sites: webpod.top's and the partitions' webpodapps.top", () => {
+  for (const origin of ["https://webpod.top", "https://code.webpod.top", "https://staging.webpod.top", "https://dsh.webpod.top", "https://0123456789abcdef-code.webpodapps.top", "https://webpodapps.top", "http://a.b.webpod.top:8080"]) {
+    assert.ok(onWebCodeSite(origin), origin);
+  }
+  for (const origin of ["https://example.com", "https://notwebpod.top", "https://webpod.top.example", "https://webpodjs.com", "https://xwebpodapps.top", "http://localhost:8091", "null", ""]) {
+    assert.ok(!onWebCodeSite(origin), origin);
+  }
 });

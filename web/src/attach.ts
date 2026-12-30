@@ -11,7 +11,7 @@
 //
 // On WebCode's own origin (its settings, its extensions' state: the user's) only the origins of ATTACH_ORIGINS (the
 // app's own, and those the deployment names) may give it a pod. On a site's partition, the deployment's partition origin
-// for that site's key (PARTITIONS: `https://{key}-code.webpod.top`, partition.ts), an origin of that site's alone, any
+// for that site's key (PARTITIONS: `https://{key}-code.webpodapps.top`, partition.ts), an origin of that site's alone, any
 // site may: its own. Its ready message on WebCode's own origin gives the SDK the partition origins, and the SDK takes the
 // tab there. On the partition the page asks the user once whether to open WebCode on that site's pod, and the window's
 // title says whose pod it is. It signs in to

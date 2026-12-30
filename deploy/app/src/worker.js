@@ -4,7 +4,7 @@
 // code flow under /_auth/github, the pages at / and /embed/ (on WebCode's former host, / goes to its own: MOVED_HOSTS,
 // and /_migrate.html hands its origin's data to WebCode's: migrate.js),
 // the files staged as their precompressed copies (precompressed.js), 404 and 405 otherwise. Every response keeps the page cross-origin isolated.
-// A site's partition, the origin PARTITIONS names for its key (https://{key}-code.webpod.top: docs/embedding.md, "Sites
+// A site's partition, the origin PARTITIONS names for its key (https://{key}-code.webpodapps.top: docs/embedding.md, "Sites
 // apart"), is the attach page's for that site's pod, served by a Worker of its own (wrangler.toml's *-sites
 // environments) that answers every request there: neither the app's pages (/, the embed's: all of /embed/, and every
 // other page, but the attach page) nor sign-in; and every answer with SITE_CSP, so that no document there frames the
@@ -27,7 +27,7 @@ export function isPartition(partitions, origin) {
   return /^[0-9a-f]{16}$/.test(origin.slice(before.length, origin.length - after.length));
 }
 
-/** Whether \`hostname\` is of the form of \`partitions\`' hosts (\`<anything>-code.webpod.top\`), a partition's or not. */
+/** Whether \`hostname\` is of the form of \`partitions\`' hosts (\`<anything>-code.webpodapps.top\`), a partition's or not. */
 export function partitionLike(partitions, hostname) {
   if (!partitions || !partitions.includes("{key}")) return false;
   const [before, after] = partitions.replace(/^https?:\/\//, "").split("{key}");

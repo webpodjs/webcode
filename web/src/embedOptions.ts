@@ -73,6 +73,25 @@ export function embedderOrigin(): string {
 	}
 }
 
+/**
+ * The sites of WebCode's own pages (webpod.top: code.webpod.top, staging.webpod.top) and of the sites' partitions
+ * (webpodapps.top: docs/embedding.md, "Sites apart"). The browser keeps a frame's storage by the top-level site: in a
+ * page of one of them the embed's frames of the execution origin and of the previews would have that site's, the user's
+ * pods and previews in WebCode, or those of every site's tab.
+ */
+const WEBCODE_SITES = ["webpod.top", "webpodapps.top"];
+
+/** Whether `origin` is of one of WebCode's sites (WEBCODE_SITES): its host is the site's name or one under it. */
+export function onWebCodeSite(origin: string): boolean {
+	let host: string;
+	try {
+		host = new URL(origin).hostname;
+	} catch {
+		return false;
+	}
+	return WEBCODE_SITES.some((site) => host === site || host.endsWith("." + site));
+}
+
 /** The options of the embed page's URL, in a page of `embedder` (embedderOrigin). */
 export function embedOptions(params: URLSearchParams, embedder: string): EmbedOptions {
 	const pod = params.get("pod");
