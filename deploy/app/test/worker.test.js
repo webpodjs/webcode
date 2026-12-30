@@ -320,3 +320,29 @@ test("the deployments' partitions: on webpodapps.top, another site than WebCode'
   const deploy = readFileSync(new URL("../../deploy.sh", import.meta.url), "utf8");
   for (const [env, origin] of Object.entries(partitions)) assert.ok(deploy.includes('"$env" = ' + env + " ]; then partitions='" + origin + "'"), env);
 });
+
+test("worker: on a site's partition a precompressed file keeps its bytes as they are (encodeBody manual), with the policy", async () => {
+  const bytes = new Uint8Array([0xcb, 0xff, 0xff, 0x3f, 1, 2, 3]);
+  const ASSETS = { fetch: async (r) => (new URL(r.url).pathname.endsWith(".js.br") ? new Response(bytes, { headers: { ETag: '"b"' } }) : new Response("", { status: 404 })) };
+  const env = { ASSETS, PARTITIONS: "https://{key}-code.example", SITE_FRAMES: "https://*.frames.example/site/" };
+  // (Workers' Response takes encodeBody; node's leaves it out: what each answer was made with)
+  const inits = new WeakMap();
+  const Original = globalThis.Response;
+  globalThis.Response = class extends Original {
+    constructor(body, init) {
+      super(body, init);
+      inits.set(this, init);
+    }
+  };
+  let r;
+  try {
+    r = await worker.fetch(new Request("https://0123456789abcdef-code.example/vscode/c/out/big.js", { headers: { "Accept-Encoding": "gzip, br" } }), env);
+  } finally {
+    globalThis.Response = Original;
+  }
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get("Content-Encoding"), "br");
+  assert.equal(inits.get(r)?.encodeBody, "manual");
+  assert.equal(r.headers.get("Content-Security-Policy"), siteCsp(env.SITE_FRAMES, false));
+  assert.deepEqual(new Uint8Array(await r.arrayBuffer()), bytes);
+});
