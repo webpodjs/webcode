@@ -292,7 +292,7 @@ export interface PodTab {
  * `github`: this page's GitHub sign-in, for WebCode's GitHub session in that tab (Accounts, the GitHub extension), or a
  * function that returns it (or none), asked each time the tab loads. WebCode keeps it in that tab's memory only. Its
  * `scopes` are the token's: the GitHub extension uses the session only if they are the ones it asks for
- * (`GITHUB_SCOPES`). Needs a WebCode later than 0.5.1 (CHANGELOG.md); an earlier one ignores it.
+ * (`GITHUB_SCOPES`). Needs WebCode 0.6.0; an earlier one ignores it.
  */
 export async function openOnPod(project: Exclude<Project, { files: unknown }>, pod: SharedPod, options: { origin?: string; github?: GitHubSession | (() => GitHubSession | undefined | Promise<GitHubSession | undefined>) } = {}): Promise<PodTab> {
 	const origin = new URL(options.origin ?? DEFAULT_ORIGIN).origin;
