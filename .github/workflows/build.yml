@@ -14,14 +14,17 @@ on:
         options: [none, staging, production]
         default: none
 
+# A pull request's newer push cancels its run; every push (main, develop, a tag) gets a run of its own, to the end, so
+# a failure there is that commit's.
 concurrency:
-  group: build-${{ github.ref }}
-  cancel-in-progress: true
+  group: build-${{ github.ref }}${{ github.event_name != 'pull_request' && format('-{0}', github.sha) || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    # (about 21 minutes; a deploy asked for by hand builds the page again)
+    timeout-minutes: 45
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
@@ -252,6 +255,7 @@ jobs:
     needs: build
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
@@ -289,6 +293,7 @@ jobs:
     needs: build
     if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     environment: staging
     # One deploy at a time, in the order of the pushes; a newer push's waits (the one waiting before it is dropped).
     concurrency:
