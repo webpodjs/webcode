@@ -44,6 +44,8 @@ node scripts/build.mjs web embedder    # some steps only
 
 Options: `--no-apply` keeps `lib/vscode` as it is (for work in progress there), `--no-min` builds the workbench and the server unminified. `BUILD_SOURCEVERSION` overrides the commit id (default: this repository's `HEAD`); build the workbench and the server with the same one.
 
+CI (`.github/workflows/build.yml`) keeps the `web` and `server` steps' outputs in the Actions cache, saved by pushes to `main` and `develop`. Its key is the hash of `upstream.json`, `patches/`, `src/`, `extensions/`, `product/`, `scripts/build.mjs` and `scripts/vscode.mjs`. A run with the same key skips `install`, `web`, `server` and the git check, and builds the rest on the cached workbench and server. Those keep the commit of the run that built them, in their `product.json`, the workbench's path and `dist/manifest.json`. A change to anything else that goes into the workbench or the server needs its path in that key. A tag's run takes the whole build of a run with the same tree ([release.md](contributing/release.md), "Tag").
+
 ## The page
 
 `web/` is a Vite app using `@webpodjs/vite-plugin`, which serves the pod's engine, image and host processes and sends the cross-origin isolation headers (COOP `same-origin`, COEP `require-corp`) that the pod needs. `npm run dev` and `npm run build` first download the WebPod release assets named in `web/webpod.json` into `web/.webpod` (`scripts/fetch-webpod.mjs`, once per version, SHA-256 checked).

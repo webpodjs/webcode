@@ -35,7 +35,11 @@ git push origin v0.1.0
 ```
 
 The tag's push runs the build workflow (`.github/workflows/build.yml`) on the tag: the build and its tests, as on
-`develop`; it fails at its start when the tag is not `v` + `webcodeVersion` or the release notes are missing. Once
+`develop`; it fails at its start when the tag is not `v` + `webcodeVersion` or the release notes are missing. The
+build is not made again when a successful run of a push to `main` or `develop` built the same tree (the merge's run on
+`main`, once it passed) and its `webcode-dist` is still kept (7 days): the tag takes that build, which its
+`manifest.json` names by that run's commit, and the job summary links the run. Otherwise the tag is built. The tests run
+on it either way. Push the tag once the merge's run on `main` passed, or the tag is built again. Once
 the build passed, its `release` job makes the GitHub Release of the tag, titled "WebCode <version>", with the
 English release notes (and a link to the Chinese ones) and two files:
 
@@ -67,7 +71,8 @@ from `dist/web/vscode/<commit>` when `lib/vscode-web` is another build's (an ear
 deploying anything unless the workbench, the server, the server pack and the frames are all of `dist/manifest.json`'s
 commit: a page whose workbench is another build's cannot connect to its server. Or, without a
 checkout: Actions, the build workflow, Run workflow from the tag (Use workflow from: Tags, `v0.1.0`) with
-`deploy: production`, which builds the tag again and deploys that build (the repository's `CLOUDFLARE_API_TOKEN` and
+`deploy: production`, which takes the build of the same tree or builds the tag, as the tag's push does (above), and
+deploys that build (the repository's `CLOUDFLARE_API_TOKEN` and
 `CLOUDFLARE_ACCOUNT_ID` secrets).
 
 Then check production: the start page's footer and Help > About show the version; open a template, run

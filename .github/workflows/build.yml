@@ -27,8 +27,12 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    # (about 9 minutes; the tests are the jobs after it, on its webcode-dist)
+    # (about 14 minutes; the tests are the jobs after it, on its webcode-dist)
     timeout-minutes: 30
+    permissions:
+      contents: read
+      # (the reuse of another run's webcode-dist, below)
+      actions: read
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
@@ -42,30 +46,77 @@ jobs:
           [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "::error title=Release version::the tag is $GITHUB_REF_NAME, product/product.json's webcodeVersion is $version"; exit 1; }
           [ -f "docs/release-notes/$version.md" ] || { echo "::error title=Release version::no docs/release-notes/$version.md"; exit 1; }
 
+      # A tag is on a commit of main that was built already (docs/contributing/release.md, "Tag"): its build is the
+      # webcode-dist of the newest successful run of a push to main or develop with the same tree (the same files),
+      # while that run's artifact is kept (7 days); the steps up to the upload are skipped. Without one, the tag is
+      # built. The tests (the jobs after this one) run on it either way.
+      - name: Reuse a build of the same tree
+        id: reuse
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tree=$(git rev-parse 'HEAD^{tree}')
+          runs=$(gh run list -R "$GITHUB_REPOSITORY" -w build.yml -e push -s success -L 50 --json databaseId,headSha,headBranch \
+            --jq '.[] | select(.headBranch == "main" or .headBranch == "develop") | "\(.databaseId) \(.headSha)"')
+          echo "$runs" | while read -r id sha; do
+            [ -n "$id" ] || continue
+            [ "$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$sha" --jq .tree.sha)" = "$tree" ] || continue
+            if gh run download "$id" -R "$GITHUB_REPOSITORY" -n webcode-dist; then
+              echo "run=$id" >> "$GITHUB_OUTPUT"
+              echo "The build of $sha (run [$id]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id), the same tree as $GITHUB_REF_NAME)." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "::notice title=Reuse a build::run $id (of $sha) has the same tree, but its webcode-dist is gone"
+          done
+          [ -f webcode-dist.tar.gz ] || echo "No successful build of the same tree with its webcode-dist: building $GITHUB_REF_NAME." >> "$GITHUB_STEP_SUMMARY"
+
       # The checkout, its node_modules and the builds take most of a runner's disk.
       - name: Free disk space
+        if: steps.reuse.outputs.run == ''
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           df -h /
 
       - name: System packages
+        if: steps.reuse.outputs.run == ''
         run: sudo apt-get update && sudo apt-get install -y libkrb5-dev libx11-dev libxkbfile-dev libsecret-1-dev
 
       - name: Upstream checkout
+        if: steps.reuse.outputs.run == ''
         run: node scripts/vscode.mjs setup
 
       - uses: actions/setup-node@v4
+        if: steps.reuse.outputs.run == ''
         with:
           node-version-file: lib/vscode/.nvmrc
 
+      # The web workbench and the server (lib/vscode-web, lib/vscode-reh-linux-x64) of a run with the same upstream,
+      # patches, overlay, product and build scripts: their build is skipped, with the pnpm install and the git check
+      # (whose inputs are the same). They keep the commit of the run that built them (dist/manifest.json's, the
+      # workbench's path), which the rest of the build takes from them. Saved by pushes to main and develop.
+      - name: Workbench and server cache
+        id: workbench
+        if: steps.reuse.outputs.run == ''
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            lib/vscode-web
+            lib/vscode-reh-linux-x64
+            !lib/vscode-reh-linux-x64/node
+          key: workbench-${{ runner.os }}-${{ hashFiles('upstream.json', 'patches/**', 'src/**', 'extensions/**', 'product/**', 'scripts/build.mjs', 'scripts/vscode.mjs') }}
+
       - name: pnpm
+        if: steps.reuse.outputs.run == '' && steps.workbench.outputs.cache-hit != 'true'
         run: npm install -g "pnpm@$(node -p "require('./lib/vscode/package.json').packageManager.split('@')[1]")"
 
       - name: pnpm store path
+        if: steps.reuse.outputs.run == '' && steps.workbench.outputs.cache-hit != 'true'
         id: pnpm
         run: echo "store=$(pnpm store path)" >> "$GITHUB_OUTPUT"
 
       - name: Cache pnpm store
+        if: steps.reuse.outputs.run == '' && steps.workbench.outputs.cache-hit != 'true'
         uses: actions/cache@v4
         with:
           path: ${{ steps.pnpm.outputs.store }}
@@ -73,6 +124,7 @@ jobs:
           restore-keys: pnpm-${{ runner.os }}-
 
       - name: Cache VS Code downloads
+        if: steps.reuse.outputs.run == '' && steps.workbench.outputs.cache-hit != 'true'
         uses: actions/cache@v4
         with:
           path: |
@@ -81,34 +133,58 @@ jobs:
           key: vscode-downloads-${{ runner.os }}-${{ hashFiles('upstream.json') }}
 
       - name: Cache WebPod assets
+        if: steps.reuse.outputs.run == ''
         uses: actions/cache@v4
         with:
           path: web/.webpod
           key: webpod-${{ hashFiles('web/webpod.json') }}
 
-      - name: Prepare and install
-        run: node scripts/build.mjs prepare install
+      # (the patched sources: the page's tests read some)
+      - name: Prepare
+        if: steps.reuse.outputs.run == ''
+        run: node scripts/build.mjs prepare
+
+      - name: Install
+        if: steps.reuse.outputs.run == '' && steps.workbench.outputs.cache-hit != 'true'
+        run: node scripts/build.mjs install
 
       - name: Git check (the git extension's code on the runner's git; docs/git.md)
+        if: steps.reuse.outputs.run == '' && steps.workbench.outputs.cache-hit != 'true'
         run: node scripts/git-compat/build.mjs && node --no-deprecation dist/git-compat/scm.cjs > /dev/null
 
       - name: Web workbench
+        if: steps.reuse.outputs.run == '' && steps.workbench.outputs.cache-hit != 'true'
         run: node scripts/build.mjs web
 
       - name: Server
+        if: steps.reuse.outputs.run == '' && steps.workbench.outputs.cache-hit != 'true'
         run: node scripts/build.mjs server
 
+      - name: Save the workbench and server
+        if: ${{ steps.reuse.outputs.run == '' && steps.workbench.outputs.cache-hit != 'true' && github.event_name == 'push' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main') }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            lib/vscode-web
+            lib/vscode-reh-linux-x64
+            !lib/vscode-reh-linux-x64/node
+          key: ${{ steps.workbench.outputs.cache-primary-key }}
+
       - name: Page dependencies
+        if: steps.reuse.outputs.run == ''
         run: npm ci --prefix web
 
       - name: Page typecheck
+        if: steps.reuse.outputs.run == ''
         run: npm run typecheck --prefix web
 
       - name: Page tests
+        if: steps.reuse.outputs.run == ''
         run: npm test --prefix web
 
       # The SDK's tests, and its npm package as the Publish SDK workflow packs it (publish-sdk.yml).
       - name: SDK tests and package
+        if: steps.reuse.outputs.run == ''
         working-directory: sdk
         run: |
           npm ci
@@ -116,6 +192,7 @@ jobs:
           npm pack --dry-run
 
       - name: Server package and page
+        if: steps.reuse.outputs.run == ''
         run: |
           set -o pipefail
           node scripts/build.mjs dist server-pack embedder 2>&1 | tee build.log || { echo "::error title=Server package and page::$(tail -c 2000 build.log | tr '\n' ' ')"; df -h /; exit 1; }
@@ -124,12 +201,14 @@ jobs:
       # 25 MiB Workers static assets take (the workbench's main bundle goes as its precompressed copies:
       # deploy/README.md, "Compression"); and the tests of the sites' Workers.
       - name: Deploy check (the sites' files, their Workers' tests)
+        if: steps.reuse.outputs.run == ''
         run: |
           sh deploy/build.sh dist
           node --test deploy/app/test/*.test.js deploy/cdn/test/*.test.js
           rm -rf deploy/app/dist deploy/cdn/dist
 
       - name: Pack
+        if: steps.reuse.outputs.run == ''
         run: tar -C dist -czf webcode-dist.tar.gz web exec server server-pack manifest.json
 
       - uses: actions/upload-artifact@v4
