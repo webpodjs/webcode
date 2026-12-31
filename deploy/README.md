@@ -137,7 +137,8 @@ frame checks, and it talks to that origin only), and the cdn's Worker answers th
 partition (the cdn's `SITE_PARENTS`, the app's `PARTITIONS`), then answers with `frame-ancestors <parentOrigin>` and a
 `frame-src` of the `site/` copies and the previews (no execution origin); any other document there is 404, no
 document. So a site's frames load in that site's tab only, not in another site's. The other files below `site/` have
-the same `frame-src` from `cdn/_headers`. The browser's HTTP cache, partitioned by the
+the same `frame-src` from `cdn/_headers`. After a deploy, `WEBCODE_URL=https://<the app's host> node test/e2e/site-tab.mjs`
+checks it end to end. The browser's HTTP cache, partitioned by the
 top-level site, has the workbench's files once for all the partitions (one site), apart from code.webpod.top's: a
 user's first tab on a site's pod downloads the workbench once more. What keeps one site's storage apart from another's
 is its origin (IndexedDB, localStorage, service workers are per origin; WebCode sets no cookies).

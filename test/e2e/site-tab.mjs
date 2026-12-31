@@ -13,8 +13,11 @@
 // (webpodsandbox.top): the test needs the network.
 // The site's page is http://127.0.0.1:<port> (its WebPod SDK from web/node_modules), WebCode http://localhost:<port>:
 // the partitions are names under localhost. Serves dist/web with vite preview (serve.mjs).
+// Against a deployment (--url, or WEBCODE_URL: https://staging.webpod.top, https://code.webpod.top), after a deploy: the
+// site's page is https://site-tab-check.example (answered by the test), its pod on WebPod's execution origin
+// (webpodexec.top), and the partition the deployment's (https://<key>-code-staging.webpodapps.top, ...).
 //
-//   node test/e2e/site-tab.mjs [--executable <chromium>] [--ignore-https-errors]
+//   node test/e2e/site-tab.mjs [--url <WebCode>] [--executable <chromium>] [--ignore-https-errors]
 import { createHash } from "node:crypto";
 import { get } from "node:http";
 import { readFileSync } from "node:fs";
@@ -26,7 +29,7 @@ import { chromium } from "playwright";
 import { servePreview } from "./serve.mjs";
 
 // --ignore-https-errors: behind a TLS intercepting proxy (the preview origins' service workers, too).
-const { values: opt } = parseArgs({ options: { executable: { type: "string" }, "ignore-https-errors": { type: "boolean", default: false } } });
+const { values: opt } = parseArgs({ options: { url: { type: "string", default: process.env.WEBCODE_URL }, executable: { type: "string" }, "ignore-https-errors": { type: "boolean", default: false } } });
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const WEBPOD_SDK = join(ROOT, "web", "node_modules", "@webpodjs", "sdk", "dist");
 const WEBPOD_VERSION = JSON.parse(readFileSync(join(ROOT, "web", "webpod.json"), "utf8")).version;
@@ -40,12 +43,15 @@ const check = (name, ok, detail = "") => {
 const PORT = 8150;
 const PREVIEW_PORT = 5176;
 const TEXT = "site tab preview check";
-const APP = "http://localhost:" + PORT;
-const SITE = "http://127.0.0.1:" + PORT;
-// The execution origin of the site's page (the Vite plugin's: the other loopback name, two ports up).
-const EXEC = "http://localhost:" + (PORT + 2);
+const DEPLOYED = !!opt.url;
+const APP = DEPLOYED ? new URL(opt.url).origin : "http://localhost:" + PORT;
+const SITE = DEPLOYED ? "https://site-tab-check.example" : "http://127.0.0.1:" + PORT;
+// The execution origin of the site's page: WebPod's, or the Vite plugin's (the other loopback name, two ports up).
+const EXEC = DEPLOYED ? "https://webpodexec.top" : "http://localhost:" + (PORT + 2);
+const EXEC_SITE = new URL(EXEC).hostname;
 const KEY = createHash("sha256").update(SITE).digest("hex").slice(0, 16);
-const PARTITION = "http://" + KEY + ".localhost:" + PORT;
+// The site's partition: the origin the tab goes on to (the deployment's, with KEY in its host).
+let PARTITION = DEPLOYED ? "" : "http://" + KEY + ".localhost:" + PORT;
 
 /** A zip of `files` (stored, not compressed): a VSIX. */
 function zip(files) {
@@ -141,8 +147,11 @@ window.booted = (async () => {
 window.webcode = webcode;
 </script>`;
 
-/** The status and headers of a GET of `url` from the server on 127.0.0.1 (Node does not resolve names under localhost). */
-const fetchHead = (url) => new Promise((resolve, reject) => {
+/**
+ * The status and headers of a GET of `url`: a deployment's, or from the server on 127.0.0.1 (Node does not resolve
+ * names under localhost).
+ */
+const fetchHead = (url) => DEPLOYED ? fetch(url, { redirect: "manual" }).then((r) => ({ status: r.status, headers: Object.fromEntries(r.headers) })) : new Promise((resolve, reject) => {
   const u = new URL(url);
   get({ host: "127.0.0.1", port: u.port, path: u.pathname + u.search, headers: { Host: u.host } }, (res) => {
     res.resume();
@@ -152,7 +161,8 @@ const fetchHead = (url) => new Promise((resolve, reject) => {
 
 const TYPES = { ".js": "text/javascript", ".html": "text/html", ".json": "application/json", ".wasm": "application/wasm" };
 
-const server = await servePreview(PORT);
+const server = DEPLOYED ? undefined : await servePreview(PORT);
+if (DEPLOYED) console.log("WebCode at " + APP + ", the site " + SITE + " (key " + KEY + ")");
 const browser = await chromium.launch({ executablePath: opt.executable, args: ["--disable-features=LocalNetworkAccessChecks", ...(opt["ignore-https-errors"] ? ["--ignore-certificate-errors"] : [])] });
 try {
   const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, ignoreHTTPSErrors: opt["ignore-https-errors"] });
@@ -190,9 +200,16 @@ try {
   tab.on("console", (m) => { if (/Content Security Policy|frame-ancestors|Refused to frame/i.test(m.text())) blocked.push(m.text()); });
   tab.on("pageerror", (e) => console.log("[tab] " + e.message));
   const execRequests = [];
-  tab.on("request", (r) => { if (r.url().startsWith(EXEC)) execRequests.push(r.url()); });
-  await tab.waitForURL(PARTITION + "/embed/attach.html*", { timeout: 30000 }).catch(() => {});
-  check("the tab goes on to the site's partition", tab.url().startsWith(PARTITION + "/embed/attach.html"), tab.url());
+  // (a deployment's: webpodexec.top and the names under it; the Vite plugin's: its port of the other loopback name)
+  const isExec = (url) => {
+    if (!DEPLOYED) return url.startsWith(EXEC + "/");
+    const host = new URL(url).hostname;
+    return host === EXEC_SITE || host.endsWith("." + EXEC_SITE);
+  };
+  tab.on("request", (r) => { if (/^https?:/.test(r.url()) && isExec(r.url())) execRequests.push(r.url()); });
+  await tab.waitForURL((u) => u.pathname === "/embed/attach.html" && u.hostname.includes(KEY), { timeout: 30000 }).catch(() => {});
+  if (DEPLOYED) PARTITION = new URL(tab.url()).origin;
+  check("the tab goes on to the site's partition", tab.url().startsWith(PARTITION + "/embed/attach.html") && new URL(tab.url()).hostname.includes(KEY), tab.url());
   const ask = tab.locator("button", { hasText: "Open" }).first();
   if (await ask.waitFor({ timeout: 30000 }).then(() => true, () => false)) await ask.click();
   await tab.waitForSelector(".monaco-workbench", { timeout: 120000 });
@@ -214,7 +231,7 @@ try {
   const frameHost = (path) => tab.frames().map((f) => f.url()).find((u) => u.includes(path));
   const hostFrame = frameHost("/webWorkerExtensionHostIframe.html");
   check("the site's browser extension installs and activates in the web worker extension host", !!activated && activated.startsWith("web worker"), String(activated));
-  check("the extension host's frame is named after the partition", !!hostFrame && /^http:\/\/v--[0-9a-v]{52}\.localhost:\d+\//.test(hostFrame) && new URL(hostFrame).searchParams.get("parentOrigin") === PARTITION, String(hostFrame));
+  check("the extension host's frame is named after the partition", !!hostFrame && /^https?:\/\/v--[0-9a-v]{52}\./.test(hostFrame) && new URL(hostFrame).searchParams.get("parentOrigin") === PARTITION, String(hostFrame));
 
   // Its webview: loaded, framed by the partition alone; the same frame named for another parent is a 404.
   const posted = await waitFile("webview.txt", 60);
@@ -224,7 +241,7 @@ try {
     const answer = await fetchHead(webview);
     check("the webview's document: framed by the partition alone", answer.status === 200 && (answer.headers["content-security-policy"] ?? "").endsWith("frame-ancestors " + PARTITION), answer.status + " " + answer.headers["content-security-policy"]);
     const other = new URL(webview);
-    other.hostname = "0".repeat(52) + ".localhost";
+    other.hostname = other.hostname.replace(/^[^.]+/, "0".repeat(52));
     check("a webview named for another parent: 404", (await fetchHead(other.href)).status === 404);
   } else check("the webview's frame", false, "none in the tab");
 
@@ -269,12 +286,12 @@ try {
   const tabText = opened ? await opened.frameLocator("#preview").locator("#webcode-check").textContent({ timeout: 30000 }).catch(() => null) : null;
   check("Open in Browser: the partition's preview tab shows it", tabText === TEXT && !!opened && opened.url().startsWith(PARTITION + "/preview.html"), opened ? opened.url() : "no tab");
 
-  check("no frame of the execution origin in the tab", !execRequests.length && !tab.frames().some((f) => f.url().startsWith(EXEC)), execRequests.slice(0, 3).join(" "));
+  check("no frame of the execution origin in the tab", !execRequests.length && !tab.frames().some((f) => /^https?:/.test(f.url()) && isExec(f.url())), execRequests.slice(0, 3).join(" "));
   check("nothing in the tab blocked by its frame policy", !blocked.length, blocked.slice(0, 3).join(" | "));
   if (failures.length) await tab.screenshot({ path: "site-tab-failure.png" }).catch(() => {});
 } finally {
   await browser.close();
-  await server.stop();
+  await server?.stop();
 }
 if (failures.length) {
   console.error(failures.length + " failed: " + failures.join(", "));

@@ -76,7 +76,8 @@ deploys that build (the repository's `CLOUDFLARE_API_TOKEN` and
 `CLOUDFLARE_ACCOUNT_ID` secrets).
 
 Then check production: the start page's footer and Help > About show the version; open a template, run
-`npm install` and `npm run dev`, open the preview; clone a repository. The execution origin
+`npm install` and `npm run dev`, open the preview; clone a repository. A site's tab on its pod, in its partition:
+`WEBCODE_URL=https://code.webpod.top node test/e2e/site-tab.mjs` (staging's too: `https://staging.webpod.top`). The execution origin
 (`webpodexec.top/webpod/v<WebPod version>/`) and the previews' (`*.webpodsandbox.top`) are WebPod's, versioned:
 a release that moves to another WebPod version needs that version deployed there first.
 
