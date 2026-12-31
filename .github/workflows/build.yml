@@ -1,11 +1,15 @@
 name: build
 
+# A change of documentation only (docs/, Markdown files) builds nothing; a tag always builds (path filters do not apply
+# to tags), and so does a manual run.
 on:
   push:
     branches: [main, develop]
     # A release (docs/contributing/release.md): the build of the tag, attached to its GitHub Release (the release job).
     tags: ["v*"]
+    paths-ignore: ["docs/**", "**/*.md"]
   pull_request:
+    paths-ignore: ["docs/**", "**/*.md"]
   workflow_dispatch:
     inputs:
       deploy:
