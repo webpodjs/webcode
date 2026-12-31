@@ -23,8 +23,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    # (about 21 minutes; a deploy asked for by hand builds the page again)
-    timeout-minutes: 45
+    # (about 9 minutes; the tests are the jobs after it, on its webcode-dist)
+    timeout-minutes: 30
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
@@ -125,10 +125,24 @@ jobs:
           node --test deploy/app/test/*.test.js deploy/cdn/test/*.test.js
           rm -rf deploy/app/dist deploy/cdn/dist
 
-      - name: Smoke test dependencies
-        run: |
-          npm ci --prefix test/e2e
-          npx --prefix test/e2e playwright install --with-deps chromium webkit
+      - name: Pack
+        run: tar -C dist -czf webcode-dist.tar.gz web exec server server-pack manifest.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: webcode-dist
+          path: webcode-dist.tar.gz
+          retention-days: 7
+
+  # The tests of the build, side by side, each on the build job's webcode-dist (.github/actions/e2e): served by vite
+  # preview as the smoke test serves it.
+  smoke:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/e2e
 
       - name: Smoke test
         working-directory: test/e2e
@@ -137,6 +151,33 @@ jobs:
         env:
           DEBUG: pw:browser
         run: node smoke.mjs --out smoke-results.json --total 600
+
+      - name: App test (web manifest, installable)
+        working-directory: test/e2e
+        timeout-minutes: 5
+        run: node app.mjs
+
+      - name: Smoke test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-results-chromium
+          path: |
+            test/e2e/smoke-results*.json
+            test/e2e/smoke-*.png
+            test/e2e/smoke-podlog-*.txt
+          if-no-files-found: ignore
+          retention-days: 14
+
+  smoke-webkit:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/e2e
+        with:
+          browsers: webkit
 
       # WebKit: not failing the job yet (one run of develop out of three missed the Node extension's activation);
       # failed checks are warnings and stand at the top of the job summary.
@@ -148,17 +189,25 @@ jobs:
           DEBUG: pw:browser
         run: node smoke.mjs --browser webkit --out smoke-results-webkit.json --total 600
 
-      - name: App test (web manifest, installable)
-        working-directory: test/e2e
-        timeout-minutes: 5
-        run: node app.mjs
+      - name: Smoke test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-results-webkit
+          path: |
+            test/e2e/smoke-results*.json
+            test/e2e/smoke-*.png
+            test/e2e/smoke-podlog-*.txt
+          if-no-files-found: ignore
+          retention-days: 14
 
-      # Not failing the job: the previews are on WebPod's preview origins, on the network.
-      - name: Preview test (ports, Simple Browser, new tab)
-        working-directory: test/e2e
-        continue-on-error: true
-        timeout-minutes: 8
-        run: node preview.mjs
+  pods:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/e2e
 
       - name: Pods test (Manage Pods, Delete This Pod's Local Data)
         working-directory: test/e2e
@@ -175,6 +224,14 @@ jobs:
         timeout-minutes: 5
         run: node files.mjs
 
+  embed:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/e2e
+
       - name: Embed test (the embed page in another origin's page, its parameters)
         working-directory: test/e2e
         timeout-minutes: 8
@@ -185,17 +242,62 @@ jobs:
         timeout-minutes: 8
         run: node embed-sdk.mjs
 
-      # Not failing the job: a large repository (TypeScript's, 70,000 files) cloned from GitHub, and timings to compare
-      # from run to run; they go into the job summary and the smoke-results artifact.
+  # Not failing anything, and not on pull requests: checks on the network, and timings to compare from run to run.
+  informational:
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/e2e
+
+      # The previews are on WebPod's preview origins, on the network.
+      - name: Preview test (ports, Simple Browser, new tab)
+        working-directory: test/e2e
+        continue-on-error: true
+        timeout-minutes: 8
+        run: node preview.mjs
+
+      # A large repository (TypeScript's, 70,000 files) cloned from GitHub, and timings to compare from run to run;
+      # they go into the job summary and the bigrepo-results artifact.
       - name: Large repository check (Explorer, Quick Open, search, git, file events, memory)
         working-directory: test/e2e
         continue-on-error: true
         timeout-minutes: 20
         run: node bigrepo.mjs --out bigrepo-results.json
 
-      # The timings of the runs of develop, kept in the cache; a pull request compares with them and adds nothing.
-      - name: Startup history
+      - name: Large repository results
         if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bigrepo-results
+          path: |
+            test/e2e/bigrepo-results.json
+            test/e2e/bigrepo-final.png
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The smoke tests' startup timings against the runs of develop, kept in the cache; a pull request compares with them
+  # and adds nothing.
+  trend:
+    needs: [smoke, smoke-webkit]
+    if: ${{ !cancelled() && needs.smoke.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: smoke-results-*
+          path: test/e2e
+          merge-multiple: true
+
+      - name: Startup history
         uses: actions/cache/restore@v4
         with:
           path: test/e2e/smoke-history.json
@@ -203,56 +305,60 @@ jobs:
           restore-keys: smoke-history-
 
       - name: Startup trend
-        if: always()
         working-directory: test/e2e
         run: node trend.mjs --history smoke-history.json --result smoke-results.json --result smoke-results-webkit.json ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' && '--append' || '' }}
 
       - name: Save startup history
-        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/develop'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
         uses: actions/cache/save@v4
         with:
           path: test/e2e/smoke-history.json
           key: smoke-history-${{ github.run_id }}
 
-      - name: Smoke test results
-        if: always()
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: smoke-results
-          path: |
-            test/e2e/smoke-results*.json
-            test/e2e/bigrepo-results.json
-            test/e2e/bigrepo-final.png
-            test/e2e/smoke-history.json
-            test/e2e/smoke-*.png
-            test/e2e/smoke-podlog-*.txt
+          name: smoke-history
+          path: test/e2e/smoke-history.json
           if-no-files-found: ignore
           retention-days: 14
 
-      - name: Pack
-        run: tar -C dist -czf webcode-dist.tar.gz web exec server server-pack manifest.json
+  # Asked for by hand (Run workflow, deploy: production or staging), once the build passed its tests: code.webpod.top
+  # and *.webpodjs.com, or staging (deploy/README.md, "Deploy"), from the build's webcode-dist; deploy/deploy.sh builds
+  # the page again with the deployment's addresses.
+  deploy:
+    needs: [build, smoke, smoke-webkit, pods, embed]
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy != 'none'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
 
-      # Asked for by hand (Run workflow, deploy: production or staging): code.webpod.top and *.webpodjs.com, or staging
-      # (deploy/README.md, "Deploy"). It builds the page again with the deployment's addresses, after the pack above.
-      - name: Deploy
-        if: github.event_name == 'workflow_dispatch' && inputs.deploy != 'none'
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || { echo "::error title=Deploy::the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets are not set"; exit 1; }
-          sh deploy/deploy.sh --env "${{ inputs.deploy }}"
+      - name: WebPod assets
+        uses: actions/cache/restore@v4
+        with:
+          path: web/.webpod
+          key: webpod-${{ hashFiles('web/webpod.json') }}
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
           name: webcode-dist
-          path: webcode-dist.tar.gz
-          retention-days: 7
+
+      - name: Deploy
+        run: |
+          [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || { echo "::error title=Deploy::the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets are not set"; exit 1; }
+          mkdir -p dist && tar -xzf webcode-dist.tar.gz -C dist && rm webcode-dist.tar.gz
+          sh deploy/deploy.sh --env "${{ inputs.deploy }}"
 
   # A tag's build, once it passed: a GitHub Release of the tag with the build (webcode-dist, as deploy/deploy.sh takes
   # it) and the release notes. It deploys nothing (docs/contributing/release.md, "Deploy").
   release:
-    needs: build
+    needs: [build, smoke, smoke-webkit, pods, embed]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -290,7 +396,7 @@ jobs:
   # "Deploy"), from the build's webcode-dist. Production is deployed by hand, from a tag (docs/contributing/release.md).
   # Without the Cloudflare secrets (a fork, or before they are set) it deploys nothing and says so.
   deploy-staging:
-    needs: build
+    needs: [build, smoke, smoke-webkit, pods, embed]
     if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
