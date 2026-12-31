@@ -77,7 +77,7 @@ a release that moves to another WebPod version needs that version deployed there
 
 ## Staging
 
-Every push to `develop` whose build passed is deployed to staging (`staging.webpod.top`, its frames on
+Every push to `develop` whose build passed its tests is deployed to staging (`staging.webpod.top`, its frames on
 `*.webpodjs.com/stg/`: deploy/README.md, "Deploy") by the build workflow's `deploy-staging` job, from that build's
 `webcode-dist` (`sh deploy/deploy.sh --env staging`). One deploy runs at a time; a newer push's waits for it. Run
 workflow with `deploy: staging` deploys a branch's build there by hand. Production stays by hand, from a tag (above).
