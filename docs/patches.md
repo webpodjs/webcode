@@ -22,7 +22,7 @@ Rules:
 | `lazy-remote-extension-host` | starts the pod's remote (Node) extension host only when one of its extensions is activated (`ExtensionHostStartup.LazyOnActivation`) |
 | `web-extensions-in-remote` | web extensions are installed on the remote (the pod) too, not in the browser's storage: one place for every extension |
 | `webcode-lint` | WebCode's own files are linted without upstream's (Microsoft) header rule; their folders are listed in `i18n.resources.json` |
-| `web-extension-host-loopback` | the web worker extension host's frame may load the workbench's scripts from `http://127.0.0.1` as from `http://localhost` (dev and preview servers) |
+| `web-extension-host-loopback` | the web worker extension host's frame may load the workbench's scripts from `http://127.0.0.1` and from names under localhost (a site's partition, `http://<key>.localhost`) as from `http://localhost` (dev and preview servers) |
 | `github-device-code-proxy` | GitHub's device code flow is offered in the web worker extension host when the embedder proxies GitHub's endpoints (`codeExchangeProxyEndpoints`), and posts to the proxy |
 | `webcode-port-candidates` | the remote extension host does not look for port candidates in `/proc` for `webpod+` authorities |
 | `debuggers-before-extension-host` | the debuggers that extensions contribute are available (F5, Start Debugging) before their extension host has registered its debug adapters: the remote one starts on demand |

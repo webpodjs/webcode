@@ -68,13 +68,24 @@ export async function siteDocument(url, parents) {
   if (!/^\/(?:stg\/)?site\//.test(u.pathname) || !u.pathname.endsWith(".html")) return null;
   const sites = parentSites(parents);
   if (!sites) return null;
+  const parent = await frameParent(url, parents);
+  if (parent === undefined) return SITE_FRAME_SRC + "; frame-ancestors 'self' " + sites;
+  return parent && SITE_FRAME_SRC + "; frame-ancestors " + parent;
+}
+
+/**
+ * The parent of a workbench's frame (the webview's index.html, the extension host's iframe) at `url`: its
+ * `parentOrigin`, if that is one of `parents` and the frame's host is named after it (`parentOriginHash`); else null.
+ * Not such a frame: undefined. (Also the dev server's, for the frames of its partitions: web/vite.config.ts.)
+ */
+export async function frameParent(url, parents) {
+  const u = new URL(url);
   const entry = ENTRIES.find((e) => u.pathname.endsWith(e.path));
-  if (!entry) return SITE_FRAME_SRC + "; frame-ancestors 'self' " + sites;
+  if (!entry) return undefined;
   const parent = u.searchParams.get("parentOrigin");
   const salt = u.searchParams.get(entry.salt);
   if (!parent || salt === null || !isParent(parents, parent)) return null;
-  if (u.hostname.split(".")[0] !== entry.marker + (await parentOriginHash(parent, salt))) return null;
-  return SITE_FRAME_SRC + "; frame-ancestors " + parent;
+  return u.hostname.split(".")[0] === entry.marker + (await parentOriginHash(parent, salt)) ? parent : null;
 }
 
 /** SITE_FRAME_SRC, for the tests. */

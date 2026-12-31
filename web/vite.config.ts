@@ -12,6 +12,8 @@ import { gitRequests, hostsOf } from "../deploy/app/src/proxy/git.js";
 import { releaseDownloads } from "../deploy/app/src/proxy/github-releases.js";
 import { alpinePackages } from "../deploy/app/src/proxy/alpine.js";
 import { handleImage } from "../deploy/cdn/src/image.js";
+import { frameParent } from "../deploy/cdn/src/worker.js";
+import { siteCsp } from "../deploy/app/src/worker.js";
 
 const WEBPOD = resolve(import.meta.dirname, ".webpod");
 const ROOT = resolve(import.meta.dirname, "..");
@@ -248,15 +250,36 @@ function proxies(): Plugin {
  * app's other pages refuse it. Their HTML only: under the dev server and vite preview the workbench's frames are served
  * from this server too, on names under localhost. The handoff page and the attach page are not isolated: their opener,
  * another site's page, must reach them (handoff.ts, attach.ts).
+ *
+ * The sites' partitions (`http://<key>.localhost:<port>`, partition.ts) as deployed (deploy/app/src/worker.js,
+ * `siteCsp`; deploy/cdn/src/worker.js, `siteDocument`): their pages frame the workbench's frames (here, names under
+ * localhost) and the previews, not the execution origin (the other loopback name); a workbench's frame of a partition
+ * is framed by that partition alone, once its name is checked, else 404.
  */
 function framing(): Plugin {
   const ISOLATION = /^cross-origin-(opener|embedder)-policy$/i;
   const middleware: Connect.NextHandleFunction = (req, res, next) => {
     const path = (req.url ?? "/").split("?")[0];
+    const host = req.headers.host ?? "localhost";
+    const port = /:(\d+)$/.exec(host)?.[1] ?? "";
+    const frames = "http://*.localhost" + (port ? ":" + port : "");
+    const partitions = "http://{key}.localhost" + (port ? ":" + port : "");
+    const parent = new URL(req.url ?? "/", "http://" + host).searchParams.get("parentOrigin");
+    if (parent && /^http:\/\/[0-9a-f]{16}\.localhost(:\d+)?$/.test(parent) && host.endsWith(".localhost" + (port ? ":" + port : ""))) {
+      void frameParent("http://" + host + req.url, partitions).then((ancestor) => {
+        if (ancestor === null) return void res.writeHead(404, { "Content-Type": "text/plain" }).end("not found\n");
+        if (ancestor) res.setHeader("Content-Security-Policy", siteCsp(frames, false) + "; frame-ancestors " + ancestor);
+        next();
+      }, next);
+      return;
+    }
+    const partition = /^[0-9a-f]{16}\.localhost(:\d+)?$/.test(host);
     if (path === "/embed/handoff.html" || path === "/embed/attach.html") {
       const setHeader = res.setHeader.bind(res);
       res.setHeader = (name, value) => (ISOLATION.test(name) ? res : setHeader(name, value));
-      res.setHeader("Content-Security-Policy", "frame-ancestors 'none'");
+      res.setHeader("Content-Security-Policy", partition ? siteCsp(frames, true) : "frame-ancestors 'none'");
+    } else if (partition && (path === "/" || path.endsWith(".html"))) {
+      res.setHeader("Content-Security-Policy", siteCsp(frames, true));
     } else if (path.startsWith("/embed/")) {
       res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
       res.setHeader("Access-Control-Allow-Origin", "*");
