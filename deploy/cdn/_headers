@@ -7,13 +7,15 @@
   Cross-Origin-Resource-Policy: cross-origin
   X-Content-Type-Options: nosniff
 # The sites' copies (site/, and staging's stg/site/: build.sh), the frames of WebCode's tab on a site's partition
-# (the page's VITE_WEBCODE_SITE_FRAMES): they frame their own copies only, neither the execution origin nor the previews,
+# (the page's VITE_WEBCODE_SITE_FRAMES): they frame their own copies and the previews only, not the execution origin,
 # also for the site's content in a webview and its frames (app/src/worker.js, siteCsp; docs/embedding.md, "Sites apart").
-# Another frames domain: change it here, and the app's SITE_FRAMES (app/wrangler.toml).
+# Their documents (.html) get the Worker's policy instead, with the frame-ancestors of their parent (src/worker.js,
+# siteDocument). Another frames domain: change it here, in src/worker.js (SITE_FRAME_SRC), and the app's SITE_FRAMES
+# (app/wrangler.toml).
 /site/*
-  Content-Security-Policy: frame-src https://*.webpodjs.com/site/ https://*.webpodjs.com/stg/site/; object-src 'none'
+  Content-Security-Policy: frame-src https://*.webpodjs.com/site/ https://*.webpodjs.com/stg/site/ https://*.webpodsandbox.top; object-src 'none'; frame-ancestors 'self' https://*.webpodapps.top
 /stg/site/*
-  Content-Security-Policy: frame-src https://*.webpodjs.com/site/ https://*.webpodjs.com/stg/site/; object-src 'none'
+  Content-Security-Policy: frame-src https://*.webpodjs.com/site/ https://*.webpodjs.com/stg/site/ https://*.webpodsandbox.top; object-src 'none'; frame-ancestors 'self' https://*.webpodapps.top
 # A commit's files never change.
 /*/out/*
   Cache-Control: public, max-age=31536000, immutable

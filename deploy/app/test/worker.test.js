@@ -228,17 +228,17 @@ test("worker: /embed/ is the embed page, which other sites may frame; /embed goe
   assert.equal((await worker.fetch(req("/embed/sdk.js"), { ASSETS })).status, 200);
 });
 
-test("worker: a site's partition answers neither the app's pages, the embed nor sign-in; the attach page, the gallery and the files it does", async () => {
+test("worker: a site's partition answers neither the app's pages, the embed nor sign-in; the attach page, the preview tab, the gallery and the files it does", async () => {
   const asked = [];
   const ASSETS = { fetch: async (r) => (asked.push(new URL(r.url).pathname), new Response("x", { headers: { "Content-Type": "text/html" } })) };
   const env = { ASSETS, GITHUB_CLIENT_ID: "id", PARTITIONS: "https://{key}-code.example", SITE_FRAMES: "https://*.frames.example/site/" };
   const site = (path, init) => worker.fetch(new Request("https://0123456789abcdef-code.example" + path, init), env);
   assert.equal((await site("/")).status, 404);
-  for (const path of ["/embed/", "/embed/index.html", "/embed/index.html?attach=1", "/embed/handoff.html", "/embed/sdk.js", "/index.html", "/preview.html?url=https://exec.example/", "/callback.html", "/vscode/out/x.html", "/_migrate.html"]) {
+  for (const path of ["/embed/", "/embed/index.html", "/embed/index.html?attach=1", "/embed/handoff.html", "/embed/sdk.js", "/index.html", "/callback.html", "/vscode/out/x.html", "/_migrate.html"]) {
     const r = await site(path);
     assert.equal(r.status, 404, path);
     // (every answer there, with the sites' Content-Security-Policy)
-    assert.match(r.headers.get("Content-Security-Policy") ?? "", /^frame-src 'self' https:\/\/\*\.frames\.example\/site\/; object-src 'none'/, path);
+    assert.match(r.headers.get("Content-Security-Policy") ?? "", /^frame-src 'self' https:\/\/\*\.frames\.example\/site\/ https:\/\/\*\.webpodsandbox\.top; object-src 'none'/, path);
   }
   assert.equal((await site("/_auth/github/login/device/code", { method: "POST" })).status, 405);
   assert.deepEqual(asked, []);
@@ -246,15 +246,23 @@ test("worker: a site's partition answers neither the app's pages, the embed nor 
   const attach = await site("/embed/attach.html?folder=/workspace");
   assert.equal(attach.status, 200);
   assert.ok(asked.length > 0 && asked.every((p) => p.startsWith("/embed/attach.html")), asked.join());
+  asked.length = 0;
   assert.equal(attach.headers.get("Cross-Origin-Opener-Policy"), null);
   assert.equal(attach.headers.get("Document-Isolation-Policy"), null);
-  assert.equal(attach.headers.get("Content-Security-Policy"), "frame-src 'self' https://*.frames.example/site/; object-src 'none'; frame-ancestors 'none'");
+  assert.equal(attach.headers.get("Content-Security-Policy"), "frame-src 'self' https://*.frames.example/site/ https://*.webpodsandbox.top; object-src 'none'; frame-ancestors 'none'");
+  // The preview tab (a preview of the tab's, full-window), isolated as on WebCode's own origin, not framed; the execution
+  // origin in none of them.
+  const preview = await site("/preview.html?url=https://0123.webpodsandbox.top/&pod=attached-0123456789abcdef&port=5173");
+  assert.equal(preview.status, 200);
+  assert.equal(preview.headers.get("Cross-Origin-Embedder-Policy"), "require-corp");
+  assert.equal(preview.headers.get("Content-Security-Policy"), siteCsp(env.SITE_FRAMES, true));
+  assert.doesNotMatch(preview.headers.get("Content-Security-Policy"), /webpodexec|exec\./);
   // The app's files there: through the Worker (run_worker_first: true), with the policy too.
   const script = await site("/assets/main-abc.js");
   assert.equal(script.status, 200);
   assert.equal(script.headers.get("Content-Security-Policy"), siteCsp(env.SITE_FRAMES, false));
   assert.equal(script.headers.get("Cache-Control"), "public, max-age=31536000, immutable");
-  assert.equal(siteCsp("", true), "frame-src 'self'; object-src 'none'; frame-ancestors 'none'");
+  assert.equal(siteCsp("", true), "frame-src 'self' https://*.webpodsandbox.top; object-src 'none'; frame-ancestors 'none'");
   assert.equal(attach.headers.get("Cache-Control"), "no-store");
   assert.equal((await site("/_gallery/nope")).status, 404);
   // A host of the route's that is no partition: nothing.

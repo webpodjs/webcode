@@ -52,16 +52,16 @@ index 8cc7ca993b7fd3adb9b8b5b2e891173bb587c729..3d95f59cc71032572472176c7a833fa3
  				}).catch(error => {
  					if (!onElectron && error instanceof Error && error.message.includes('user denied permission')) {
 diff --git a/src/vs/workbench/services/extensions/worker/webWorkerExtensionHostIframe.html b/src/vs/workbench/services/extensions/worker/webWorkerExtensionHostIframe.html
-index 127bd4cda7449ea813f4a08d58e8b136bfe01840..9b3bbacf3bc95a4170d90edf91a7961f41774528 100644
+index 089c3fe955e6459c157fd7b776da8542a08dcc7b..a9f19652d2b16b970eb41958f6d7f742459066b9 100644
 --- a/src/vs/workbench/services/extensions/worker/webWorkerExtensionHostIframe.html
 +++ b/src/vs/workbench/services/extensions/worker/webWorkerExtensionHostIframe.html
 @@ -4,7 +4,7 @@
  		<meta http-equiv="Content-Security-Policy" content="
  			default-src 'none';
  			child-src 'self' data: blob:;
--			script-src 'self' 'unsafe-eval' 'sha256-zCZxFOGcizsyd5dEZ4U2z3kJKMKtSsyx4NIVjRnJGW4=' https: http://localhost:* http://127.0.0.1:* blob:;
-+			script-src 'self' 'unsafe-eval' 'sha256-xbbwfdhe4b04NX7NJtom6sIDcCEdNqq9jcEZo8M6ak8=' https: http://localhost:* http://127.0.0.1:* blob:;
- 			connect-src 'self' https: wss: http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*;"/>
+-			script-src 'self' 'unsafe-eval' 'sha256-zCZxFOGcizsyd5dEZ4U2z3kJKMKtSsyx4NIVjRnJGW4=' https: http://localhost:* http://127.0.0.1:* http://*.localhost:* blob:;
++			script-src 'self' 'unsafe-eval' 'sha256-xbbwfdhe4b04NX7NJtom6sIDcCEdNqq9jcEZo8M6ak8=' https: http://localhost:* http://127.0.0.1:* http://*.localhost:* blob:;
+ 			connect-src 'self' https: wss: http://localhost:* http://127.0.0.1:* http://*.localhost:* ws://localhost:* ws://127.0.0.1:*;"/>
  	</head>
  	<body>
 @@ -101,11 +101,23 @@

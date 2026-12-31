@@ -246,6 +246,13 @@ jobs:
         timeout-minutes: 8
         run: node embed-sdk.mjs
 
+      # openOnPod() into the site's partition: a site's browser extension and its webview there, a preview of the
+      # site's pod (on WebPod's preview origins: the network), no frame of the execution origin.
+      - name: Site tab test (a site's pod in its partition, extensions, webviews, previews)
+        working-directory: test/e2e
+        timeout-minutes: 8
+        run: node site-tab.mjs
+
   # Not failing anything, and not on pull requests: checks on the network, and timings to compare from run to run.
   informational:
     needs: build

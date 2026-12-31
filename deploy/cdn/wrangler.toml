@@ -10,6 +10,15 @@ compatibility_date = "2026-08-01"
 [assets]
 directory = "dist/public"
 html_handling = "none"
+binding = "ASSETS"
+# The documents of the sites' copies (site/: WebCode's tab on a site's partition) go through the Worker, which gives each
+# the frame-ancestors of its parent (src/worker.js, siteDocument); every other file is a static asset, as before.
+run_worker_first = ["/site/*.html", "/stg/site/*.html"]
+
+# The sites' partitions (the app's PARTITIONS, with {key}), the only parents of the site/ copies' frames. Empty: the
+# site/ copies' documents are not served.
+[vars]
+SITE_PARENTS = ""
 
 # Every name under webpodjs.com (a wildcard DNS record, *, sends them here) but webpodjs.com itself, WebPod's site. Its
 # www is a Custom Domain of WebPod's site too, which the wildcard route would take: the zone has a route of its own,
@@ -19,6 +28,9 @@ name = "webcode-cdn"
 workers_dev = false
 routes = [{ pattern = "*.webpodjs.com/*", zone_name = "webpodjs.com" }]
 
+[env.production.vars]
+SITE_PARENTS = "https://{key}-code.webpodapps.top"
+
 # Staging's frames (deploy.sh --env staging): the same names, below /stg/ (https://{{uuid}}.webpodjs.com/stg/...; the
 # frames check that their name is derived from the app's origin, so it stays one label). This route takes those paths
 # before production's (the more specific pattern wins): staging has its commits' frames of its own.
@@ -26,3 +38,6 @@ routes = [{ pattern = "*.webpodjs.com/*", zone_name = "webpodjs.com" }]
 name = "webcode-cdn-staging"
 workers_dev = false
 routes = [{ pattern = "*.webpodjs.com/stg/*", zone_name = "webpodjs.com" }]
+
+[env.staging.vars]
+SITE_PARENTS = "https://{key}-code-staging.webpodapps.top"
