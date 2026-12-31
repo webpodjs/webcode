@@ -87,17 +87,32 @@ jobs:
         with:
           node-version-file: lib/vscode/.nvmrc
 
-      - name: pnpm
+      # The web workbench and the server (lib/vscode-web, lib/vscode-reh-linux-x64) of a run with the same upstream,
+      # patches, overlay, product and build scripts: their build is skipped, with the pnpm install and the git check
+      # (whose inputs are the same). They keep the commit of the run that built them (dist/manifest.json's, the
+      # workbench's path), which the rest of the build takes from them. Saved by pushes to main and develop.
+      - name: Workbench and server cache
+        id: workbench
         if: steps.reuse.outputs.run == ''
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            lib/vscode-web
+            lib/vscode-reh-linux-x64
+            !lib/vscode-reh-linux-x64/node
+          key: workbench-${{ runner.os }}-${{ hashFiles('upstream.json', 'patches/**', 'src/**', 'extensions/**', 'product/**', 'scripts/build.mjs', 'scripts/vscode.mjs') }}
+
+      - name: pnpm
+        if: steps.reuse.outputs.run == '' && steps.workbench.outputs.cache-hit != 'true'
         run: npm install -g "pnpm@$(node -p "require('./lib/vscode/package.json').packageManager.split('@')[1]")"
 
       - name: pnpm store path
-        if: steps.reuse.outputs.run == ''
+        if: steps.reuse.outputs.run == '' && steps.workbench.outputs.cache-hit != 'true'
         id: pnpm
         run: echo "store=$(pnpm store path)" >> "$GITHUB_OUTPUT"
 
       - name: Cache pnpm store
-        if: steps.reuse.outputs.run == ''
+        if: steps.reuse.outputs.run == '' && steps.workbench.outputs.cache-hit != 'true'
         uses: actions/cache@v4
         with:
           path: ${{ steps.pnpm.outputs.store }}
@@ -105,7 +120,7 @@ jobs:
           restore-keys: pnpm-${{ runner.os }}-
 
       - name: Cache VS Code downloads
-        if: steps.reuse.outputs.run == ''
+        if: steps.reuse.outputs.run == '' && steps.workbench.outputs.cache-hit != 'true'
         uses: actions/cache@v4
         with:
           path: |
@@ -120,21 +135,36 @@ jobs:
           path: web/.webpod
           key: webpod-${{ hashFiles('web/webpod.json') }}
 
-      - name: Prepare and install
+      # (the patched sources: the page's tests read some)
+      - name: Prepare
         if: steps.reuse.outputs.run == ''
-        run: node scripts/build.mjs prepare install
+        run: node scripts/build.mjs prepare
+
+      - name: Install
+        if: steps.reuse.outputs.run == '' && steps.workbench.outputs.cache-hit != 'true'
+        run: node scripts/build.mjs install
 
       - name: Git check (the git extension's code on the runner's git; docs/git.md)
-        if: steps.reuse.outputs.run == ''
+        if: steps.reuse.outputs.run == '' && steps.workbench.outputs.cache-hit != 'true'
         run: node scripts/git-compat/build.mjs && node --no-deprecation dist/git-compat/scm.cjs > /dev/null
 
       - name: Web workbench
-        if: steps.reuse.outputs.run == ''
+        if: steps.reuse.outputs.run == '' && steps.workbench.outputs.cache-hit != 'true'
         run: node scripts/build.mjs web
 
       - name: Server
-        if: steps.reuse.outputs.run == ''
+        if: steps.reuse.outputs.run == '' && steps.workbench.outputs.cache-hit != 'true'
         run: node scripts/build.mjs server
+
+      - name: Save the workbench and server
+        if: ${{ steps.reuse.outputs.run == '' && steps.workbench.outputs.cache-hit != 'true' && github.event_name == 'push' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main') }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            lib/vscode-web
+            lib/vscode-reh-linux-x64
+            !lib/vscode-reh-linux-x64/node
+          key: ${{ steps.workbench.outputs.cache-primary-key }}
 
       - name: Page dependencies
         if: steps.reuse.outputs.run == ''
