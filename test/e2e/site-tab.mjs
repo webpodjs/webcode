@@ -200,7 +200,12 @@ try {
   tab.on("console", (m) => { if (/Content Security Policy|frame-ancestors|Refused to frame/i.test(m.text())) blocked.push(m.text()); });
   tab.on("pageerror", (e) => console.log("[tab] " + e.message));
   const execRequests = [];
-  const isExec = (url) => { const host = new URL(url).hostname; return host === EXEC_SITE || host.endsWith("." + EXEC_SITE); };
+  // (a deployment's: webpodexec.top and the names under it; the Vite plugin's: its port of the other loopback name)
+  const isExec = (url) => {
+    if (!DEPLOYED) return url.startsWith(EXEC + "/");
+    const host = new URL(url).hostname;
+    return host === EXEC_SITE || host.endsWith("." + EXEC_SITE);
+  };
   tab.on("request", (r) => { if (/^https?:/.test(r.url()) && isExec(r.url())) execRequests.push(r.url()); });
   await tab.waitForURL((u) => u.pathname === "/embed/attach.html" && u.hostname.includes(KEY), { timeout: 30000 }).catch(() => {});
   if (DEPLOYED) PARTITION = new URL(tab.url()).origin;
