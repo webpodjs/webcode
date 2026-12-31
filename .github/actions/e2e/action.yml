@@ -1,0 +1,37 @@
+name: e2e setup
+description: >-
+  A test job's start (build.yml): the build job's webcode-dist unpacked into dist/, the page's dependencies (vite
+  preview serves dist/web) and WebPod assets, the tests' dependencies and their browsers.
+inputs:
+  browsers:
+    description: Playwright browsers to install (space-separated)
+    default: chromium
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+
+    - name: WebPod assets
+      id: webpod
+      uses: actions/cache/restore@v4
+      with:
+        path: web/.webpod
+        key: webpod-${{ hashFiles('web/webpod.json') }}
+
+    - uses: actions/download-artifact@v4
+      with:
+        name: webcode-dist
+
+    - name: The build
+      shell: bash
+      run: mkdir -p dist && tar -xzf webcode-dist.tar.gz -C dist && rm webcode-dist.tar.gz
+
+    - name: Page and test dependencies
+      shell: bash
+      run: |
+        npm ci --prefix web
+        [ "${{ steps.webpod.outputs.cache-hit }}" = true ] || npm run fetch-webpod --prefix web
+        npm ci --prefix test/e2e
+        npx --prefix test/e2e playwright install --with-deps ${{ inputs.browsers }}
