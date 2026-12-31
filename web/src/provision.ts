@@ -278,15 +278,11 @@ export function installedIds(extensionsJson: string | undefined): Set<string> {
 /** The pod's extensions folder (the server's data folder's, `~/.webcode/extensions`: docs/extensions.md). */
 export const POD_EXTENSIONS = "/root/.webcode/extensions";
 
-/**
- * What the page does to install a provision's extensions: runs the workbench's install command for each one missing.
- * `refuse`: why an extension is not installed (its manifest's), if it is not (`siteTabExtension`, on a site's partition).
- */
+/** What the page does to install a provision's extensions: runs the workbench's install command for each one missing. */
 export async function installExtensions(
 	extensions: readonly ExtensionSpec[],
 	pod: { fs: { readFile(path: string, encoding: "utf8"): Promise<string>; writeFile(path: string, data: Uint8Array): Promise<void>; mkdir(path: string, options: { recursive: boolean }): Promise<unknown> } },
 	install: (idOrVsixPath: string, options: { installPreReleaseVersion?: boolean; vsix: boolean }) => Promise<unknown>,
-	refuse?: (e: ExtensionSpec) => Promise<string | undefined>,
 ): Promise<{ installed: string[]; failed: { what: string; error: string }[] }> {
 	const have = installedIds(await pod.fs.readFile(POD_EXTENSIONS + "/extensions.json", "utf8").catch(() => undefined));
 	// The VSIXs installed already (their SHA-256): a VSIX has no id until it is unpacked.
@@ -299,8 +295,6 @@ export async function installExtensions(
 		const what = "id" in e ? e.id + (e.version ? "@" + e.version : "") : e.name;
 		try {
 			if ("id" in e ? have.has(e.id) : done.has(await sha256(e.vsix))) continue;
-			const reason = await refuse?.(e);
-			if (reason) throw new Error(reason);
 			if ("id" in e) {
 				await install(what, { vsix: false, ...(e.preRelease ? { installPreReleaseVersion: true } : {}) });
 			} else {
@@ -323,74 +317,4 @@ export async function installExtensions(
 async function sha256(data: Uint8Array): Promise<string> {
 	const digest = await crypto.subtle.digest("SHA-256", data as Uint8Array<ArrayBuffer>);
 	return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-/** A manifest's (package.json's) reason not to install it in WebCode's tab on a site's partition, if any. */
-export function siteTabRefusal(manifest: unknown): string | undefined {
-	if (!manifest || typeof manifest !== "object") return "no manifest";
-	const m = manifest as { browser?: unknown; extensionPack?: unknown; extensionDependencies?: unknown };
-	// Code of the site's in the browser (the web worker extension host), beside its pod: not on its partition.
-	if (m.browser !== undefined) return "it runs in the browser (a browser entry): on a site's partition a site's extensions run in its pod only";
-	// What they would bring is not checked.
-	if (Array.isArray(m.extensionPack) && m.extensionPack.length) return "an extension pack: list its extensions instead";
-	if (Array.isArray(m.extensionDependencies) && m.extensionDependencies.length) return "it depends on other extensions: list them instead";
-	return undefined;
-}
-
-/**
- * Why a site's extension is not installed in WebCode's tab on its partition (siteTabRefusal), from its manifest: a
- * VSIX's own, a gallery extension's from the gallery (`gallery`: the page's /_gallery, Open VSX's API), of its version
- * or the latest.
- */
-export async function siteTabExtension(e: ExtensionSpec, gallery: string, fetcher: typeof fetch = fetch): Promise<string | undefined> {
-	try {
-		if ("vsix" in e) {
-			const json = await zipEntry(e.vsix, "extension/package.json");
-			return json ? siteTabRefusal(JSON.parse(new TextDecoder().decode(json))) : "a VSIX without extension/package.json";
-		}
-		const [publisher, name] = e.id.split(".");
-		const response = await fetcher(gallery + "/api/" + encodeURIComponent(publisher) + "/" + encodeURIComponent(name) + "/" + (e.version ?? "latest") + "/file/package.json");
-		if (!response.ok) return "its manifest: " + response.status + " from the gallery";
-		return siteTabRefusal(await response.json());
-	} catch (error) {
-		return "its manifest: " + String((error as Error)?.message ?? error);
-	}
-}
-
-/** The bytes of the file `name` in a ZIP archive (a VSIX), else undefined: stored or deflated, no ZIP64. */
-export async function zipEntry(zip: Uint8Array, name: string): Promise<Uint8Array | undefined> {
-	const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
-	// The end of the central directory: 22 bytes and a comment of up to 64 KiB, at the end.
-	let end = -1;
-	for (let i = zip.length - 22; i >= Math.max(0, zip.length - 22 - 0xffff); i--) {
-		if (view.getUint32(i, true) === 0x06054b50) {
-			end = i;
-			break;
-		}
-	}
-	if (end < 0) throw new Error("not a ZIP archive");
-	const entries = view.getUint16(end + 10, true);
-	let at = view.getUint32(end + 16, true);
-	const wanted = new TextEncoder().encode(name);
-	for (let n = 0; n < entries; n++) {
-		if (at + 46 > zip.length || view.getUint32(at, true) !== 0x02014b50) throw new Error("a broken ZIP archive");
-		const method = view.getUint16(at + 10, true);
-		const size = view.getUint32(at + 20, true);
-		const nameLength = view.getUint16(at + 28, true);
-		const extraLength = view.getUint16(at + 30, true);
-		const commentLength = view.getUint16(at + 32, true);
-		const local = view.getUint32(at + 42, true);
-		const entryName = zip.subarray(at + 46, at + 46 + nameLength);
-		if (entryName.length === wanted.length && entryName.every((b, i) => b === wanted[i])) {
-			if (local + 30 > zip.length || view.getUint32(local, true) !== 0x04034b50) throw new Error("a broken ZIP archive");
-			const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
-			const data = zip.subarray(start, start + size);
-			if (method === 0) return data;
-			if (method !== 8) throw new Error("a ZIP entry of method " + method);
-			const stream = new Blob([data as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
-			return new Uint8Array(await new Response(stream).arrayBuffer());
-		}
-		at += 46 + nameLength + extraLength + commentLength;
-	}
-	return undefined;
 }

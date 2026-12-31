@@ -17,7 +17,7 @@ import { LANGUAGES, loadMessages } from "./languages";
 import { serverTreeFiles } from "./serverFiles";
 import { contributeToolsBootOptions, registerTools, type ToolLock } from "./tools";
 import { contributeNetworkBootOptions } from "./network";
-import { holdPod } from "./tabs";
+import { holdPod, showPod } from "./tabs";
 import { phoneConfigurationDefaults, preventPageZoom } from "./phone";
 import { createWorkspaceProvider } from "./workspace";
 import { filesProject, openFromUrl, parseRepo, urlWithFolder } from "./openFromUrl";
@@ -30,7 +30,7 @@ import { takeHandoff } from "./handoffStore";
 import { writeProjectFiles } from "./projectFiles";
 import { attachedPod } from "./attachedPod";
 import { attachedSecrets } from "./attachedGitHub";
-import { installExtensions, needsGallery, siteTabExtension } from "./provision";
+import { installExtensions, needsGallery } from "./provision";
 import { partitionKey, partitionOfOrigin } from "./partition";
 import { PARTITIONS } from "./attachOrigins";
 import { TOOLS } from "./tools";
@@ -84,6 +84,8 @@ if (!embed && !attached) await migrateAppData(import.meta.env.VITE_WEBCODE_MIGRA
 // One tab per pod: wait until this tab has the pod before anything boots it. An embed's temporary pod is each tab's own,
 // and another page's pod (attach mode) that page's.
 const tab = withPod && !embed?.ephemeral && !attached ? await holdPod(podId) : undefined;
+// Another page's pod: this tab's previews (the pod's ports it exposes) are this tab's; the preview tab looks for it.
+if (attached) showPod(podId);
 
 // ?repo= / ?template=: the project's folder is what the workbench opens; the page's URL becomes that folder's, so that a
 // reload opens it as it is (the workbench clones or creates it: openFromUrl.ts). A project of files, from the embed's
@@ -330,13 +332,11 @@ main().catch((e) => console.error("[webcode] the workbench failed to load", e));
 /** Installs the site's extensions into the pod with the workbench's command (the gallery's, or a VSIX written into the pod). */
 async function provideExtensions(workbench: WorkbenchModule, specs: NonNullable<NonNullable<typeof provision>["extensions"]>, pod: Promise<Pod>, authority: string): Promise<void> {
 	try {
-		// On a site's partition: none that runs in the browser, beside the site's pod (provision.ts, siteTabRefusal).
-		const refuse = attached?.partition ? (e: (typeof specs)[number]) => siteTabExtension(e, location.origin + "/_gallery") : undefined;
 		const { installed, failed } = await installExtensions(specs, await pod, (what, options) => workbench.commands.executeCommand(
 			"workbench.extensions.installExtension",
 			options.vsix ? workbench.URI.from({ scheme: "vscode-remote", authority, path: what }) : what,
 			{ donotSync: true, ...(options.installPreReleaseVersion ? { installPreReleaseVersion: true } : {}) },
-		), refuse);
+		));
 		if (installed.length) console.info("[webcode] the site's extensions, installed: " + installed.join(", "));
 		for (const f of failed) console.warn("[webcode] the site's extension " + f.what + " could not be installed: " + f.error);
 		if (failed.length) void workbench.window.showInformationMessage("Extensions of the site could not be installed: " + failed.map((f) => f.what).join(", ") + ".");

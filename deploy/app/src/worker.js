@@ -7,9 +7,9 @@
 // A site's partition, the origin PARTITIONS names for its key (https://{key}-code.webpodapps.top: docs/embedding.md, "Sites
 // apart"), is the attach page's for that site's pod, served by a Worker of its own (wrangler.toml's *-sites
 // environments) that answers every request there: neither the app's pages (/, the embed's: all of /embed/, and every
-// other page, but the attach page) nor sign-in; and every answer with SITE_CSP, so that no document there frames the
-// execution origin or the previews (nor anything but the sites' frames, SITE_FRAMES). Nothing on another host its route
-// matches (a name that looks like a partition's and is none).
+// other page, but the attach page and the preview tab) nor sign-in; and every answer with siteCsp, so that no document
+// there frames the execution origin (nor anything but the sites' frames, SITE_FRAMES, and the previews). Nothing on
+// another host its route matches (a name that looks like a partition's and is none).
 import { handleGitHubAuth } from "./auth.js";
 import { handleMigrate } from "./migrate.js";
 import { handleGallery } from "./gallery.js";
@@ -60,15 +60,26 @@ export function fileHeaders(pathname) {
 }
 
 /**
- * The Content-Security-Policy of every answer on a site's partition: frames of its own and of the sites' frames only
- * (`frames`: SITE_FRAMES, the frames' site/ copies, which frame nothing else either: deploy/cdn/_headers), no plugins;
- * pages are not framed. Not the execution origin, whose storage there would be the partitions' site's (webpodapps.top's,
- * the partition's top-level site), one for every site's tab; nor the previews. A page of another origin than these in a frame
- * there, or a navigation of one of its frames there, is blocked.
+ * The previews' origins (WebPod's default preview relay, https://<id>.webpodsandbox.top: deploy/README.md). (Not
+ * exported: a Worker's module exports nothing but handlers and functions.)
+ */
+const PREVIEWS = "https://*.webpodsandbox.top";
+
+/**
+ * The Content-Security-Policy of every answer on a site's partition: frames of its own, of the sites' frames
+ * (`frames`: SITE_FRAMES, the frames' site/ copies, which frame nothing else but the previews either: deploy/cdn) and
+ * of the previews, no plugins; pages are not framed. Not the execution origin, whose storage there would be the
+ * partitions' site's (webpodapps.top's, the partition's top-level site), one for every site's tab: the tab attaches to
+ * the site's pod, it needs none. The previews are the tab's own (pod.net.expose there makes their relay in the tab): a
+ * random name each, which the tab holds (WebPod's preview ids), so another site's tab has none of them. A page of another
+ * origin than these in a frame there, or a navigation of one of its frames there, is blocked.
  */
 export function siteCsp(frames, page) {
-  return "frame-src 'self'" + (frames ? " " + frames : "") + "; object-src 'none'" + (page ? "; frame-ancestors 'none'" : "");
+  return "frame-src 'self'" + (frames ? " " + frames : "") + " " + PREVIEWS + "; object-src 'none'" + (page ? "; frame-ancestors 'none'" : "");
 }
+
+/** The pages of a site's partition: the attach page, and the preview tab (a preview of the tab's, full-window). */
+const PARTITION_PAGES = ["/embed/attach.html", "/preview.html"];
 
 const notFound = () => new Response("not found\n", { status: 404, headers: { "Content-Type": "text/plain", "Cache-Control": "no-cache", ...ISOLATION } });
 
@@ -99,8 +110,8 @@ async function answer(req, env, ctx, partition) {
   // The zone's cache (caches.default): on a custom domain; on workers.dev it keeps nothing.
   const gallery = await handleGallery(req, { upstream: env.GALLERY_UPSTREAM || undefined, cache: globalThis.caches?.default, waitUntil: ctx && ((p) => ctx.waitUntil(p)) });
   if (gallery) return gallery;
-  // On a site's partition, its one page: the attach page.
-  if (partition && (pathname.endsWith(".html") || pathname.endsWith("/")) && pathname !== "/embed/attach.html") return notFound();
+  // On a site's partition, its pages: the attach page and the preview tab.
+  if (partition && (pathname.endsWith(".html") || pathname.endsWith("/")) && !PARTITION_PAGES.includes(pathname)) return notFound();
   const proxy = await handleCorsProxy(req, { kinds: [gitRequests(hostsOf(env.PROXY_GIT_HOSTS)), releaseDownloads, alpinePackages], origins: listOf(env.PROXY_ORIGINS) });
   if (proxy) return proxy;
   const auth = partition ? null : await handleGitHubAuth(req, { clientId: env.GITHUB_CLIENT_ID || undefined });

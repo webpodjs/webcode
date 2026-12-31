@@ -4,12 +4,11 @@
  *--------------------------------------------------------------------------------------------*/
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { deflateRawSync } from "node:zlib";
 import { test } from "node:test";
 import { partitionKey, partitionOfOrigin, partitionOrigin, partitionTemplate, sha256Hex } from "./src/partition.ts";
 import { acceptsOpener } from "./src/attachOrigins.ts";
 import { embedPodId } from "./src/embedOptions.ts";
-import { FEATURES, deniedSetting, installExtensions, installedIds, needsGallery, parseJsonc, parseProvision, siteTabExtension, siteTabRefusal, zipEntry } from "./src/provision.ts";
+import { FEATURES, deniedSetting, installExtensions, installedIds, needsGallery, parseJsonc, parseProvision } from "./src/provision.ts";
 
 test("SHA-256, as node's", () => {
   for (const s of ["", "abc", "a".repeat(55), "a".repeat(56), "a".repeat(64), "x".repeat(1000), "https://example.com"]) {
@@ -172,97 +171,4 @@ test("the site's extensions: those the pod has left alone, a VSIX once", async (
   calls.length = 0;
   await installExtensions([specs[4]], pod, install);
   assert.deepEqual(calls, []);
-});
-
-/** A ZIP archive of the files, each stored or deflated, with a comment. */
-function zip(files: { name: string; data: string; deflate?: boolean }[]): Uint8Array {
-  const parts: Buffer[] = [], central: Buffer[] = [];
-  let offset = 0;
-  for (const f of files) {
-    const name = Buffer.from(f.name), raw = Buffer.from(f.data), data = f.deflate ? deflateRawSync(raw) : raw;
-    const local = Buffer.alloc(30);
-    local.writeUInt32LE(0x04034b50, 0);
-    local.writeUInt16LE(f.deflate ? 8 : 0, 8);
-    local.writeUInt32LE(data.length, 18);
-    local.writeUInt32LE(raw.length, 22);
-    local.writeUInt16LE(name.length, 26);
-    local.writeUInt16LE(3, 28);
-    const entry = Buffer.alloc(46);
-    entry.writeUInt32LE(0x02014b50, 0);
-    entry.writeUInt16LE(f.deflate ? 8 : 0, 10);
-    entry.writeUInt32LE(data.length, 20);
-    entry.writeUInt32LE(raw.length, 24);
-    entry.writeUInt16LE(name.length, 28);
-    entry.writeUInt32LE(offset, 42);
-    central.push(entry, name);
-    parts.push(local, name, Buffer.from("xyz"), data);
-    offset += 30 + name.length + 3 + data.length;
-  }
-  const dir = Buffer.concat(central), comment = Buffer.from("a comment");
-  const end = Buffer.alloc(22);
-  end.writeUInt32LE(0x06054b50, 0);
-  end.writeUInt16LE(files.length, 8);
-  end.writeUInt16LE(files.length, 10);
-  end.writeUInt32LE(dir.length, 12);
-  end.writeUInt32LE(offset, 16);
-  end.writeUInt16LE(comment.length, 20);
-  return new Uint8Array(Buffer.concat([...parts, dir, end, comment]));
-}
-
-test("a file of a ZIP archive, stored or deflated", async () => {
-  const archive = zip([{ name: "extension.vsixmanifest", data: "<x/>" }, { name: "extension/package.json", data: '{"main":"./a.js"}'.repeat(20), deflate: true }, { name: "b.txt", data: "plain" }]);
-  assert.equal(new TextDecoder().decode(await zipEntry(archive, "extension/package.json")), '{"main":"./a.js"}'.repeat(20));
-  assert.equal(new TextDecoder().decode(await zipEntry(archive, "b.txt")), "plain");
-  assert.equal(await zipEntry(archive, "extension/README.md"), undefined);
-  await assert.rejects(zipEntry(new Uint8Array(40), "b.txt"), /not a ZIP archive/);
-});
-
-test("on a site's partition, a site's extension in its pod only: no browser entry, no pack, no dependencies", async () => {
-  assert.equal(siteTabRefusal({ main: "./a.js" }), undefined);
-  assert.equal(siteTabRefusal({ main: "./a.js", extensionPack: [], extensionDependencies: [] }), undefined);
-  assert.match(siteTabRefusal({ main: "./a.js", browser: "./web.js" }) ?? "", /browser entry/);
-  assert.match(siteTabRefusal({ browser: "./web.js" }) ?? "", /browser entry/);
-  assert.match(siteTabRefusal({ extensionPack: ["a.b"] }) ?? "", /extension pack/);
-  assert.match(siteTabRefusal({ main: "./a.js", extensionDependencies: ["a.b"] }) ?? "", /depends on/);
-  assert.equal(siteTabRefusal(null), "no manifest");
-
-  const urls: string[] = [];
-  const gallery = (async (url: string) => {
-    urls.push(url);
-    if (url.includes("/missing/")) return new Response("", { status: 404 });
-    return Response.json(url.includes("/web/") ? { browser: "./web.js" } : { main: "./a.js" });
-  }) as typeof fetch;
-  assert.equal(await siteTabExtension({ id: "pub.node" }, "https://k-code.webpodapps.top/_gallery", gallery), undefined);
-  assert.match((await siteTabExtension({ id: "pub.web", version: "1.2.3" }, "https://k-code.webpodapps.top/_gallery", gallery)) ?? "", /browser entry/);
-  assert.equal(await siteTabExtension({ id: "pub.missing" }, "https://k-code.webpodapps.top/_gallery", gallery), "its manifest: 404 from the gallery");
-  assert.deepEqual(urls, [
-    "https://k-code.webpodapps.top/_gallery/api/pub/node/latest/file/package.json",
-    "https://k-code.webpodapps.top/_gallery/api/pub/web/1.2.3/file/package.json",
-    "https://k-code.webpodapps.top/_gallery/api/pub/missing/latest/file/package.json",
-  ]);
-  const vsix = (manifest: object) => zip([{ name: "extension/package.json", data: JSON.stringify(manifest), deflate: true }]);
-  assert.equal(await siteTabExtension({ vsix: vsix({ main: "./a.js" }), name: "a.vsix" }, "", gallery), undefined);
-  assert.match((await siteTabExtension({ vsix: vsix({ browser: "./w.js" }), name: "w.vsix" }, "", gallery)) ?? "", /browser entry/);
-  assert.equal(await siteTabExtension({ vsix: zip([{ name: "x", data: "" }]), name: "x.vsix" }, "", gallery), "a VSIX without extension/package.json");
-});
-
-test("the site's extensions refused on its partition are not installed, those the pod has are not checked", async () => {
-  const pod = {
-    fs: {
-      readFile: async (path: string) => {
-        if (path.endsWith("/extensions.json")) return '[{"identifier":{"id":"has.web"}}]';
-        throw new Error("ENOENT");
-      },
-      writeFile: async () => undefined,
-      mkdir: async () => undefined,
-    },
-  };
-  const installs: string[] = [], checked: string[] = [];
-  const result = await installExtensions([{ id: "has.web" }, { id: "a.web" }, { id: "a.node" }], pod, async (what) => void installs.push(what), async (e) => {
-    checked.push("id" in e ? e.id : e.name);
-    return "id" in e && e.id.endsWith(".web") ? "it runs in the browser" : undefined;
-  });
-  assert.deepEqual(checked, ["a.web", "a.node"]);
-  assert.deepEqual(installs, ["a.node"]);
-  assert.deepEqual(result, { installed: ["a.node"], failed: [{ what: "a.web", error: "it runs in the browser" }] });
 });

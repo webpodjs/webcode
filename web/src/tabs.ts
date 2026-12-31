@@ -9,6 +9,16 @@ const CHANNEL_PREFIX = "webcode-pod:";
 
 type Message = { type: "takeover"; from: string };
 
+/**
+ * Says that this tab shows another page's pod (attach mode: that page holds it), for the page's life: the preview tab
+ * (public/preview.html) looks for this pod's lock, held by any tab, to tell whether the previews still have a tab. A
+ * shared hold: tabs attached to the same pod each have one.
+ */
+export function showPod(podId: string): void {
+	if (!("locks" in navigator)) return;
+	void navigator.locks.request(LOCK_PREFIX + podId, { mode: "shared" }, () => new Promise<void>(() => { }));
+}
+
 /** This tab's hold of a pod. */
 export interface PodTab {
 	/** Called once when another tab asks for the pod: close it, then the hold is released. */

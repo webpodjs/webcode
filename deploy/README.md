@@ -121,14 +121,23 @@ wildcard DNS record (`*`, `AAAA 100::`) and Universal SSL cover them. They have 
 (`app/wrangler.toml`'s `[env.production-sites]`, the route `*-code.webpodapps.top/*` of the zone webpodapps.top;
 staging's `webcode-sites-staging`, `[env.staging-sites]`, `*-code-staging.webpodapps.top/*`), with the app's code
 and files, which deploy.sh deploys after the app's: it answers every request there (`run_worker_first = true`), and
-each with `Content-Security-Policy: frame-src 'self' <SITE_FRAMES>; object-src 'none'`, so that no document there
-frames the execution origin or the previews (all the partitions are one site, webpodapps.top: in a frame there, the
-execution origin would have the storage of every site's tab; docs/embedding.md, "Sites apart"). It answers neither the
-app's pages (`/`, every page but `/embed/attach.html`) nor sign-in (`/_auth`); the attach page, the files it loads
-and the gallery as on code.webpod.top. On another name the route matches (`foo-code.webpodapps.top`: not 16 hex
-digits) it answers 404 to everything. The workbench's frames there are the cdn's copies below `site/` (`stg/site/` on
-staging: build.sh stages them, `VITE_WEBCODE_SITE_FRAMES` and the Worker's `SITE_FRAMES` name them), which
-`cdn/_headers` answers with a `frame-src` of those copies alone. The browser's HTTP cache, partitioned by the
+each with `Content-Security-Policy: frame-src 'self' <SITE_FRAMES> https://*.webpodsandbox.top; object-src 'none'`, so
+that no document there frames the execution origin (all the partitions are one site, webpodapps.top: in a frame there,
+the execution origin would have the storage of every site's tab; docs/embedding.md, "Sites apart"); the tab attaches to
+the site's pod and needs none. The previews it frames are its own (`pod.net.expose` there makes their relay in the tab),
+each on a random name the tab holds. It answers neither the app's pages (`/`, every page but `/embed/attach.html` and
+the preview tab, `/preview.html`) nor sign-in (`/_auth`); the attach page, the files it loads and the gallery as on
+code.webpod.top. On another name the route matches (`foo-code.webpodapps.top`: not 16 hex digits) it answers 404 to
+everything. The workbench's frames there are the cdn's copies below `site/` (`stg/site/` on staging: build.sh stages
+them, `VITE_WEBCODE_SITE_FRAMES` and the Worker's `SITE_FRAMES` name them). VS Code names each of those frames after
+its parent's origin (the webview's and the extension host's host name is a hash of the tab's origin and a salt, which the
+frame checks, and it talks to that origin only), and the cdn's Worker answers their documents itself
+(`cdn/wrangler.toml`'s `run_worker_first`, `/site/*.html` and `/stg/site/*.html`; `cdn/src/worker.js`,
+`siteDocument`): it checks the name against the query's `parentOrigin` the same way, and that `parentOrigin` is a
+partition (the cdn's `SITE_PARENTS`, the app's `PARTITIONS`), then answers with `frame-ancestors <parentOrigin>` and a
+`frame-src` of the `site/` copies and the previews (no execution origin); any other document there is 404, no
+document. So a site's frames load in that site's tab only, not in another site's. The other files below `site/` have
+the same `frame-src` from `cdn/_headers`. The browser's HTTP cache, partitioned by the
 top-level site, has the workbench's files once for all the partitions (one site), apart from code.webpod.top's: a
 user's first tab on a site's pod downloads the workbench once more. What keeps one site's storage apart from another's
 is its origin (IndexedDB, localStorage, service workers are per origin; WebCode sets no cookies).
